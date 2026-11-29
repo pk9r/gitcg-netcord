@@ -249,6 +249,9 @@ namespace GitcgNetCord.MainApp.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<DateOnly?>("LastDailyCheckDate")
+                        .HasColumnType("date");
+
                     b.Property<string>("Region")
                         .IsRequired()
                         .HasMaxLength(10)

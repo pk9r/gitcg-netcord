@@ -1,7 +1,10 @@
 using System.Globalization;
 using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.MainApp.Infrastructure;
 using GitcgNetCord.MainApp.Models;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace GitcgNetCord.MainApp.Tests;
@@ -521,5 +524,117 @@ public class DailyReportDeliveryTests
         {
             CultureInfo.CurrentCulture = originalCulture;
         }
+    }
+
+    [Fact]
+    public void BuildDailyReportEmbed_ZeroMatchesMultiDayPeriod_UsesPeriodNotice()
+    {
+        var currentSnapshot = new CardSnapshot
+        {
+            Id = Guid.Empty,
+            Name = "daily-20261127",
+            TotalGames = 50,
+            TotalWins = 35,
+            CardData = []
+        };
+
+        var previousSnapshot = new CardSnapshot
+        {
+            Id = Guid.NewGuid(),
+            Name = "daily-20261125",
+            TotalGames = 50,
+            TotalWins = 35,
+            CardData = []
+        };
+
+        var result = new PeriodicStatsResult(
+            TotalGames: 0,
+            TotalWins: 0,
+            OverallWinRate: 0f,
+            MinUseCountThreshold: 1,
+            IsPercentThreshold: true,
+            MinUseCountInput: "1%",
+            BestWinRateCharacters: [],
+            LowestWinRateCharacters: [],
+            TopUseCharacters: [],
+            TopUseActions: []
+        );
+
+        var embed = DailyReportDeliveryService.BuildDailyReportEmbed(
+            _testAccount,
+            currentSnapshot,
+            previousSnapshot,
+            result,
+            new DateTime(2026, 11, 27)
+        );
+
+        Assert.Equal("Daily TCG Statistics Report - 2026-11-25 ~ 2026-11-27 (2 days)", embed.Title);
+        Assert.NotNull(embed.Fields);
+        Assert.Contains(embed.Fields, f => f.Name == "Period" && f.Value == "2026-11-25 ~ 2026-11-27 (2 days)");
+        Assert.Contains(embed.Fields, f => f.Name == "Notice" && f.Value == "No matches were recorded during this period.");
+    }
+
+    [Fact]
+    public async Task GetPreviousSnapshotAsync_WithTransientCurrentSnapshot_ResolvesLastPersistedSnapshot()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase($"DailyReportDeliveryTests_{Guid.NewGuid()}")
+            .Options;
+
+        using var dbContext = new AppDbContext(options);
+        var accountId = _testAccount.Id;
+
+        var olderPersisted = new CardSnapshot
+        {
+            Id = Guid.NewGuid(),
+            HoyolabAccountId = accountId,
+            DiscordUserId = 1,
+            Name = "daily-20261124",
+            SnapshotType = SnapshotType.Daily,
+            CreatedAt = new DateTimeOffset(2026, 11, 23, 21, 0, 0, TimeSpan.Zero),
+            TotalGames = 45,
+            TotalWins = 30
+        };
+
+        var latestPersisted = new CardSnapshot
+        {
+            Id = Guid.NewGuid(),
+            HoyolabAccountId = accountId,
+            DiscordUserId = 1,
+            Name = "daily-20261125",
+            SnapshotType = SnapshotType.Daily,
+            CreatedAt = new DateTimeOffset(2026, 11, 24, 21, 0, 0, TimeSpan.Zero),
+            TotalGames = 50,
+            TotalWins = 35
+        };
+
+        dbContext.CardSnapshots.AddRange(olderPersisted, latestPersisted);
+        await dbContext.SaveChangesAsync();
+
+        var deliveryService = new DailyReportDeliveryService(
+            dbContext,
+            new DiscordDailyReportService(dbContext),
+            new CardStatsCalculator(),
+            null!,
+            NullLogger<DailyReportDeliveryService>.Instance
+        );
+
+        var transientCurrent = new CardSnapshot
+        {
+            Id = Guid.Empty,
+            HoyolabAccountId = accountId,
+            DiscordUserId = 1,
+            Name = "daily-20261127",
+            SnapshotType = SnapshotType.Daily,
+            CreatedAt = new DateTimeOffset(2026, 11, 26, 21, 0, 0, TimeSpan.Zero),
+            TotalGames = 50,
+            TotalWins = 35
+        };
+
+        var resolved = await deliveryService.GetPreviousSnapshotAsync(accountId, transientCurrent);
+
+        Assert.NotNull(resolved);
+        Assert.Equal(latestPersisted.Id, resolved.Id);
+        Assert.Equal("daily-20261125", resolved.Name);
     }
 }

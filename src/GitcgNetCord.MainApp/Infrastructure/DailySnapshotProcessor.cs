@@ -12,7 +12,8 @@ public class DailySnapshotProcessor(
     CardSnapshotService cardSnapshotService,
     HoyolabHttpClientService hoyolab,
     DailyReportDeliveryService deliveryService,
-    ILogger<DailySnapshotProcessor> logger
+    ILogger<DailySnapshotProcessor> logger,
+    TimeProvider? timeProvider = null
 )
 {
     private static readonly TimeSpan AccountThrottleDelay = TimeSpan.FromMilliseconds(1500);
@@ -52,7 +53,7 @@ public class DailySnapshotProcessor(
         }
 
         var results = new List<AccountReportResult>();
-        var nowUtc = DateTimeOffset.UtcNow;
+        var nowUtc = (timeProvider ?? TimeProvider.System).GetUtcNow();
 
         for (var i = 0; i < activeAccounts.Count; i++)
         {
@@ -68,10 +69,22 @@ public class DailySnapshotProcessor(
             var offset = GetServerUtcOffset(account.Region);
             var localServerTime = nowUtc.ToOffset(offset);
             var localGameDate = (localServerTime - TimeSpan.FromHours(4)).Date;
+            var localGameDateOnly = DateOnly.FromDateTime(localGameDate);
             var snapshotName = $"daily-{localGameDate:yyyyMMdd}";
 
             try
             {
+                if (!request.ForceUpdate && account.LastDailyCheckDate == localGameDateOnly)
+                {
+                    logger.LogInformation(
+                        "Skipping daily snapshot for account {AccountId} (UID: {UID}): {SnapshotName} already checked.",
+                        account.Id,
+                        account.GameRoleId,
+                        snapshotName
+                    );
+                    continue;
+                }
+
                 var existing = await cardSnapshotService.GetSnapshotByNameAsync(
                     account.Id,
                     snapshotName,
@@ -112,23 +125,59 @@ public class DailySnapshotProcessor(
                 var totalGames = characters.Sum(x => x.UseCount) / 3;
                 var totalWins = characters.Sum(x => x.Proficiency) / 3;
 
-                var snapshot = await cardSnapshotService.SaveSnapshotAsync(
-                    hoyolabAccountId: account.Id,
-                    discordUserId: activeAccount.DiscordUserId,
-                    name: snapshotName,
-                    type: SnapshotType.Daily,
-                    totalGames: totalGames,
-                    totalWins: totalWins,
-                    cardData: cardData,
-                    cancellationToken: cancellationToken
-                );
+                var latestSnapshot = await cardSnapshotService.GetLatestSnapshotAsync(account.Id, cancellationToken);
+                var shouldPersistSnapshot = existing != null
+                    || latestSnapshot == null
+                    || totalGames != latestSnapshot.TotalGames;
 
-                logger.LogInformation(
-                    "Processed daily snapshot {SnapshotName} for account {AccountId} (UID: {UID}).",
-                    snapshotName,
-                    account.Id,
-                    account.GameRoleId
-                );
+                CardSnapshot snapshot;
+                if (shouldPersistSnapshot)
+                {
+                    snapshot = await cardSnapshotService.SaveSnapshotAsync(
+                        hoyolabAccountId: account.Id,
+                        discordUserId: activeAccount.DiscordUserId,
+                        name: snapshotName,
+                        type: SnapshotType.Daily,
+                        totalGames: totalGames,
+                        totalWins: totalWins,
+                        cardData: cardData,
+                        cancellationToken: cancellationToken,
+                        createdAt: nowUtc
+                    );
+
+                    logger.LogInformation(
+                        "Processed daily snapshot {SnapshotName} for account {AccountId} (UID: {UID}).",
+                        snapshotName,
+                        account.Id,
+                        account.GameRoleId
+                    );
+                }
+                else
+                {
+                    snapshot = new CardSnapshot
+                    {
+                        Id = Guid.Empty,
+                        HoyolabAccountId = account.Id,
+                        DiscordUserId = activeAccount.DiscordUserId,
+                        Name = snapshotName,
+                        SnapshotType = SnapshotType.Daily,
+                        CreatedAt = nowUtc,
+                        TotalGames = totalGames,
+                        TotalWins = totalWins,
+                        CardData = cardData
+                    };
+
+                    logger.LogInformation(
+                        "Skipped persisting unchanged daily snapshot {SnapshotName} for account {AccountId} (UID: {UID}): total games unchanged ({TotalGames}).",
+                        snapshotName,
+                        account.Id,
+                        account.GameRoleId,
+                        totalGames
+                    );
+                }
+
+                account.LastDailyCheckDate = localGameDateOnly;
+                await dbContext.SaveChangesAsync(cancellationToken);
 
                 var deliveredCount = await deliveryService.DeliverReportsAsync(
                     account: account,
