@@ -1,24 +1,51 @@
 using Microsoft.Extensions.Configuration;
-using Projects;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
-var redis = builder.AddRedis("redis")
-    .WithDataVolume();
+var main = builder
+    .AddDotnetProject("main", "../GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj")
+    .WithHttpHealthCheck("/health");
 
-var main = builder.AddProject<GitcgNetCord_MainApp>("main");
+var useRemoteRedis = builder.Configuration
+    .GetValue<bool>("AppBuilderOptions:UseRemoteRedis");
+if (useRemoteRedis)
+{
+    var isRedisConnectionStringEmpty = string.IsNullOrWhiteSpace(
+        builder.Configuration.GetConnectionString("redis")
+    );
+    if (!isRedisConnectionStringEmpty)
+    {
+        var redisConnectionString = builder
+            .AddConnectionString("redis");
 
-main.WithReference(redis).WaitFor(redis);
+        main.WithReference(redisConnectionString);
+    }
+}
+else
+{
+    var redis = builder
+        .AddRedis("redis")
+        .WithDataVolume();
+    
+    main.WithReference(redis).WaitFor(redis);
+}
 
 var useRemotePostgres = builder.Configuration
     .GetValue<bool>("AppBuilderOptions:UseRemotePostgres");
 
+const string postgresResourceName = "gitcgnetcorddb";
 if (useRemotePostgres)
 {
-    var postgresConnectionString = builder
-        .AddConnectionString("gitcgnetcorddb");
+    var isPostgresConnectionStringEmpty = string.IsNullOrWhiteSpace(
+        builder.Configuration.GetConnectionString(postgresResourceName)
+    );
+    if (!isPostgresConnectionStringEmpty)
+    {
+        var gitcgnetcorddbConnectionString = builder
+            .AddConnectionString(postgresResourceName);
 
-    main.WithReference(postgresConnectionString);
+        main.WithReference(gitcgnetcorddbConnectionString);
+    }
 }
 else
 {
@@ -30,13 +57,16 @@ else
     var postgres = builder.AddPostgres(
         name: "postgresql",
         password: postgresPassword
-    );
-    
+    ).WithImageTag("17.6");
+
     postgres
         .WithDataVolume()
         .WithPgAdmin();
-    
-    main.WithReference(postgres).WaitFor(postgres);
+
+    var gitcgnetcorddb = postgres
+        .AddDatabase(postgresResourceName, "gitcgnetcord");
+
+    main.WithReference(gitcgnetcorddb).WaitFor(gitcgnetcorddb);
 }
 
 builder.Build().Run();

@@ -5,6 +5,7 @@ using GitcgNetCord.MainApp.Commands.Interactions;
 using GitcgNetCord.MainApp.Configuration;
 using GitcgNetCord.MainApp.Entities;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.MainApp.Enums;
 using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using HoyolabHttpClient.Models.Interfaces;
@@ -15,6 +16,7 @@ using NetCord.Hosting.Gateway;
 using NetCord.Rest;
 using Color = System.Drawing.Color;
 using DeckImageCreatorCollection = GitcgNetCord.MainApp.Models.DeckImageCreatorCollection;
+using IDeckImageCreationService = GitcgSharp.Shared.ImageCreators.Deck.Abstractions.IDeckImageCreationService;
 
 namespace GitcgNetCord.MainApp.GatewayHandlers;
 
@@ -36,14 +38,14 @@ public partial class CardCodeGatewayHandler(
         var dbChannel = await FindDbChannelAsync(message.ChannelId);
 
         var guildThread = message.Channel as GuildThread;
-        
-        if (dbChannel == null &&  guildThread == null)
+
+        if (dbChannel == null && guildThread == null)
             return;
 
         if (guildThread != null)
         {
             dbChannel = await FindDbChannelAsync(guildThread.ParentId);
-            
+
             if (dbChannel == null)
                 return;
         }
@@ -106,7 +108,11 @@ public partial class CardCodeGatewayHandler(
             }
         }
 
-        var deckImageCreator = deckImageCreatorCollection.GameBackground;
+        IDeckImageCreationService deckImageCreator = dbChannel?.SharingDecodeType switch
+        {
+            SharingDecodeType.ImageGenshincards => deckImageCreatorCollection.Genshincards,
+            _ => deckImageCreatorCollection.GameBackground
+        };
 
         for (var i = 0; i < count; i++)
         {
@@ -161,10 +167,13 @@ public partial class CardCodeGatewayHandler(
                         .WithImage(new EmbedImageProperties(deckImageUrl))
                         .WithColor(Color.Purple.ToNetCordColor())
                     )
-                    .AddComponents(new ActionRowProperties().AddButtons(
-                        CopySharingCodeComponentInteraction
-                            .CreateCopySharingCodeButton(sharingCode)
-                    ))
+                    .AddComponents(
+                        new ActionRowProperties()
+                        {
+                            CopySharingCodeComponentInteraction
+                                .CreateCopySharingCodeButton(sharingCode)
+                        }
+                    )
             );
 
             await UpdateSummaryMessageAsync();

@@ -17,7 +17,7 @@ namespace GitcgNetCord.MainApp.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.8")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -27,7 +27,7 @@ namespace GitcgNetCord.MainApp.Migrations
                     b.Property<decimal>("DiscordUserId")
                         .HasColumnType("numeric(20,0)");
 
-                    b.Property<Guid>("HoyolabAccountId")
+                    b.Property<Guid?>("HoyolabAccountId")
                         .HasColumnType("uuid");
 
                     b.HasKey("DiscordUserId");
@@ -37,15 +37,146 @@ namespace GitcgNetCord.MainApp.Migrations
                     b.ToTable("ActiveHoyolabAccounts");
                 });
 
+            modelBuilder.Entity("GitcgNetCord.MainApp.Entities.CardSnapshot", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CardData")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("DiscordUserId")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<Guid?>("HoyolabAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("SnapshotType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("TotalGames")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TotalWins")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscordUserId");
+
+                    b.HasIndex("HoyolabAccountId", "Name");
+
+                    b.ToTable("CardSnapshots");
+                });
+
             modelBuilder.Entity("GitcgNetCord.MainApp.Entities.DiscordCardCodeChannel", b =>
                 {
                     b.Property<decimal>("Id")
-                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<decimal>("GuildId")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<string>("SharingDecodeType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GuildId");
+
+                    b.ToTable("DiscordCardCodeChannels");
+                });
+
+            modelBuilder.Entity("GitcgNetCord.MainApp.Entities.DiscordDailyReportChannel", b =>
+                {
+                    b.Property<decimal>("Id")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("GuildId")
                         .HasColumnType("numeric(20,0)");
 
                     b.HasKey("Id");
 
-                    b.ToTable("DiscordCardCodeChannels");
+                    b.HasIndex("GuildId");
+
+                    b.ToTable("DiscordDailyReportChannels");
+                });
+
+            modelBuilder.Entity("GitcgNetCord.MainApp.Entities.DiscordDailyReportThread", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("DiscordUserId")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<decimal>("GuildId")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<Guid?>("HoyolabAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("ThreadId")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscordUserId");
+
+                    b.HasIndex("GuildId");
+
+                    b.HasIndex("HoyolabAccountId");
+
+                    b.HasIndex("ThreadId", "HoyolabAccountId")
+                        .IsUnique();
+
+                    b.ToTable("DiscordDailyReportThreads");
+                });
+
+            modelBuilder.Entity("GitcgNetCord.MainApp.Entities.DiscordGuildConfig", b =>
+                {
+                    b.Property<decimal>("GuildId")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("InviteUrl")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("GuildId");
+
+                    b.ToTable("DiscordGuildConfigs");
                 });
 
             modelBuilder.Entity("GitcgNetCord.MainApp.Entities.DiscordUser", b =>
@@ -56,6 +187,37 @@ namespace GitcgNetCord.MainApp.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("DiscordUsers");
+                });
+
+            modelBuilder.Entity("GitcgNetCord.MainApp.Entities.GameVersion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("IsProcessed")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("ReleaseDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("VersionNumber")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VersionNumber")
+                        .IsUnique();
+
+                    b.ToTable("GameVersions");
                 });
 
             modelBuilder.Entity("GitcgNetCord.MainApp.Entities.HoyolabAccount", b =>
@@ -76,6 +238,16 @@ namespace GitcgNetCord.MainApp.Migrations
                         .IsRequired()
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
+
+                    b.Property<bool>("IsDailySnapshotEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("Region")
                         .IsRequired()
@@ -105,10 +277,29 @@ namespace GitcgNetCord.MainApp.Migrations
                     b.HasOne("GitcgNetCord.MainApp.Entities.HoyolabAccount", "HoyolabAccount")
                         .WithMany()
                         .HasForeignKey("HoyolabAccountId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("DiscordUser");
+
+                    b.Navigation("HoyolabAccount");
+                });
+
+            modelBuilder.Entity("GitcgNetCord.MainApp.Entities.CardSnapshot", b =>
+                {
+                    b.HasOne("GitcgNetCord.MainApp.Entities.HoyolabAccount", "HoyolabAccount")
+                        .WithMany("CardSnapshots")
+                        .HasForeignKey("HoyolabAccountId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("HoyolabAccount");
+                });
+
+            modelBuilder.Entity("GitcgNetCord.MainApp.Entities.DiscordDailyReportThread", b =>
+                {
+                    b.HasOne("GitcgNetCord.MainApp.Entities.HoyolabAccount", "HoyolabAccount")
+                        .WithMany("DailyReportThreads")
+                        .HasForeignKey("HoyolabAccountId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("HoyolabAccount");
                 });
@@ -129,6 +320,13 @@ namespace GitcgNetCord.MainApp.Migrations
                     b.Navigation("ActiveHoyolabAccount");
 
                     b.Navigation("HoyolabAccounts");
+                });
+
+            modelBuilder.Entity("GitcgNetCord.MainApp.Entities.HoyolabAccount", b =>
+                {
+                    b.Navigation("CardSnapshots");
+
+                    b.Navigation("DailyReportThreads");
                 });
 #pragma warning restore 612, 618
         }

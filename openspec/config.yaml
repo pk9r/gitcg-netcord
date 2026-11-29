@@ -1,0 +1,38 @@
+schema: spec-driven
+
+context: |
+  Project: gitcg-netcord (Discord Bot for Genshin Impact Genius Invokation TCG).
+  Stack: .NET 11, C# 15, .NET Aspire 17.0, NetCord (1.0.0-beta.29), SkiaSharp, EF Core 10.0 (PostgreSQL, pinned for Aspire Npgsql), Redis, xUnit.
+  User Interface Language: ALL user-facing Discord elements (commands, parameter descriptions, embed titles/fields/footers, notices, error messages) MUST be written in English.
+  Graphics Safety: Strictly ensure all SkiaSharp native objects (SKBitmap, SKCanvas, SKImage, SKPaint) are properly disposed.
+  Git Conventions: Use Conventional Commits (feat, fix, refactor, docs) adhering to project history.
+
+rules:
+  proposal:
+    - "Identify any new infrastructure requirements (databases, caches, Aspire AppHost resources)"
+  specs:
+    - "Scenarios must explicitly verify permission restrictions (ManageChannels, Guild-only, Thread owner) and edge cases"
+  design:
+    - "Separate architectural layers: Domain models, Service/Rendering logic, and NetCord command modules"
+    - "When adding dependencies or services, define their integration within the Aspire AppHost and ServiceDefaults"
+    - "Detail SkiaSharp canvas allocation and image stream lifetimes to prevent native memory leaks; utilize `dotnet-diag` (`analyzing-dotnet-performance`) on rendering hot paths"
+    - "C# & .NET 11 Evolution: Utilize `dotnet11` skills (`system-text-json-net11`, `process-api-net11`) for new BCL capabilities; apply `csharp-refactoring` and `dotnet-breaking-changes` before refactoring shared contracts"
+    - "Database Design & Optimization: When reviewing, modifying, or creating EF Core models, queries, and DbContext configurations, utilize `dotnet-data` (`optimizing-ef-core-queries`) and `dbx` MCP tools (`dbx_describe_table`, `dbx_list_tables`)"
+    - "Database Migration Policy: NEVER design application startup (`Program.cs`, service registration, or background workers) to execute runtime database migrations (`Database.Migrate()`, `Database.EnsureCreated()`, or DDL). All database schema evolutions MUST be handled via EF Core CLI migration tooling (`dotnet ef`)"
+  tasks:
+    - "Order implementation: EF Core Migrations (via dotnet ef) -> Aspire AppHost Wiring -> Core/Skia Logic -> NetCord Handlers/Endpoints -> Unit Tests"
+    - "Always include an explicit task for running and passing xUnit tests (using `run-tests` from `dotnet-test`)"
+    - "Database Tasks: Tasks for database schema changes MUST specify `dotnet ef migrations add` and `dotnet ef database update` with explicit `--project` and `--startup-project` flags; NEVER create tasks that add runtime migration code to `Program.cs`"
+
+operations:
+  apply:
+    guidance:
+      - "Aspire Process Ownership: NEVER run `aspire stop` or `aspire start`. The developer owns the Aspire AppHost lifecycle"
+      - "Session-Level Aspire Resource Lifecycle: If Aspire is active (`aspire ps`), proactively stop the application resource once at the very beginning of the apply session using `aspire resource main stop` to avoid file locks (MSB3491/CS2012). Restart it once when tasks complete using `aspire resource main start`"
+      - "Database Schema Migrations: NEVER execute migrations at runtime in `Program.cs`. ALWAYS use: `dotnet ef migrations add <MigrationName> --project src/GitcgNetCord.MainApp --startup-project src/GitcgNetCord.MainApp` and apply with `dotnet ef database update --project src/GitcgNetCord.MainApp --startup-project src/GitcgNetCord.MainApp`"
+      - "Database State Inspection: Use `dbx` MCP tools (`dbx_describe_table`, `dbx_list_tables`, `dbx_execute_query`) to verify existing schemas and check `__EFMigrationsHistory` out-of-band"
+      - "Scoped Testing: Prefer scoping `dotnet test` to the target test project using `run-tests` rather than running solution-wide tests"
+      - "Telemetry & Health Monitoring: Utilize Aspire CLI (`aspire ps`, `aspire describe`) or `aspire-monitoring` skill (`aspire logs`, `aspire otel logs`, `aspire otel traces`) to inspect AppHost health and telemetry"
+  archive:
+    guidance:
+      - "Ensure no lingering temporary build logs (e.g., msbuild.binlog) or uncommitted scratch files remain"

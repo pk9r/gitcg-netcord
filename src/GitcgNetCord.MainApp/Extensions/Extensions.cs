@@ -1,13 +1,18 @@
-﻿using GitcgNetCord.MainApp.Configuration;
+using GitcgNetCord.MainApp.Commands.Autocompletes;
+using GitcgNetCord.MainApp.Configuration;
 using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.MainApp.GatewayHandlers;
+using GitcgNetCord.MainApp.Infrastructure;
+using GitcgNetCord.MainApp.Infrastructure.HealthChecks;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Models;
 using GitcgNetCord.MainApp.Modules;
 using GitcgNetCord.MainApp.Modules.Feats;
-using GitcgPainter.Extensions;
+using GitcgNetCord.MainApp.Plugins;
+using GitcgNetCord.MainApp.Plugins.DuelAssistant;
 using GitcgSkia.Extensions;
 using HoyolabHttpClient.Extensions;
+using Microsoft.SemanticKernel;
 using NetCord;
 using NetCord.Gateway;
 using NetCord.Hosting.Gateway;
@@ -25,8 +30,11 @@ public static class Extensions
     {
         // Feature modules
         host.AddCardCodeModule();
+        host.AddCardSnapshotModule();
+        host.AddDuelModule();
         host.AddHoyolabAccountModule();
         host.AddHoyolabGcgModule();
+        host.AddServerModule();
 
         // Utility modules
         host.AddUpdateEmojisModule();
@@ -51,7 +59,14 @@ public static class Extensions
 
         services
             .AddGatewayHandler<CardCodeGatewayHandler>()
-            .AddGatewayHandler<ReplaysGatewayHandler>();
+            .AddGatewayHandler<ReplaysGatewayHandler>()
+            .AddGatewayHandler<DeckEditorGatewayHandler>()
+            .AddGatewayHandler<DuelAssistantGatewayHandler>()
+            .AddGatewayHandler<DiscordBotReadyGatewayHandler>();
+
+        services.AddSingleton<DiscordBotHealthTracker>();
+        services.AddHealthChecks()
+            .AddCheck<DiscordBotHealthCheck>("discord_bot", tags: ["ready"]);
 
         services
             .AddOptionsWithValidateOnStart<CardCodeModuleOptions>()
@@ -74,13 +89,87 @@ public static class Extensions
         this IServiceCollection services
     )
     {
+        services
+            .AddOptionsWithValidateOnStart<DuelAssistantOptions>()
+            .BindConfiguration(DuelAssistantOptions.ConfigurationSectionName);
+
+        services.AddScoped<DuelUpdateDeckPlugin>();
+        
         services.AddScoped<ActiveHoyolabAccountService>();
         services.AddScoped<DiscordCardCodeChannelService>();
+        services.AddScoped<DiscordGuildConfigService>();
+        services.AddScoped<DiscordDailyReportService>();
+        services.AddScoped<DailyReportDeliveryService>();
+        services.AddScoped<DailySnapshotProcessor>();
         services.AddScoped<DiscordUserService>();
         services.AddScoped<HoyolabAccountService>();
+        services.AddScoped<CardSnapshotService>();
+        services.AddScoped<GameVersionService>();
+        services.AddScoped<CardSnapshotAutocompleteProvider>();
+        services.AddScoped<HoyolabAccountAutocompleteProvider>();
+        services.AddSingleton<ICardStatsCalculator, CardStatsCalculator>();
+        services.AddHostedService<VersionSnapshotWorker>();
+        services.AddHostedService<DailySnapshotWorker>();
 
-        services.AddGitcgPainter();
+        services.AddScoped<DeckEditorPlugin>();
+
         services.AddGitcgSkia();
         services.AddTransient<DeckImageCreatorCollection>();
+
+        services.AddSingleton<DeckEditorContext>();
+        services.AddSingleton<GitcgGatewayHandlerContext>();
+    }
+
+    public static TBuilder AddOpenAiServices<TBuilder>(
+        this TBuilder builder,
+        string configurationSectionName = OpenAiOptions.ConfigurationSectionName
+    ) where TBuilder : IHostApplicationBuilder
+    {
+        builder.Services.AddOpenAiServices(builder.Configuration, configurationSectionName);
+        return builder;
+    }
+
+    public static IServiceCollection AddOpenAiServices(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        string configurationSectionName = OpenAiOptions.ConfigurationSectionName
+    )
+    {
+        services
+            .AddOptionsWithValidateOnStart<OpenAiOptions>()
+            .BindConfiguration(configurationSectionName);
+
+        var openAiOptions = configuration
+            .GetSection(configurationSectionName)
+            .Get<OpenAiOptions>();
+
+        if (openAiOptions is { Enabled: true }
+            && !string.IsNullOrWhiteSpace(openAiOptions.ModelId)
+            && !string.IsNullOrWhiteSpace(openAiOptions.ApiKey))
+        {
+            var isUriValid = Uri.TryCreate(
+                openAiOptions.EndpointUrl,
+                UriKind.Absolute,
+                out var endpointUri
+            );
+
+            if (isUriValid)
+            {
+                services.AddOpenAIChatCompletion(
+                    modelId: openAiOptions.ModelId,
+                    apiKey: openAiOptions.ApiKey,
+                    endpoint: endpointUri!
+                );
+            }
+            else
+            {
+                services.AddOpenAIChatCompletion(
+                    modelId: openAiOptions.ModelId,
+                    apiKey: openAiOptions.ApiKey
+                );
+            }
+        }
+
+        return services;
     }
 }

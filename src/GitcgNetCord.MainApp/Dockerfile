@@ -1,7 +1,7 @@
 # See https://aka.ms/customizecontainer to learn how to customize your debug container and how Visual Studio uses this Dockerfile to build your images for faster debugging.
 
 # This stage is used when running from VS in fast mode (Default for Debug configuration)
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS base
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080
@@ -9,12 +9,12 @@ EXPOSE 8081
 
 
 # This stage is used to build the service project
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS build
 ARG BUILD_CONFIGURATION=Release
+ARG APP_VERSION
 WORKDIR /src
 COPY ["Directory.Packages.props", "."]
 COPY ["src/GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj", "src/GitcgNetCord.MainApp/"]
-COPY ["src/GitcgPainter/GitcgPainter.csproj", "src/GitcgPainter/"]
 COPY ["src/GitcgSharp.Shared/GitcgSharp.Shared.csproj", "src/GitcgSharp.Shared/"]
 COPY ["src/HoyolabHttpClient/HoyolabHttpClient.csproj", "src/HoyolabHttpClient/"]
 COPY ["src/GitcgSkia/GitcgSkia.csproj", "src/GitcgSkia/"]
@@ -23,12 +23,13 @@ COPY ["src/SharedUtils/SharedUtils.csproj", "src/SharedUtils/"]
 RUN dotnet restore "./src/GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj"
 COPY . .
 WORKDIR "/src/src/GitcgNetCord.MainApp"
-RUN dotnet build "./GitcgNetCord.MainApp.csproj" -c $BUILD_CONFIGURATION -o /app/build
+RUN dotnet build "./GitcgNetCord.MainApp.csproj" -c $BUILD_CONFIGURATION --no-restore -o /app/build ${APP_VERSION:+-p:InformationalVersion="$APP_VERSION"}
 
 # This stage is used to publish the service project to be copied to the final stage
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "./GitcgNetCord.MainApp.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+ARG APP_VERSION
+RUN dotnet publish "./GitcgNetCord.MainApp.csproj" -c $BUILD_CONFIGURATION --no-restore -o /app/publish /p:UseAppHost=false ${APP_VERSION:+-p:InformationalVersion="$APP_VERSION"}
 
 # This stage is used in production or when running from VS in regular mode (Default when not using the Debug configuration)
 FROM base AS final

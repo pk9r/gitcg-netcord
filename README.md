@@ -1,27 +1,39 @@
+# gitcg-netcord
 
+Discord Bot & .NET Aspire application for **Genshin Impact Genius Invokation TCG** (deck code rendering, HoYoLAB card statistics & periodic snapshots, daily thread/DM reports, and server management).
 
-# Table of Contents
+## Table of Contents
 
 1. [🤖 Bots](#1--bots)
-1. [⚙️ Core Libraries & APIs](#2-️-core-libraries--apis)
-2. [📄 Documentation](#3--documentation)
-3. [🩹 Support](#4--support)
-4. [📜 License](#5--license)
-5. [🛠️ Development](#6-%EF%B8%8F-development)
+2. [⚙️ Core Libraries & APIs](#2-️-core-libraries--apis)
+3. [📄 Documentation](#3--documentation)
+4. [🩹 Support](#4--support)
+5. [📜 License](#5--license)
+6. [🛠️ Development](#6-%EF%B8%8F-development)
 
 ## 1. 🤖 Bots
 
-- [Fischl TCG Bot](https://discord.com/oauth2/authorize?client_id=1205143575155707934): Host by [@pk9r](https://github.com/pk9r)
+- [Fischl TCG Bot](https://discord.com/oauth2/authorize?client_id=1205143575155707934): Hosted by [@pk9r](https://github.com/pk9r)
+
+### Key Slash Commands
+
+- **Deck & Card Lookup**: `/deck`, `/tcg`, `/card`, `/tcg-card`, `/ping`
+- **HoYoLAB Accounts**: `/hoyolab list`, `/hoyolab add`, `/hoyolab remove`, `/hoyolab switch`
+- **Card Snapshots & Daily Reports**: `/card-snapshot save|list|daily|delete`, `/card-snapshot report subscribe|unsubscribe|list` (supports guild channels/threads and DMs)
+- **Server Administration** (`ManageGuild`): `/server overview show`, `/server invite set|view|remove`, `/server cardcode add|remove|list`, `/server report-channel add|remove|list`
 
 ## 2. ⚙️ Core Libraries & APIs
 
-- [NetCord](https://github.com/NetCordDev/NetCord): For Discord interaction.
-- [ImageSharp](https://github.com/SixLabors/ImageSharp): For image processing.
-  - [SkiaSharp](https://github.com/mono/SkiaSharp): Migration from ImageSharp to SkiaSharp in future versions.
+- [.NET 11 & .NET Aspire 17.0](https://learn.microsoft.com/dotnet/aspire/): Distributed app orchestration, health checks, and OpenTelemetry defaults.
+- [NetCord](https://github.com/NetCordDev/NetCord): Discord gateway & slash/component interaction framework.
+- [SkiaSharp](https://github.com/mono/SkiaSharp): Native cross-platform deck & card image rendering (`SkiaSharp.NativeAssets.Linux.NoDependencies`).
+- [Entity Framework Core (Npgsql)](https://www.npgsql.org/efcore/) & [Redis](https://redis.io/): PostgreSQL persistence and Redis `HybridCache` distributed caching.
+- [VaultSharp](https://github.com/rajanadar/VaultSharp): OpenBao / HashiCorp Vault KV v2 bootstrapping secret provider.
 
 ## 3. 📄 Documentation
 
-- [Github Wiki](https://github.com/pk9r/gitcg-netcord/wiki): Comprehensive documentation for the project.
+- [GitHub Wiki](https://github.com/pk9r/gitcg-netcord/wiki): Comprehensive documentation for the project.
+- [CHANGELOG.md](CHANGELOG.md): Release history, breaking changes, and upgrade notes.
 
 ## 4. 🩹 Support
 
@@ -29,14 +41,87 @@
 
 ## 5. 📜 License
 
-This repository is released under the [MIT License](LICENSE.md).
+This repository is released under the [MIT License](LICENSE).
 
 ## 6. 🛠️ Development
 
-### Versioning
+### Prerequisites
+
+- [.NET 11 SDK](https://dotnet.microsoft.com/download) (`11.0.x`)
+- Container runtime (Docker / Podman) for local PostgreSQL (`postgres:17.6`) and Redis orchestrated by `.NET Aspire`
+- [EF Core CLI](https://learn.microsoft.com/ef/core/cli/dotnet) (`dotnet-ef`) for schema migrations
+
+### Running Locally with .NET Aspire
+
+1. Configure your Discord bot token (required at startup) via user secrets, environment variables, or OpenBao:
+
+   ```powershell
+   dotnet user-secrets set "Discord:Token" "<your-discord-bot-token>" --project src/GitcgNetCord.MainApp
+   ```
+
+   Optional OpenBao KV v2 bootstrapping variables (when `OPENBAO_ADDR` / `VAULT_ADDR` and `OPENBAO_TOKEN` / `VAULT_TOKEN` are set, startup fails fast if OpenBao is unreachable):
+
+   | Variable | Fallback | Default |
+   | :--- | :--- | :--- |
+   | `OPENBAO_ADDR` | `VAULT_ADDR` | *(optional)* |
+   | `OPENBAO_TOKEN` | `VAULT_TOKEN` | *(optional)* |
+   | `OPENBAO_NAMESPACE` | `VAULT_NAMESPACE` | *(none)* |
+   | `OPENBAO_MOUNT` | `VAULT_MOUNT` | `secret` |
+   | `OPENBAO_PATH` | `VAULT_PATH` | `bot` |
+
+   In `src/AppHost/AppHost.cs`, you can also set `AppBuilderOptions:UseRemotePostgres` or `AppBuilderOptions:UseRemoteRedis` to `true` (with matching connection strings `gitcgnetcorddb` / `redis`) instead of local Aspire-managed containers.
+
+2. Start the AppHost:
+
+   ```powershell
+   aspire run
+   ```
+
+   *(Or `dotnet run --project src/AppHost/AppHost.csproj`.)*
+
+### Database Migrations
+
+Application startup **never** runs `Database.Migrate()` or `EnsureCreated()`. Apply EF Core migrations explicitly via CLI before starting against a new or upgraded PostgreSQL database:
+
+```powershell
+dotnet ef database update --project src/GitcgNetCord.MainApp --startup-project src/GitcgNetCord.MainApp
+```
+
+### Building & Testing
+
+```powershell
+dotnet restore GitcgNetCord.slnx
+dotnet build GitcgNetCord.slnx --configuration Release --no-restore
+dotnet test GitcgNetCord.slnx --configuration Release --no-build
+```
+
+### AI Agent Environment & Skills Optimization
+
+If developing with Antigravity / Gemini AI coding agents, maintain the optimized skill profile to avoid context budget limits dropping core Aspire and C# capabilities.
+
+```powershell
+# Check current plugin and skill budget status
+pwsh scripts/optimize-agent-skills.ps1 -Status
+
+# Apply Strategy B: Zero-Truncation (disables 12 unused/auxiliary plugins, keeps 6 core plugins)
+pwsh scripts/optimize-agent-skills.ps1 -Apply
+
+# Enable Blazor on-demand when developing web dashboard components
+pwsh scripts/optimize-agent-skills.ps1 -EnableBlazor
+
+# Disable Blazor to reclaim context for pure bot backend work
+pwsh scripts/optimize-agent-skills.ps1 -DisableBlazor
+
+# Restore all plugins when switching projects
+pwsh scripts/optimize-agent-skills.ps1 -Restore
+```
+
+### Versioning & Releases
 
 Follows a `MAJOR.MINOR.PATCH` versioning scheme:
 
-- MAJOR versions can introduce significant, breaking API changes.
+- MAJOR versions can introduce significant, breaking API, infrastructure, or command changes.
 - MINOR versions can add new features and may include limited breaking changes that are unlikely to affect most users.
 - PATCH versions contain backwards-compatible bug fixes and improvements.
+
+Pushing a tag matching `release-v<major>.<minor>.<patch>` (or `release-v<major>.<minor>.<patch>-<prerelease>`) from `main` triggers [`.github/workflows/docker-release.yml`](.github/workflows/docker-release.yml), which runs CI tests (`verify`), builds and pushes `ghcr.io/pk9r/gitcg-netcord` (`linux/amd64`, plus `:latest` for non-prereleases), and creates a GitHub Release with generated notes and the image SHA256 digest.

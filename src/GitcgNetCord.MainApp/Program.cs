@@ -1,27 +1,30 @@
 using GitcgNetCord.MainApp.Components;
-using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
+using GitcgNetCord.MainApp.Configuration;
+using GitcgNetCord.MainApp.Endpoints;
 using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.MainApp.Infrastructure;
-using HoyolabHttpClient.Extensions;
-using NetCord;
-using NetCord.Gateway;
-using NetCord.Hosting.Gateway;
 using NetCord.Hosting.Services.ApplicationCommands;
-using NetCord.Hosting.Services.ComponentInteractions;
-using NetCord.Services.ComponentInteractions;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
+
+builder.Configuration.AddOpenBaoConfiguration();
+
+builder.Configuration.ValidateDiscordConfiguration();
 
 builder.AddRedisDistributedCache("redis");
 builder.Services.AddHybridCache();
 
 builder.AddNpgsqlDbContext<AppDbContext>("gitcgnetcorddb");
 
+builder.AddOpenAiServices();
+
 builder.Services.AddNetCordServices();
 builder.Services.AddHoyolabServices();
 builder.Services.AddAppServices();
+builder.Services.AddOpenApi();
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
@@ -35,6 +38,14 @@ if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
     // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
+}
+else
+{
+    app.MapOpenApi();
+    app.MapScalarApiReference(options =>
+    {
+        options.WithTitle("GitcgNetCord API Reference");
+    });
 }
 
 app.UseHttpsRedirection();
@@ -59,6 +70,8 @@ app.MapGet(
     handler: () => "Hello World!"
 );
 
-app.UseGatewayHandlers();
+app.MapDailyReportEndpoints();
+
+app.MapDefaultEndpoints();
 
 app.Run();

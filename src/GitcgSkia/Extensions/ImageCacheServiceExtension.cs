@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using GitcgSkia;
 using HoyolabHttpClient.Extensions;
 using HoyolabHttpClient.Models;
 using HoyolabHttpClient.Models.Interfaces;
@@ -65,15 +66,48 @@ public static class ImageCacheServiceExtension
 
         using (border)
         {
-            var Icon = await imageCacheService.LoadIconAsync(card);
+            using var icon = await imageCacheService.LoadIconAsync(card);
 
-            var borderedIcon = BorderIcon(icon: Icon, border: border);
+            var borderedIcon = BorderIcon(icon: icon, border: border);
 
             cachedBorderedIcon = await imageCacheService
                 .CacheImageAsync(key: cacheKey, image: borderedIcon);
 
             return cachedBorderedIcon;
         }
+    }
+
+    public static async ValueTask<SKBitmap> LoadBorderedIconAsync(
+        this ImageCacheService imageCacheService,
+        ICardBasic card,
+        SKSizeI size
+    )
+    {
+        var cacheKey = card.GetCacheKeyIconBordered(size);
+
+        var cachedBorderedResizedIcon =
+            await imageCacheService.LoadCachedImageAsync(cacheKey);
+
+        if (cachedBorderedResizedIcon != null)
+            return cachedBorderedResizedIcon;
+
+        using var cachedBorderedIcon = await imageCacheService
+            .LoadBorderedIconAsync(card);
+
+        var samplingOptions = new SKSamplingOptions(
+            filter: SKFilterMode.Linear,
+            mipmap: SKMipmapMode.Linear
+        );
+
+        var borderedResizedIcon = cachedBorderedIcon.Resize(
+            size: size,
+            sampling: samplingOptions
+        );
+
+        cachedBorderedResizedIcon = await imageCacheService
+            .CacheImageAsync(cacheKey, borderedResizedIcon);
+
+        return cachedBorderedResizedIcon;
     }
 
     public static async ValueTask<SKBitmap> LoadArcaneBorderAsync(
@@ -88,7 +122,7 @@ public static class ImageCacheServiceExtension
         using var arcaneBorder = await SkAssetsUtils.LoadArcaneBorderAsync();
 
         // Resize border
-        using var arcaneBorderResized = arcaneBorder.Resize(
+        var arcaneBorderResized = arcaneBorder.Resize(
             size: BorderSize,
             sampling: new SKSamplingOptions(
                 filter: SKFilterMode.Linear,
@@ -117,25 +151,34 @@ public static class ImageCacheServiceExtension
         SKBitmap border
     )
     {
+        ArgumentNullException.ThrowIfNull(icon);
+        ArgumentNullException.ThrowIfNull(border);
+
+        if (border.Handle == IntPtr.Zero)
+            throw new ArgumentException("Border bitmap has been disposed or is invalid.", nameof(border));
+        if (icon.Handle == IntPtr.Zero)
+            throw new ArgumentException("Icon bitmap has been disposed or is invalid.", nameof(icon));
+
         var bitmap = new SKBitmap(border.Info);
         using var canvas = new SKCanvas(bitmap);
 
         using var iconResized = icon.Resize(
             size: border.Info.Size,
-            sampling: new SKSamplingOptions(
-                filter: SKFilterMode.Linear,
-                mipmap: SKMipmapMode.Linear
-            )
-        );
+            sampling: Utils.DefaultSamplingOptions
+        ) ?? throw new InvalidOperationException("Failed to resize icon to border size.");
 
         canvas.DrawBitmap(
             bitmap: iconResized,
-            x: 0f, y: 0f
+            x: 0f,
+            y: 0f,
+            sampling: Utils.DefaultSamplingOptions
         );
 
         canvas.DrawBitmap(
             bitmap: border,
-            x: 0f, y: 0f
+            x: 0f,
+            y: 0f,
+            sampling: Utils.DefaultSamplingOptions
         );
 
         return bitmap;

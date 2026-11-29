@@ -33,7 +33,7 @@ public class GameBackgroundDeckImageCreator(
         using var image = new SKBitmap(background.Info);
         using var canvas = new SKCanvas(image);
 
-        canvas.DrawBitmap(background, 0, 0);
+        canvas.DrawBitmap(background, 0, 0, Utils.DefaultSamplingOptions);
         background.Dispose();
 
         var xCenter = image.Width / 2;
@@ -57,87 +57,112 @@ public class GameBackgroundDeckImageCreator(
             ActionCardPaddingY
         );
 
-        List<Task> drawTasks = [];
-        var currentPosition = SKPoint.Empty;
+        // Preload all role and action card bitmaps concurrently
+        var roleCardTasks = deckData.RoleCards
+            .Select(roleCard => imageCacheService.LoadBorderedIconAsync(roleCard, RoleCardSize).AsTask())
+            .ToArray();
 
-        // Draw role cards
-        currentPosition.Offset(
-            dx: xRolesBase,
-            dy: yRolesBase
-        );
-        foreach (var roleCard in deckData.RoleCards)
+        var actionCardTasks = deckData.ActionCards
+            .Select(actionCard => imageCacheService.LoadBorderedIconAsync(actionCard, ActionCardSize).AsTask())
+            .ToArray();
+
+        var roleBitmaps = await Task.WhenAll(roleCardTasks);
+        var actionBitmaps = await Task.WhenAll(actionCardTasks);
+
+        try
         {
-            drawTasks.Add(
-                item: LoadAndDrawCardAsync(
-                    image: canvas,
-                    position: currentPosition,
-                    card: roleCard,
-                    size: RoleCardSize
-                )
-            );
-
-            // update position
-            currentPosition.Offset(
-                dx: RoleCardSize.Width + RoleCardSpacing,
-                dy: 0
-            );
-        }
-
-        // Draw action cards
-        var actionCardIndex = 0;
-
-        currentPosition = new SKPoint(
-            x: xActionsBase,
-            y: yActionsBase
-        );
-        foreach (var actionCard in deckData.ActionCards)
-        {
-            drawTasks.Add(
-                item: LoadAndDrawCardAsync(
-                    image: canvas,
-                    position: currentPosition,
-                    card: actionCard,
-                    size: ActionCardSize
-                )
-            );
-
-            // update position
-            actionCardIndex++;
-            var (dx, dy) = (0, 0);
-            if (actionCardIndex % NColumns != 0)
+            using var paint = new SKPaint
             {
-                dx = ActionCardSize.Width + ActionCardSpacing;
-            }
-            else
-            {
-                dy = ActionCardSize.Height + ActionCardSpacing;
-                currentPosition.X = xActionsBase;
-
-            }
-            currentPosition.Offset(dx, dy);
-        }
-
-        if (!string.IsNullOrWhiteSpace(Options.Author))
-        {
-            using var authorPaint = new SKPaint();
-            authorPaint.Color = Color.White.ToSkColor();
-            authorPaint.IsAntialias = true;
-
-            using var authorFont = new SKFont
-            {
-                Typeface = await SkAssetsUtils.LoadAntonRegularFontAsync(),
-                Size = AuthorFontSize
+                IsAntialias = true
             };
 
-            canvas.DrawText(
-                text: Options.Author,
-                p: AuthorLocation,
-                font: authorFont,
-                paint: authorPaint
-            );
-        }
+            var currentPosition = SKPoint.Empty;
 
-        await Task.WhenAll(tasks: drawTasks);
+            // Draw role cards
+            currentPosition.Offset(
+                dx: xRolesBase,
+                dy: yRolesBase
+            );
+            foreach (var cardBitmap in roleBitmaps)
+            {
+                canvas.DrawBitmap(
+                    bitmap: cardBitmap,
+                    p: currentPosition,
+                    sampling: Utils.DefaultSamplingOptions,
+                    paint: paint
+                );
+
+                // update position
+                currentPosition.Offset(
+                    dx: RoleCardSize.Width + RoleCardSpacing,
+                    dy: 0
+                );
+            }
+
+            // Draw action cards
+            var actionCardIndex = 0;
+
+            currentPosition = new SKPoint(
+                x: xActionsBase,
+                y: yActionsBase
+            );
+            foreach (var cardBitmap in actionBitmaps)
+            {
+                canvas.DrawBitmap(
+                    bitmap: cardBitmap,
+                    p: currentPosition,
+                    sampling: Utils.DefaultSamplingOptions,
+                    paint: paint
+                );
+
+                // update position
+                actionCardIndex++;
+                var (dx, dy) = (0, 0);
+                if (actionCardIndex % NColumns != 0)
+                {
+                    dx = ActionCardSize.Width + ActionCardSpacing;
+                }
+                else
+                {
+                    dy = ActionCardSize.Height + ActionCardSpacing;
+                    currentPosition.X = xActionsBase;
+                }
+                currentPosition.Offset(dx, dy);
+            }
+
+            if (!string.IsNullOrWhiteSpace(Options.Author))
+            {
+                using var authorPaint = new SKPaint();
+                authorPaint.Color = Color.White.ToSkColor();
+                authorPaint.IsAntialias = true;
+
+                using var authorFont = new SKFont
+                {
+                    Typeface = await SkAssetsUtils.LoadAntonRegularFontAsync(),
+                    Size = AuthorFontSize
+                };
+
+                canvas.DrawText(
+                    text: Options.Author,
+                    p: AuthorLocation,
+                    textAlign: SKTextAlign.Left,
+                    font: authorFont,
+                    paint: authorPaint
+                );
+            }
+        }
+        finally
+        {
+            foreach (var cardBitmap in roleBitmaps)
+            {
+                cardBitmap?.Dispose();
+            }
+
+            foreach (var cardBitmap in actionBitmaps)
+            {
+                cardBitmap?.Dispose();
+            }
+        }
 
         // Encode image to PNG
         var data = image.Encode(
@@ -146,64 +171,5 @@ public class GameBackgroundDeckImageCreator(
         );
 
         return data.AsStream();
-    }
-
-    private async Task LoadAndDrawCardAsync(
-        SKCanvas image, SKPoint position,
-        ICardBasic card, SKSizeI size
-    )
-    {
-        using var cachedCardImage =
-            await LoadBorderedIconAsync(
-                card: card,
-                size: size
-            );
-
-        image.DrawBitmap(
-            bitmap: cachedCardImage,
-            p: position,
-            paint: new SKPaint
-            {
-                IsAntialias = true
-            }
-        );
-    }
-
-    private async Task<SKBitmap> LoadBorderedIconAsync(
-        ICardBasic card, SKSizeI size
-    )
-    {
-        var cacheKey = card.GetCacheKeyIconBordered(size);
-
-        var cachedBorderedResizedIcon =
-            await imageCacheService.LoadCachedImageAsync(cacheKey);
-
-        if (cachedBorderedResizedIcon != null)
-            return cachedBorderedResizedIcon;
-
-        var cachedBorderedIcon = await imageCacheService
-            .LoadBorderedIconAsync(card);
-
-        var borderedResizedIcon = ResizeIcon(cachedBorderedIcon, size);
-
-        cachedBorderedResizedIcon = await imageCacheService
-            .CacheImageAsync(cacheKey, borderedResizedIcon);
-
-        return cachedBorderedResizedIcon;
-    }
-
-    private static SKBitmap ResizeIcon(SKBitmap icon, SKSizeI size)
-    {
-        var samplingOptions = new SKSamplingOptions(
-            filter: SKFilterMode.Linear,
-            mipmap: SKMipmapMode.Linear
-        );
-
-        var iconResized = icon.Resize(
-            size: size,
-            sampling: samplingOptions
-        );
-
-        return iconResized;
     }
 }
