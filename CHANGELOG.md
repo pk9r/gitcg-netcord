@@ -1,0 +1,145 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [2.0.0] - 2026-11-29
+
+### Breaking Changes
+
+- **Runtime & Orchestration**: Upgraded target framework from `.NET 10` to `.NET 11` (`net11.0`) across all projects and Docker images (`aspnet:11.0-alpine` / `sdk:11.0-alpine`), and upgraded `.NET Aspire` to `17.0.0`.
+- **Database Migration to PostgreSQL**: Replaced Redis primary data storage with PostgreSQL (`Aspire.Npgsql.EntityFrameworkCore.PostgreSQL` / EF Core `10.0`) and added 8 EF Core migrations under `src/GitcgNetCord.MainApp/Migrations/`. Application startup does not run migrations automatically; apply them before starting `v2.0.0`:
+  ```powershell
+  dotnet ef database update --project src/GitcgNetCord.MainApp --startup-project src/GitcgNetCord.MainApp
+  ```
+  *(Redis remains used for `HybridCache` distributed caching.)*
+- **Secret Management**: Migrated from Azure Key Vault to OpenBao / Vault KV v2 via `VaultSharp` (`OPENBAO_ADDR`/`OPENBAO_TOKEN` or `VAULT_ADDR`/`VAULT_TOKEN`, with optional namespace, mount point defaulting to `secret`, and path defaulting to `bot`). When an OpenBao endpoint and token are configured, startup fails fast if retrieval fails.
+- **Slash Command Restructuring**:
+  - Unified HoYoLAB account commands under `/hoyolab` (`list`, `add`, `remove`, `switch`).
+  - Consolidated server administration commands under `/server` (`overview show`, `invite set|view|remove`, `cardcode add|remove|list`, `report-channel add|remove|list`).
+  - Unified daily report subscriptions under `/card-snapshot report` (`subscribe`, `unsubscribe`, `list`) with direct message (DM) support.
+
+### Added
+
+- Periodic card statistics, daily card snapshots, game version tracking, and background reset worker (`DailySnapshotWorker`, `VersionSnapshotWorker`).
+- Daily Discord thread reports, approved parent report channel management, character avatar icons, dynamic period formatting, and community report server suggestions.
+- Manual daily report trigger endpoints and Scalar OpenAPI documentation in development (`Scalar.AspNetCore`).
+- Server-level guild configuration (`DiscordGuildConfig`) and `/server overview show` / `/server invite` management.
+- Safe HoYoLAB account removal flow with interactive confirmation, active account fallback, and historical snapshot retention (`IsDeleted`).
+- Bot readiness health check (`/health` via `DiscordBotHealthCheck`) and fail-fast Discord token validation at startup.
+- Deck editor / Semantic Kernel AI assistant setup, simplified deck image renderer in `GitcgSkia`, and card-code channel recognition management.
+- GitHub Actions CI workflow (`.github/workflows/ci.yml`) and modernized release pipeline (`.github/workflows/docker-release.yml` with pre-release CI verification gate, Buildx GHA layer cache, OCI labels, prerelease-aware `:latest` tagging, `APP_VERSION` `InformationalVersion` embedding, and automated GitHub Release creation).
+- OpenSpec specification/change workflow configuration and `scripts/optimize-agent-skills.ps1`.
+
+### Changed
+
+- Modernized SkiaSharp APIs (`4.154.0`) and `.NET Aspire 17.0.0` AppHost (`AspireUseCliBundle`).
+- Upgraded GitHub Actions workflows to Node 24-compatible major versions.
+- Removed legacy `Gitcg.NetCord.MainApp` directory and cleaned up solution workspace.
+
+### Fixed
+
+- Resolved SkiaSharp native Access Violation crashes on Arcane Legend cards and ensured deterministic native memory disposal.
+- Aligned secondary skill value text baseline in the `genshincards` layout.
+- Fixed modal text input extraction and credential sanitization during HoYoLAB account linking.
+- Restored Discord bot readiness health state upon Gateway session resumption.
+- Made `HoyolabAccount` navigations optional to eliminate EF Core global query filter validation warnings.
+- Formatted win-rate percentages using `InvariantCulture`.
+- Removed redundant `Microsoft.Extensions.DependencyInjection.Abstractions` reference (`NU1510`) and resolved `CS9113` / `CS8618` build warnings.
+
+### Removed
+
+- Azure Key Vault configuration integration (replaced by OpenBao KV v2).
+- Retired Portainer webhook workflow (`.github/workflows/gitcgvn-portainer-webhook.yml`) and Dependabot configuration in favor of manual dependency updates.
+
+## [1.6.1] - 2025-09-18
+
+- Upgraded target framework to `.NET 10.0`, reorganized `Directory.Packages.props`, updated PostgreSQL handling in `AppHost.cs`, and added initial Azure Key Vault integration.
+
+## [1.6.0] - 2025-09-18
+
+- Switched Linux native rendering dependency to `SkiaSharp.NativeAssets.Linux.NoDependencies`.
+
+## [1.5.1] - 2025-09-16
+
+- Merged `dev` via PR #36 (`Genshincards` renderer updates, package upgrades, and refactoring).
+
+## [1.5.0] - 2025-09-13
+
+- Merged `dev` via PR #30 (TCG card features and emoji handling refactoring).
+
+## [1.4.1] - 2025-08-27
+
+- Updated `SkiaSharp.NativeAssets.Linux` package reference to `NoDependencies`.
+
+## [1.4.0] - 2025-08-27
+
+- Merged `dev` via PR #23.
+
+## [1.3.0] - 2025-08-24
+
+- Merged `dev` via PR #22.
+
+## [1.2.6] - 2025-08-24
+
+- Merged `dev` via PR #20.
+
+## [1.2.5] - 2025-08-22
+
+- Merged `dev` via PR #13.
+
+## [1.2.4] - 2025-08-17
+
+- Merged `dev` via PR #12.
+
+## [1.2.3] - 2025-08-16
+
+- Merged `dev` via PR #11.
+
+## [1.2.2] - 2025-08-15
+
+- Updated `CardSlashCommand` to display emojis for top character use counts.
+
+## [1.2.1] - 2025-08-15
+
+- Merged `dev` via PR #9.
+
+## [1.2.0] - 2025-08-15
+
+- Added card-related functionality and models for Genshin Impact TCG.
+
+## [1.1.1] - 2025-08-13
+
+- Fixed unknown role handling in `TcgSlashCommand`.
+
+## [1.1.0] - 2025-08-10
+
+- Merged `dev` via PR #6.
+
+## [1.0.0] - 2025-08-10
+
+- Initial `1.0.0` release (merged `dev` via PR #5).
+
+[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.0.0...dev
+[2.0.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.6.1...release-v2.0.0
+[1.6.1]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.6.0...release-v1.6.1
+[1.6.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.5.1...release-v1.6.0
+[1.5.1]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.5.0...release-v1.5.1
+[1.5.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.4.1...release-v1.5.0
+[1.4.1]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.4.0...release-v1.4.1
+[1.4.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.3.0...release-v1.4.0
+[1.3.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.2.6...release-v1.3.0
+[1.2.6]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.2.5...release-v1.2.6
+[1.2.5]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.2.4...release-v1.2.5
+[1.2.4]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.2.3...release-v1.2.4
+[1.2.3]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.2.2...release-v1.2.3
+[1.2.2]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.2.1...release-v1.2.2
+[1.2.1]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.2.0...release-v1.2.1
+[1.2.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.1.1...release-v1.2.0
+[1.1.1]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.1.0...release-v1.1.1
+[1.1.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.0.0...release-v1.1.0
+[1.0.0]: https://github.com/pk9r/gitcg-netcord/releases/tag/release-v1.0.0
