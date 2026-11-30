@@ -1,0 +1,29 @@
+> 🌐 [English](Home) | **Tiếng Việt**
+
+# Chào mừng đến với Wiki của gitcg-netcord
+
+**gitcg-netcord** (**Fischl TCG Bot**) là Discord bot dành cho **Genshin Impact: Thất Thánh Triệu Hồi (Genius Invokation TCG)**, được phát triển trên nền tảng .NET 11, NetCord, SkiaSharp và .NET Aspire.
+
+- **Mời Bot vào Server:** [Thêm Fischl TCG Bot vào Discord](https://discord.com/oauth2/authorize?client_id=1205143575155707934)
+- **Cộng đồng & Hỗ trợ:** [Tham gia Discord Server](https://discord.gg/7ME6bwkQSs)
+- **Mã nguồn & Phiên bản:** [GitHub Repository](https://github.com/pk9r/gitcg-netcord) · [Changelog](https://github.com/pk9r/gitcg-netcord/blob/main/CHANGELOG.md)
+
+---
+
+## Hướng dẫn cho Người chơi
+
+Chọn một chủ đề bên dưới để bắt đầu sử dụng bot trong server Discord hoặc tin nhắn riêng (DM):
+
+| Trang | Nội dung | Tiếng Anh |
+| :--- | :--- | :--- |
+| [Bắt đầu sử dụng](Getting-Started-vi) | Phạm vi hoạt động (Server vs. DM), `/ping`, và phân biệt lệnh dùng ngay với lệnh cần liên kết HoYoLAB | [English](Getting-Started) |
+| [Tra cứu Bộ bài & Lá bài](Deck-and-Card-Lookup-vi) | Vẽ ảnh bộ bài bằng `/deck`, tra thẻ hành động bằng `/tcg-card`, và tự động giải mã code trong kênh | [English](Deck-and-Card-Lookup) |
+| [Quản lý Tài khoản HoYoLAB](HoYoLAB-Account-Management-vi) | Liên kết, xem, chuyển đổi, gỡ tài khoản (`/hoyolab`) và xem lịch sử đấu (`/tcg`) | [English](HoYoLAB-Account-Management) |
+| [Thống kê Thẻ & Báo cáo hằng ngày](Card-Stats-and-Reports-vi) | Phân tích tỉ lệ thắng/lượt dùng (`/card`), lưu mốc `/card-snapshot`, và nhận báo cáo hằng ngày qua DM/Thread | [English](Card-Stats-and-Reports) |
+
+---
+
+## Tài liệu dự kiến bổ sung
+
+- **Hướng dẫn Quản trị Server** *(dự kiến)* — Cấu hình `/server overview`, `/server invite`, `/server cardcode` và `/server report-channel` cho quản trị viên (`ManageGuild`).
+- **Hướng dẫn Self-Host & Phát triển** *(dự kiến)* — Chạy cục bộ với .NET Aspire, triển khai Docker, cấu hình OpenBao và migration EF Core.
