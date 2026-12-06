@@ -18,6 +18,7 @@ Discord Bot & .NET Aspire application for **Genshin Impact Genius Invokation TCG
 ### Key Slash Commands
 
 - **Deck & Card Lookup**: `/deck`, `/tcg`, `/card`, `/tcg-card`, `/ping`
+- **TCG Match Tracking**: `/tcg-track enable|disable`, `/tcg-track subscribe|unsubscribe|destinations`, `/tcg-track stats|history` (periodic match notifications & match-level stats)
 - **HoYoLAB Accounts**: `/hoyolab list`, `/hoyolab add`, `/hoyolab remove`, `/hoyolab switch`
 - **Card Snapshots & Daily Reports**: `/card-snapshot save|list|daily|delete`, `/card-snapshot report subscribe|unsubscribe|list` (supports guild channels/threads and DMs)
 - **Server Administration** (`ManageGuild`): `/server overview show`, `/server invite set|view|remove`, `/server cardcode add|remove|list`, `/server report-channel add|remove|list`
@@ -33,6 +34,8 @@ Discord Bot & .NET Aspire application for **Genshin Impact Genius Invokation TCG
 ## 3. 📄 Documentation
 
 - [GitHub Wiki](https://github.com/pk9r/gitcg-netcord/wiki): Comprehensive documentation for the project.
+- [Database & Redis Setup](https://github.com/pk9r/gitcg-netcord/wiki/Database-and-Redis-Setup): Preparing PostgreSQL 17.x, Redis, and SQL migrations on a dedicated database server.
+- [Self-Hosting & Deployment Guide](https://github.com/pk9r/gitcg-netcord/wiki/Self-Hosting-and-Deployment): Step-by-step Docker deployment guide using `ghcr.io/pk9r/gitcg-netcord`.
 - [CHANGELOG.md](CHANGELOG.md): Release history, breaking changes, and upgrade notes.
 
 ## 4. 🩹 Support
@@ -59,12 +62,15 @@ This repository is released under the [MIT License](LICENSE).
    dotnet user-secrets set "Discord:Token" "<your-discord-bot-token>" --project src/GitcgNetCord.MainApp
    ```
 
-   Optional OpenBao KV v2 bootstrapping variables (when `OPENBAO_ADDR` / `VAULT_ADDR` and `OPENBAO_TOKEN` / `VAULT_TOKEN` are set, startup fails fast if OpenBao is unreachable):
+   Optional OpenBao KV v2 bootstrapping variables (AppRole `OPENBAO_ROLE_ID` + `OPENBAO_SECRET_ID` is preferred over static `OPENBAO_TOKEN`; when `OPENBAO_ADDR` / `VAULT_ADDR` and credentials are configured, startup enforces a 5-second timeout and fails fast on incomplete AppRole credentials or unreachable/denied OpenBao responses):
 
    | Variable | Fallback | Default |
    | :--- | :--- | :--- |
    | `OPENBAO_ADDR` | `VAULT_ADDR` | *(optional)* |
-   | `OPENBAO_TOKEN` | `VAULT_TOKEN` | *(optional)* |
+   | `OPENBAO_ROLE_ID` | `VAULT_ROLE_ID` | *(optional, preferred with Secret ID)* |
+   | `OPENBAO_SECRET_ID` | `VAULT_SECRET_ID` | *(optional, paired with Role ID)* |
+   | `OPENBAO_APPROLE_MOUNT` | `VAULT_APPROLE_MOUNT` | `approle` |
+   | `OPENBAO_TOKEN` | `VAULT_TOKEN` | *(optional fallback)* |
    | `OPENBAO_NAMESPACE` | `VAULT_NAMESPACE` | *(none)* |
    | `OPENBAO_MOUNT` | `VAULT_MOUNT` | `secret` |
    | `OPENBAO_PATH` | `VAULT_PATH` | `bot` |
@@ -97,7 +103,9 @@ dotnet test GitcgNetCord.slnx --configuration Release --no-build
 
 ### AI Agent Environment & Skills Optimization
 
-If developing with Antigravity / Gemini AI coding agents, maintain the optimized skill profile to avoid context budget limits dropping core Aspire and C# capabilities.
+For full workstation and Agent-Computer Interface (ACI) setup instructions—covering required CLI tools, MCP servers (`aspire`, `context7`, `dbx`), skill context budgets, and Aspire/EF Core operational guardrails—see [`docs/aci-setup.md`](docs/aci-setup.md) and [`AGENTS.md`](AGENTS.md).
+
+If developing with Antigravity / Gemini AI coding agents, maintain the optimized skill profile to avoid context budget limits dropping core Aspire and C# capabilities:
 
 ```powershell
 # Check current plugin and skill budget status

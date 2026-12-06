@@ -12,10 +12,10 @@
 
 ## 3. PR Merge (`dev` -> `main`) & `release-v2.0.0` Publication
 
-- [ ] 3.1 Stage only `README.md`, `CHANGELOG.md`, and OpenSpec change files (leaving untracked `.claude/` untouched), commit on `dev` using Conventional Commits (`docs(release): update README and add CHANGELOG for v2.0.0`), push `origin dev`, and confirm `git status` shows no unintended staged changes.
-- [ ] 3.2 Open a pull request from `dev` to `main` (`gh pr create --base main --head dev`), wait for `.github/workflows/ci.yml` (`build-and-test`) to pass on the PR, and merge using a **merge commit** (`gh pr merge --merge`) so `release-v1.6.1` remains in `main` ancestry.
-- [ ] 3.3 Checkout `main`, pull `origin/main`, create annotated tag `release-v2.0.0` (`git tag -a release-v2.0.0 -m "Release v2.0.0"`), push `origin release-v2.0.0`, and monitor `.github/workflows/docker-release.yml` via `gh run watch` until `verify`, `build-and-push`, and `github-release` all succeed.
-- [ ] 3.4 Verify `ghcr.io/pk9r/gitcg-netcord:release-v2.0.0` and `Release v2.0.0` exist (`gh release view release-v2.0.0`), prepend the `v2.0.0` Breaking Changes & Upgrade Checklist (including `dotnet ef database update` and OpenBao env vars) via `gh release edit release-v2.0.0`, and sync `origin/main` back into local `dev`.
+- [x] 3.1 Stage only `README.md`, `CHANGELOG.md`, and OpenSpec change files (leaving untracked `.claude/` untouched), commit on `dev` using Conventional Commits (`docs(release): update README and add CHANGELOG for v2.0.0`), push `origin dev`, and confirm `git status` shows no unintended staged changes.
+- [x] 3.2 Open a pull request from `dev` to `main` (`gh pr create --base main --head dev`), wait for `.github/workflows/ci.yml` (`build-and-test`) to pass on the PR, and merge using a **merge commit** (`gh pr merge --merge`) so `release-v1.6.1` remains in `main` ancestry.
+- [x] 3.3 Checkout `main`, pull `origin/main`, create annotated tag `release-v2.0.0` (`git tag -a release-v2.0.0 -m "Release v2.0.0"`), push `origin release-v2.0.0`, and monitor `.github/workflows/docker-release.yml` via `gh run watch` until `verify`, `build-and-push`, and `github-release` all succeed.
+- [x] 3.4 Verify `ghcr.io/pk9r/gitcg-netcord:release-v2.0.0` and `Release v2.0.0` exist (`gh release view release-v2.0.0`), prepend the `v2.0.0` Breaking Changes & Upgrade Checklist (including `dotnet ef database update` and OpenBao env vars) via `gh release edit release-v2.0.0`, and sync `origin/main` back into local `dev`.
 
 ## Workflow follow-up
 

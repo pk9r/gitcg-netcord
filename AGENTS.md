@@ -1,0 +1,38 @@
+# AGENTS.md
+
+Concise workspace instructions for AI coding agents working on **`gitcg-netcord`**.
+For workstation setup (CLI baseline, user-local MCP configuration, and Antigravity skill budget tuning), see [`docs/aci-setup.md`](docs/aci-setup.md). For OpenSpec workflow rules, see [`openspec/config.yaml`](openspec/config.yaml).
+
+## Repository Layout
+
+- Solution: `GitcgNetCord.slnx`
+- AppHost & defaults: `src/AppHost/AppHost.csproj`, `src/ServiceDefaults/ServiceDefaults.csproj`
+- Discord bot & EF Core app: `src/GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj`
+- Core & rendering libraries: `src/GitcgSkia`, `src/HoyolabHttpClient`, `src/SharedUtils`, `src/GitcgSharp.Shared`
+- Test projects (xUnit): `tests/GitcgNetCord.MainApp.Tests/GitcgNetCord.MainApp.Tests.csproj`, `tests/GitcgSkia.Tests/GitcgSkia.Tests.csproj`
+- Public player wiki: `docs/wiki/` (keep contributor/agent docs out of `docs/wiki/`)
+
+## Build & Scoped Testing
+
+Prefer running the narrowest matching test project rather than the entire solution on every edit:
+
+```powershell
+dotnet test tests/GitcgNetCord.MainApp.Tests/GitcgNetCord.MainApp.Tests.csproj
+dotnet test tests/GitcgSkia.Tests/GitcgSkia.Tests.csproj
+```
+
+Full solution verification (matching CI):
+
+```powershell
+dotnet restore GitcgNetCord.slnx
+dotnet build GitcgNetCord.slnx --configuration Release --no-restore
+dotnet test GitcgNetCord.slnx --configuration Release --no-build
+```
+
+## Operational Guardrails
+
+- **Aspire AppHost ownership**: The developer manages the AppHost process (`aspire run`). Do not invoke `aspire start` or `aspire stop`. Before building or running tests when `aspire ps` shows an active AppHost, stop only the `main` resource with `aspire resource main stop` to avoid file-lock errors (`MSB3491`/`CS2012`), then restart it once work finishes with `aspire resource main start`.
+- **EF Core migrations**: Application startup never runs runtime migrations. Always generate and apply migrations via `dotnet ef` with explicit `--project` and `--startup-project` flags pointing to `src/GitcgNetCord.MainApp`.
+- **MCP tooling**: Use the `aspire` MCP (`aspire agent mcp`) for AppHost status, logs, and telemetry; `context7` for current `.NET 11`, `NetCord`, `SkiaSharp`, `EF Core`, and `Aspire` docs; and `dbx` (when configured locally) to inspect PostgreSQL schema and `__EFMigrationsHistory`.
+- **Code & UI invariants**: Ensure all SkiaSharp native objects (`SKBitmap`, `SKCanvas`, `SKImage`, `SKPaint`) are deterministically disposed, keep all user-facing Discord bot text in English, and follow Conventional Commits (`feat`, `fix`, `refactor`, `docs`).
+- **Windows shell note**: Commands on Windows may run in PowerShell 5.1 rather than `pwsh` 7+; avoid `&&`/`||` chaining and POSIX flags (`grep`, `head`, `rm -rf`), or invoke `pwsh` explicitly when available.

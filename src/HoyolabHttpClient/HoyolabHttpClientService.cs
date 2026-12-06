@@ -36,6 +36,7 @@ public class HoyolabHttpClientService
 
     private const string DeckListUri = "event/game_record/genshin/api/gcg/deckList";
     private const string GcgBasicInfoUri = "event/game_record/genshin/api/gcg/basicInfo";
+    private const string GcgMatchListUri = "event/game_record/genshin/api/gcg/matchList";
     private const string GcgCardListUri = "event/game_record/genshin/api/gcg/cardList";
 
     private const string RoleSkillUri = "event/cardsquare/role/skill";
@@ -139,6 +140,32 @@ public class HoyolabHttpClientService
             HoyolabAuthorize? authorize = null
         )
     {
+        return await GetGcgEndpointAsync<Responses.GcgBasicInfo.Response, Data>(
+            GcgBasicInfoUri, server, roleId, authorize
+        );
+    }
+
+    public async Task<Responses.GcgMatchList.Data>
+        GetGcgMatchListAsync(
+            string server, // Region, e.g. "os_asia", "os_europe", "os_america"
+            string roleId, // Genshin Impact UID
+            HoyolabAuthorize? authorize = null,
+            System.Threading.CancellationToken cancellationToken = default
+        )
+    {
+        return await GetGcgEndpointAsync<Responses.GcgMatchList.Response, Responses.GcgMatchList.Data>(
+            GcgMatchListUri, server, roleId, authorize, cancellationToken
+        );
+    }
+
+    private async Task<TData> GetGcgEndpointAsync<TResponse, TData>(
+        string baseUri,
+        string server,
+        string roleId,
+        HoyolabAuthorize? authorize,
+        System.Threading.CancellationToken cancellationToken = default
+    ) where TResponse : HoyolabResponseBase<TData>
+    {
         var httpClient = _httpClient;
         if (authorize != null)
         {
@@ -146,16 +173,16 @@ public class HoyolabHttpClientService
             ConfigAuthorizeClient(httpClient, authorize);
         }
 
-        var uri = GcgBasicInfoUri;
+        var uri = baseUri;
         uri = QueryHelpers.AddQueryString(uri, "server", server);
         uri = QueryHelpers.AddQueryString(uri, "role_id", roleId);
 
-        using var response = await httpClient.GetAsync(uri);
+        using var response = await httpClient.GetAsync(uri, cancellationToken);
 
         response.EnsureSuccessStatusCode();
 
         var result = await response.Content
-            .ReadFromJsonAsync<Responses.GcgBasicInfo.Response>();
+            .ReadFromJsonAsync<TResponse>(cancellationToken: cancellationToken);
 
         ThrowIfNotSuccess(result);
 

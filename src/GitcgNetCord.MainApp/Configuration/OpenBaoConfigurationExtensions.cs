@@ -1,6 +1,10 @@
+using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using VaultSharp;
+using VaultSharp.Core;
+using VaultSharp.V1.AuthMethods;
+using VaultSharp.V1.AuthMethods.AppRole;
 using VaultSharp.V1.AuthMethods.Token;
 
 namespace GitcgNetCord.MainApp.Configuration;
@@ -12,6 +16,9 @@ public class OpenBaoConfigurationOptions
 {
     public string? Endpoint { get; set; }
     public string? Token { get; set; }
+    public string? RoleId { get; set; }
+    public string? SecretId { get; set; }
+    public string AppRoleMountPoint { get; set; } = "approle";
     public string? Namespace { get; set; }
     public string MountPoint { get; set; } = "secret";
     public string SecretPath { get; set; } = "bot";
@@ -32,45 +39,173 @@ public class OpenBaoConfigurationSource(OpenBaoConfigurationOptions options) : I
 /// <summary>
 /// Custom configuration provider that loads secrets from OpenBao KV v2 using VaultSharp.
 /// </summary>
-public class OpenBaoConfigurationProvider(OpenBaoConfigurationOptions options) : ConfigurationProvider
+public class OpenBaoConfigurationProvider : ConfigurationProvider
 {
+    internal static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
+
+    private readonly OpenBaoConfigurationOptions _options;
+    private readonly Func<VaultClientSettings, OpenBaoConfigurationOptions, Task<IDictionary<string, object>?>> _readSecretsAsync;
+
+    public OpenBaoConfigurationProvider(OpenBaoConfigurationOptions options)
+        : this(options, ReadSecretsFromVaultAsync)
+    {
+    }
+
+    internal OpenBaoConfigurationProvider(
+        OpenBaoConfigurationOptions options,
+        Func<VaultClientSettings, OpenBaoConfigurationOptions, Task<IDictionary<string, object>?>> readSecretsAsync)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(readSecretsAsync);
+
+        _options = options;
+        _readSecretsAsync = readSecretsAsync;
+    }
+
     public override void Load()
     {
-        if (string.IsNullOrWhiteSpace(options.Endpoint) || string.IsNullOrWhiteSpace(options.Token))
+        var hasEndpoint = !string.IsNullOrWhiteSpace(_options.Endpoint);
+        var hasRoleId = !string.IsNullOrWhiteSpace(_options.RoleId);
+        var hasSecretId = !string.IsNullOrWhiteSpace(_options.SecretId);
+        var hasToken = !string.IsNullOrWhiteSpace(_options.Token);
+
+        if (!hasEndpoint)
         {
-            if (options.Optional)
+            if (_options.Optional)
             {
                 return;
             }
 
             throw new InvalidOperationException(
-                "OpenBao is configured as required, but Endpoint or Token is missing."
+                "OpenBao is configured as required, but Endpoint is missing."
             );
         }
 
+        if (hasRoleId != hasSecretId)
+        {
+            var missingKey = hasRoleId
+                ? "'OPENBAO_SECRET_ID' (or 'VAULT_SECRET_ID' / 'OpenBao:SecretId')"
+                : "'OPENBAO_ROLE_ID' (or 'VAULT_ROLE_ID' / 'OpenBao:RoleId')";
+
+            throw new InvalidOperationException(
+                $"OpenBao AppRole configuration is incomplete: {missingKey} is missing."
+            );
+        }
+
+        if (!hasRoleId && !hasToken)
+        {
+            if (_options.Optional)
+            {
+                return;
+            }
+
+            throw new InvalidOperationException(
+                "OpenBao is configured as required, but authentication credentials (AppRole or Token) are missing."
+            );
+        }
+
+        var (authMethod, authMode) = CreateAuthMethod(_options);
+        var settings = CreateVaultClientSettings(_options, authMethod);
+
         try
         {
-            LoadAsync().GetAwaiter().GetResult();
+            LoadAsync(settings).GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {
             throw new InvalidOperationException(
-                $"Failed to retrieve secrets from OpenBao at '{options.Endpoint}' (Mount: '{options.MountPoint}', Path: '{options.SecretPath}', Namespace: '{options.Namespace}'). {ex.Message}",
+                FormatLoadExceptionMessage(_options, authMode, ex),
                 ex
             );
         }
     }
 
-    private async Task LoadAsync()
+    internal static (IAuthMethodInfo AuthMethod, string AuthMode) CreateAuthMethod(OpenBaoConfigurationOptions options)
     {
-        var authMethod = new TokenAuthMethodInfo(options.Token);
-        var settings = new VaultClientSettings(options.Endpoint, authMethod);
+        if (!string.IsNullOrWhiteSpace(options.RoleId) && !string.IsNullOrWhiteSpace(options.SecretId))
+        {
+            var appRoleMount = string.IsNullOrWhiteSpace(options.AppRoleMountPoint)
+                ? "approle"
+                : options.AppRoleMountPoint;
+
+            return (new AppRoleAuthMethodInfo(appRoleMount, options.RoleId, options.SecretId), "AppRole");
+        }
+
+        return (new TokenAuthMethodInfo(options.Token), "Token");
+    }
+
+    internal static VaultClientSettings CreateVaultClientSettings(
+        OpenBaoConfigurationOptions options,
+        IAuthMethodInfo authMethod)
+    {
+        var settings = new VaultClientSettings(options.Endpoint, authMethod)
+        {
+            VaultServiceTimeout = DefaultTimeout
+        };
 
         if (!string.IsNullOrWhiteSpace(options.Namespace))
         {
             settings.Namespace = options.Namespace;
         }
 
+        return settings;
+    }
+
+    internal static string FormatLoadExceptionMessage(
+        OpenBaoConfigurationOptions options,
+        string authMode,
+        Exception ex)
+    {
+        var hint = BuildRemediationHint(options, authMode, ex);
+        return $"Failed to retrieve secrets from OpenBao at '{options.Endpoint}' using {authMode} auth (Mount: '{options.MountPoint}', Path: '{options.SecretPath}', Namespace: '{options.Namespace}'). {hint}{ex.Message}";
+    }
+
+    private static string BuildRemediationHint(
+        OpenBaoConfigurationOptions options,
+        string authMode,
+        Exception ex)
+    {
+        if (ex is TaskCanceledException or OperationCanceledException or TimeoutException)
+        {
+            return $"Request timed out after {(int)DefaultTimeout.TotalSeconds}s; verify network connectivity and endpoint availability. ";
+        }
+
+        if (ex is VaultApiException vaultEx &&
+            (vaultEx.HttpStatusCode == HttpStatusCode.Forbidden ||
+             (authMode == "AppRole" && vaultEx.HttpStatusCode == HttpStatusCode.BadRequest)))
+        {
+            var appRoleMount = string.IsNullOrWhiteSpace(options.AppRoleMountPoint)
+                ? "approle"
+                : options.AppRoleMountPoint;
+
+            return authMode == "AppRole"
+                ? $"Verify that AppRole is enabled at mount '{appRoleMount}', OPENBAO_ROLE_ID/OPENBAO_SECRET_ID are valid, and the attached policy grants 'read' on '{options.MountPoint}/data/{options.SecretPath}'. "
+                : $"Verify that OPENBAO_TOKEN is valid and not expired (or configure AppRole via OPENBAO_ROLE_ID and OPENBAO_SECRET_ID), and that its policy grants 'read' on '{options.MountPoint}/data/{options.SecretPath}'. ";
+        }
+
+        return string.Empty;
+    }
+
+    private async Task LoadAsync(VaultClientSettings settings)
+    {
+        var secretDictionary = await _readSecretsAsync(settings, _options).ConfigureAwait(false);
+
+        if (secretDictionary is not null)
+        {
+            foreach (var (key, value) in secretDictionary)
+            {
+                if (ExtractValue(value) is { } extracted)
+                {
+                    Data[key] = extracted;
+                }
+            }
+        }
+    }
+
+    private static async Task<IDictionary<string, object>?> ReadSecretsFromVaultAsync(
+        VaultClientSettings settings,
+        OpenBaoConfigurationOptions options)
+    {
         var client = new VaultClient(settings);
 
         var secret = await client.V1.Secrets.KeyValue.V2.ReadSecretAsync(
@@ -78,16 +213,7 @@ public class OpenBaoConfigurationProvider(OpenBaoConfigurationOptions options) :
             mountPoint: options.MountPoint
         ).ConfigureAwait(false);
 
-        if (secret?.Data?.Data is { } secretDictionary)
-        {
-            foreach (var (key, value) in secretDictionary)
-            {
-                if (value is not null)
-                {
-                    Data[key] = ExtractValue(value);
-                }
-            }
-        }
+        return secret?.Data?.Data;
     }
 
     private static string? ExtractValue(object? value)
@@ -123,41 +249,86 @@ public static class OpenBaoConfigurationExtensions
         ArgumentNullException.ThrowIfNull(builder);
 
         var tempConfig = builder.Build();
+        var options = BuildOptions(tempConfig);
 
-        var endpoint = tempConfig["OPENBAO_ADDR"]
-                       ?? tempConfig["VAULT_ADDR"]
-                       ?? tempConfig["OpenBao:Endpoint"];
+        return builder.Add(new OpenBaoConfigurationSource(options));
+    }
 
-        var token = tempConfig["OPENBAO_TOKEN"]
-                    ?? tempConfig["VAULT_TOKEN"]
-                    ?? tempConfig["OpenBao:Token"];
+    internal static OpenBaoConfigurationOptions BuildOptions(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
 
-        var ns = tempConfig["OPENBAO_NAMESPACE"]
-                 ?? tempConfig["VAULT_NAMESPACE"]
-                 ?? tempConfig["OpenBao:Namespace"];
+        var endpoint = GetFirstNonWhiteSpace(
+            configuration["OPENBAO_ADDR"],
+            configuration["VAULT_ADDR"],
+            configuration["OpenBao:Endpoint"]);
 
-        var mountPoint = tempConfig["OPENBAO_MOUNT"]
-                         ?? tempConfig["VAULT_MOUNT"]
-                         ?? tempConfig["OpenBao:MountPoint"]
-                         ?? "secret";
+        var token = GetFirstNonWhiteSpace(
+            configuration["OPENBAO_TOKEN"],
+            configuration["VAULT_TOKEN"],
+            configuration["OpenBao:Token"]);
 
-        var secretPath = tempConfig["OPENBAO_PATH"]
-                         ?? tempConfig["VAULT_PATH"]
-                         ?? tempConfig["OpenBao:SecretPath"]
-                         ?? "bot";
+        var roleId = GetFirstNonWhiteSpace(
+            configuration["OPENBAO_ROLE_ID"],
+            configuration["VAULT_ROLE_ID"],
+            configuration["OpenBao:RoleId"]);
 
-        var isConfigured = !string.IsNullOrWhiteSpace(endpoint) && !string.IsNullOrWhiteSpace(token);
+        var secretId = GetFirstNonWhiteSpace(
+            configuration["OPENBAO_SECRET_ID"],
+            configuration["VAULT_SECRET_ID"],
+            configuration["OpenBao:SecretId"]);
 
-        var options = new OpenBaoConfigurationOptions
+        var appRoleMountPoint = GetFirstNonWhiteSpace(
+            configuration["OPENBAO_APPROLE_MOUNT"],
+            configuration["VAULT_APPROLE_MOUNT"],
+            configuration["OpenBao:AppRoleMountPoint"]) ?? "approle";
+
+        var ns = GetFirstNonWhiteSpace(
+            configuration["OPENBAO_NAMESPACE"],
+            configuration["VAULT_NAMESPACE"],
+            configuration["OpenBao:Namespace"]);
+
+        var mountPoint = GetFirstNonWhiteSpace(
+            configuration["OPENBAO_MOUNT"],
+            configuration["VAULT_MOUNT"],
+            configuration["OpenBao:MountPoint"]) ?? "secret";
+
+        var secretPath = GetFirstNonWhiteSpace(
+            configuration["OPENBAO_PATH"],
+            configuration["VAULT_PATH"],
+            configuration["OpenBao:SecretPath"]) ?? "bot";
+
+        var hasEndpoint = !string.IsNullOrWhiteSpace(endpoint);
+        var hasAppRole = !string.IsNullOrWhiteSpace(roleId) && !string.IsNullOrWhiteSpace(secretId);
+        var hasPartialAppRole = !string.IsNullOrWhiteSpace(roleId) ^ !string.IsNullOrWhiteSpace(secretId);
+        var hasToken = !string.IsNullOrWhiteSpace(token);
+
+        var isConfigured = hasEndpoint && (hasAppRole || hasPartialAppRole || hasToken);
+
+        return new OpenBaoConfigurationOptions
         {
             Endpoint = endpoint,
             Token = token,
+            RoleId = roleId,
+            SecretId = secretId,
+            AppRoleMountPoint = appRoleMountPoint,
             Namespace = ns,
             MountPoint = mountPoint,
             SecretPath = secretPath,
             Optional = !isConfigured
         };
+    }
 
-        return builder.Add(new OpenBaoConfigurationSource(options));
+    private static string? GetFirstNonWhiteSpace(params string?[] candidates)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
     }
 }

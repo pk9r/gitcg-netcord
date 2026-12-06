@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-06
+
+### Upgrade & Migration Notes
+
+- **Database Migration (`20261206125324_AddTcgMatchTracking`)**: Adds match-tracking state to `HoyolabAccounts` along with `TrackedMatches` and `MatchTrackingDestinations` tables. Application startup never runs migrations automatically; apply before starting `v2.1.0`:
+  ```powershell
+  dotnet ef database update --project src/GitcgNetCord.MainApp --startup-project src/GitcgNetCord.MainApp
+  ```
+  *(For dedicated Docker/database servers without the .NET SDK, generate an idempotent SQL script via `dotnet ef migrations script --idempotent` and apply with `psql`.)*
+- **OpenBao AppRole Authentication (Optional)**: Production deployments can switch from short-lived `OPENBAO_TOKEN` values to `OPENBAO_ROLE_ID` + `OPENBAO_SECRET_ID` (`OPENBAO_APPROLE_MOUNT` defaults to `approle`). AppRole takes precedence when both are set; static `OPENBAO_TOKEN` continues working as fallback.
+
+### Added
+
+- **Periodic TCG Match Tracking (`/tcg-track`)**:
+  - Added `GetGcgMatchListAsync` (`event/game_record/genshin/api/gcg/matchList`) in `HoyolabHttpClientService`, `MatchTrackingWorker`, `MatchTrackingProcessor`, `MatchWindowDetector`, `MatchTypeWhitelistFilter`, and `MatchNotificationDeliveryService`.
+  - Added `/tcg-track` subcommands (`enable`, `disable`, `subscribe`, `unsubscribe`, `destinations`, `stats`, `history`) and interactive `[Exclude from Stats]` / `[Restore to Stats]` notification buttons (`TcgTrackToggleComponentInteraction`).
+  - Added `TrackedMatches` and `MatchTrackingDestinations` entities and EF Core migration `20261206125324_AddTcgMatchTracking`.
+- **OpenBao AppRole Authentication**: Added `OPENBAO_ROLE_ID`/`VAULT_ROLE_ID`, `OPENBAO_SECRET_ID`/`VAULT_SECRET_ID`, and `OPENBAO_APPROLE_MOUNT`/`VAULT_APPROLE_MOUNT` support, incomplete-credential fail-fast guards, a 5-second `VaultClientSettings` timeout, and clearer `403` error diagnostics (`OpenBaoConfigurationExtensions`).
+- **Production Health Checks & Docker `HEALTHCHECK`**: Exposed `/health` and `/alive` in all environments (`ServiceDefaults`) with a 5-second request timeout and real-time uncached readiness evaluation, plus a `HEALTHCHECK` probe in `src/GitcgNetCord.MainApp/Dockerfile`.
+- **Player Wiki & Self-Hosting Guides**: Added bilingual English/Vietnamese player wiki pages under `docs/wiki/` with `.github/workflows/sync-wiki.yml`, `Database-and-Redis-Setup.md`, `Self-Hosting-and-Deployment.md`, and contributor ACI documentation (`AGENTS.md`, `docs/aci-setup.md`).
+
+### Changed
+
+- **Daily Snapshot Persistence**: Skipped persisting unchanged daily card snapshots to avoid redundant database writes (`skip-unchanged-daily-snapshots`).
+- **Internal HTTP Container Serving**: Removed `UseHsts()` and `UseHttpsRedirection()` in `GitcgNetCord.MainApp/Program.cs` so production containers serve internal HTTP cleanly on port `8080` for Docker health checks and reverse proxies.
+- **Documentation**: Updated `README.md` with `/tcg-track` commands, OpenBao AppRole variables, self-hosting wiki links, and `AGENTS.md` / `docs/aci-setup.md` references.
+
 ## [2.0.0] - 2026-11-29
 
 ### Breaking Changes
@@ -124,7 +151,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial `1.0.0` release (merged `dev` via PR #5).
 
-[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.0.0...dev
+[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.1.0...dev
+[2.1.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.0.0...release-v2.1.0
 [2.0.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.6.1...release-v2.0.0
 [1.6.1]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.6.0...release-v1.6.1
 [1.6.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.5.1...release-v1.6.0

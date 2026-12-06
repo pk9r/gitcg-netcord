@@ -249,6 +249,20 @@ namespace GitcgNetCord.MainApp.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<bool>("IsMatchTrackingEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateOnly?>("LastDailyCheckDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("RecentMatchWindow")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<string>("Region")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -264,6 +278,115 @@ namespace GitcgNetCord.MainApp.Migrations
                     b.HasIndex("DiscordUserId");
 
                     b.ToTable("HoyolabAccounts");
+                });
+
+            modelBuilder.Entity("GitcgNetCord.MainApp.Entities.MatchTrackingDestination", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("DestinationId")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<decimal>("DiscordUserId")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<decimal>("GuildId")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<Guid?>("HoyolabAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscordUserId");
+
+                    b.HasIndex("GuildId");
+
+                    b.HasIndex("HoyolabAccountId");
+
+                    b.HasIndex("DestinationId", "HoyolabAccountId")
+                        .IsUnique();
+
+                    b.ToTable("MatchTrackingDestinations");
+                });
+
+            modelBuilder.Entity("GitcgNetCord.MainApp.Entities.TrackedMatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("DiscordUserId")
+                        .HasColumnType("numeric(20,0)");
+
+                    b.Property<string>("GameId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid?>("HoyolabAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsStatsIncluded")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsWhitelistedMode")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsWin")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("MatchTimeUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MatchType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("OppositeLineupCardIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("OppositeName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("SelfLineupCardIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("SelfName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiscordUserId");
+
+                    b.HasIndex("HoyolabAccountId", "MatchTimeUtc");
+
+                    b.HasIndex("HoyolabAccountId", "IsStatsIncluded", "MatchTimeUtc");
+
+                    b.ToTable("TrackedMatches");
                 });
 
             modelBuilder.Entity("GitcgNetCord.MainApp.Entities.ActiveHoyolabAccount", b =>
@@ -315,6 +438,26 @@ namespace GitcgNetCord.MainApp.Migrations
                     b.Navigation("DiscordUser");
                 });
 
+            modelBuilder.Entity("GitcgNetCord.MainApp.Entities.MatchTrackingDestination", b =>
+                {
+                    b.HasOne("GitcgNetCord.MainApp.Entities.HoyolabAccount", "HoyolabAccount")
+                        .WithMany("MatchTrackingDestinations")
+                        .HasForeignKey("HoyolabAccountId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("HoyolabAccount");
+                });
+
+            modelBuilder.Entity("GitcgNetCord.MainApp.Entities.TrackedMatch", b =>
+                {
+                    b.HasOne("GitcgNetCord.MainApp.Entities.HoyolabAccount", "HoyolabAccount")
+                        .WithMany("TrackedMatches")
+                        .HasForeignKey("HoyolabAccountId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("HoyolabAccount");
+                });
+
             modelBuilder.Entity("GitcgNetCord.MainApp.Entities.DiscordUser", b =>
                 {
                     b.Navigation("ActiveHoyolabAccount");
@@ -327,6 +470,10 @@ namespace GitcgNetCord.MainApp.Migrations
                     b.Navigation("CardSnapshots");
 
                     b.Navigation("DailyReportThreads");
+
+                    b.Navigation("MatchTrackingDestinations");
+
+                    b.Navigation("TrackedMatches");
                 });
 #pragma warning restore 612, 618
         }

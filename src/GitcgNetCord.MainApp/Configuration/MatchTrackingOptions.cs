@@ -1,0 +1,21 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace GitcgNetCord.MainApp.Configuration;
+
+public class MatchTrackingOptions
+{
+    public const string ConfigurationSectionName = "MatchTracking";
+
+    [Range(1, 1440)]
+    public int PollingIntervalMinutes { get; set; } = 5;
+
+    [Range(0, 60000)]
+    public int AccountThrottleMs { get; set; } = 1500;
+
+    public List<string> WhitelistedMatchTypes { get; set; } =
+    [
+        "Matching Mode",
+        "Arena of Champions",
+        "Teammate Invitation"
+    ];
+}

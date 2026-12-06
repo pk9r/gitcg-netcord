@@ -13,16 +13,18 @@ public class CardSnapshotService(AppDbContext dbContext)
         int totalGames,
         int totalWins,
         Dictionary<int, CardStatSummary> cardData,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        DateTimeOffset? createdAt = null
     )
     {
+        var timestamp = createdAt ?? DateTimeOffset.UtcNow;
         var existing = await dbContext.CardSnapshots
             .FirstOrDefaultAsync(x => x.HoyolabAccountId == hoyolabAccountId && x.Name == name, cancellationToken);
 
         if (existing != null)
         {
             existing.SnapshotType = type;
-            existing.CreatedAt = DateTimeOffset.UtcNow;
+            existing.CreatedAt = timestamp;
             existing.TotalGames = totalGames;
             existing.TotalWins = totalWins;
             existing.CardData = cardData;
@@ -37,7 +39,7 @@ public class CardSnapshotService(AppDbContext dbContext)
             DiscordUserId = discordUserId,
             Name = name,
             SnapshotType = type,
-            CreatedAt = DateTimeOffset.UtcNow,
+            CreatedAt = timestamp,
             TotalGames = totalGames,
             TotalWins = totalWins,
             CardData = cardData
@@ -93,6 +95,18 @@ public class CardSnapshotService(AppDbContext dbContext)
         return await dbContext.CardSnapshots
             .Where(x => x.HoyolabAccountId == hoyolabAccountId)
             .OrderBy(x => x.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<CardSnapshot?> GetLatestSnapshotAsync(
+        Guid hoyolabAccountId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return await dbContext.CardSnapshots
+            .AsNoTracking()
+            .Where(x => x.HoyolabAccountId == hoyolabAccountId)
+            .OrderByDescending(x => x.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
     }
 }

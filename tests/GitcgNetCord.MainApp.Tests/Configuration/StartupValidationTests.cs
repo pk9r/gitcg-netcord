@@ -1,5 +1,7 @@
 using GitcgNetCord.MainApp.Configuration;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace GitcgNetCord.MainApp.Tests.Configuration;
@@ -68,5 +70,42 @@ public class StartupValidationTests
 
         var exception = Record.Exception(() => config.ValidateDiscordConfiguration());
         Assert.Null(exception);
+    }
+
+    [Fact]
+    public void MatchTrackingOptions_DefaultValuesPassStartupValidation()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddOptionsWithValidateOnStart<MatchTrackingOptions>()
+            .BindConfiguration(MatchTrackingOptions.ConfigurationSectionName)
+            .ValidateDataAnnotations();
+
+        using var provider = services.BuildServiceProvider();
+        var options = provider.GetRequiredService<IOptions<MatchTrackingOptions>>().Value;
+
+        Assert.Equal(5, options.PollingIntervalMinutes);
+        Assert.Equal(1500, options.AccountThrottleMs);
+        Assert.Equal(["Matching Mode", "Arena of Champions", "Teammate Invitation"], options.WhitelistedMatchTypes);
+    }
+
+    [Fact]
+    public void MatchTrackingOptions_InvalidPollingInterval_FailsValidation()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["MatchTracking:PollingIntervalMinutes"] = "0"
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddOptionsWithValidateOnStart<MatchTrackingOptions>()
+            .BindConfiguration(MatchTrackingOptions.ConfigurationSectionName)
+            .ValidateDataAnnotations();
+
+        using var provider = services.BuildServiceProvider();
+        Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<MatchTrackingOptions>>().Value);
     }
 }

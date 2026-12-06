@@ -33,10 +33,7 @@ public class DailyReportDeliveryService(
         var subscriptions = await reportService.GetActiveSubscriptionsForAccountAsync(account.Id, cancellationToken);
         if (subscriptions.Count == 0) return 0;
 
-        var previousSnapshot = await dbContext.CardSnapshots
-            .Where(x => x.HoyolabAccountId == account.Id && x.Id != currentSnapshot.Id && x.CreatedAt < currentSnapshot.CreatedAt)
-            .OrderByDescending(x => x.CreatedAt)
-            .FirstOrDefaultAsync(cancellationToken);
+        var previousSnapshot = await GetPreviousSnapshotAsync(account.Id, currentSnapshot, cancellationToken);
 
         var result = calculator.Calculate(
             allCardsMetadata: allCardsMetadata,
@@ -105,6 +102,19 @@ public class DailyReportDeliveryService(
         return deliveredCount;
     }
 
+    public Task<CardSnapshot?> GetPreviousSnapshotAsync(
+        Guid hoyolabAccountId,
+        CardSnapshot currentSnapshot,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return dbContext.CardSnapshots
+            .AsNoTracking()
+            .Where(x => x.HoyolabAccountId == hoyolabAccountId && x.Id != currentSnapshot.Id && x.CreatedAt < currentSnapshot.CreatedAt)
+            .OrderByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<Dictionary<string, string>> GetApplicationEmojisMapAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -165,10 +175,11 @@ public class DailyReportDeliveryService(
         var currDate = GetSnapshotGameDate(currentSnapshot, offset, localGameDate);
 
         string periodText;
+        var dayDiff = 0;
         if (previousSnapshot != null)
         {
             var prevDate = GetSnapshotGameDate(previousSnapshot, offset, localGameDate);
-            var dayDiff = (currDate - prevDate).Days;
+            dayDiff = (currDate - prevDate).Days;
 
             if (dayDiff == 1)
             {
@@ -200,10 +211,13 @@ public class DailyReportDeliveryService(
 
         if (previousSnapshot == null || result.TotalGames == 0)
         {
+            var noticeText = previousSnapshot != null && dayDiff > 1
+                ? "No matches were recorded during this period."
+                : "No matches were recorded for this server day.";
             embed.AddFields(
                 new EmbedFieldProperties()
                     .WithName("Notice")
-                    .WithValue("No matches were recorded for this server day.")
+                    .WithValue(noticeText)
             );
             embed.WithFooter(new EmbedFooterProperties().WithText($"Total recorded to date: {currentSnapshot.TotalGames} games ({currentSnapshot.TotalWins} wins)"));
             return embed;

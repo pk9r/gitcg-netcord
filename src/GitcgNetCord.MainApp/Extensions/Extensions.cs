@@ -83,6 +83,7 @@ public static class Extensions
         services.AddSingleton<HoyolabDecoder>();
         services.AddSingleton<HoyolabDeckAccountService>();
         services.AddSingleton<HoyolabGcgBasicInfoService>();
+        services.AddSingleton<HoyolabGcgMatchListService>();
     }
 
     public static void AddAppServices(
@@ -92,6 +93,11 @@ public static class Extensions
         services
             .AddOptionsWithValidateOnStart<DuelAssistantOptions>()
             .BindConfiguration(DuelAssistantOptions.ConfigurationSectionName);
+
+        services
+            .AddOptionsWithValidateOnStart<MatchTrackingOptions>()
+            .BindConfiguration(MatchTrackingOptions.ConfigurationSectionName)
+            .ValidateDataAnnotations();
 
         services.AddScoped<DuelUpdateDeckPlugin>();
         
@@ -105,11 +111,19 @@ public static class Extensions
         services.AddScoped<HoyolabAccountService>();
         services.AddScoped<CardSnapshotService>();
         services.AddScoped<GameVersionService>();
+        services.AddSingleton<MatchWindowDetector>();
+        services.AddSingleton<MatchTypeWhitelistFilter>();
+        services.AddScoped<TrackedMatchService>();
+        services.AddScoped<MatchTrackingDestinationService>();
+        services.AddSingleton<IMatchNotificationSender, DiscordMatchNotificationSender>();
+        services.AddScoped<MatchNotificationDeliveryService>();
+        services.AddScoped<MatchTrackingProcessor>();
         services.AddScoped<CardSnapshotAutocompleteProvider>();
         services.AddScoped<HoyolabAccountAutocompleteProvider>();
         services.AddSingleton<ICardStatsCalculator, CardStatsCalculator>();
         services.AddHostedService<VersionSnapshotWorker>();
         services.AddHostedService<DailySnapshotWorker>();
+        services.AddHostedService<MatchTrackingWorker>();
 
         services.AddScoped<DeckEditorPlugin>();
 
