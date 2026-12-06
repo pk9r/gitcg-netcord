@@ -1,0 +1,143 @@
+# Spec Delta
+
+## Purpose
+
+Enables Discord users with linked HoYoLAB accounts to automatically track new Genshin Impact Genius Invokation TCG matches, receive real-time Discord match notifications, filter out non-competitive modes via a whitelist, exclude individual matches from statistics, and query tracked match history and win-rate summaries.
+
+## ADDED Requirements
+
+### Requirement: Enable and disable periodic TCG match tracking
+The system SHALL allow users with a linked HoYoLAB account to enable or disable periodic TCG match tracking via `/tcg-track enable` and `/tcg-track disable` using English responses, seeding current recent matches silently as a baseline on activation.
+
+#### Scenario: User enables match tracking with active account
+- **GIVEN** a user has an active linked HoYoLAB account with match tracking disabled and two existing recent matches on HoYoLAB
+- **WHEN** the user executes `/tcg-track enable`
+- **THEN** the system SHALL enable match tracking for that account, record the current recent matches as an already-seen baseline without sending notifications or counting them into tracked statistics, ensure a DM notification destination is configured if no destination exists yet and DMs are reachable, and respond with an ephemeral confirmation embed in English
+
+#### Scenario: User enables match tracking when DMs are disabled and no destination exists
+- **GIVEN** a user has an active linked HoYoLAB account, no configured tracking destinations, and has Discord Direct Messages blocked
+- **WHEN** the user executes `/tcg-track enable`
+- **THEN** the system SHALL enable match tracking for the account and respond with an ephemeral English warning instructing the user to enable Direct Messages or subscribe inside an approved server thread via `/tcg-track subscribe`
+
+#### Scenario: User disables match tracking
+- **GIVEN** a user has match tracking enabled for their active HoYoLAB account
+- **WHEN** the user executes `/tcg-track disable`
+- **THEN** the system SHALL disable periodic match tracking for that account, preserve previously stored match records, and respond with an ephemeral English confirmation
+
+#### Scenario: User invokes tracking toggle without linked account
+- **GIVEN** a user has no active linked HoYoLAB account
+- **WHEN** the user executes `/tcg-track enable` or `/tcg-track disable`
+- **THEN** the system SHALL reject the request with an ephemeral English error directing the user to link an account via `/hoyolab list`
+
+### Requirement: Manage match tracking notification destinations
+The system SHALL allow users to subscribe, unsubscribe, and list match notification destinations in Direct Messages or approved server threads via `/tcg-track subscribe`, `/tcg-track unsubscribe`, and `/tcg-track destinations` in English, enforcing thread ownership and channel restrictions.
+
+#### Scenario: User subscribes in Direct Messages
+- **GIVEN** a user executes `/tcg-track subscribe` inside a DM channel for their linked HoYoLAB account with tracking enabled
+- **WHEN** the bot can resolve the user's DM channel
+- **THEN** the system SHALL register the DM channel as an active match-tracking destination and reply with an ephemeral English confirmation
+
+#### Scenario: Thread owner subscribes in an approved report thread
+- **GIVEN** a user is the owner of a Discord thread whose parent channel is registered as an approved report channel and has match tracking enabled on their linked account
+- **WHEN** the user executes `/tcg-track subscribe` inside that thread
+- **THEN** the system SHALL register the thread as a match-tracking destination and reply with an ephemeral English confirmation
+
+#### Scenario: Non-owner attempts to subscribe or unsubscribe in a thread
+- **GIVEN** a user is neither the owner of the thread nor an existing match-tracking subscriber in that thread
+- **WHEN** the user executes `/tcg-track subscribe` or `/tcg-track unsubscribe` inside the thread
+- **THEN** the system SHALL deny the action with an ephemeral English permission error
+
+#### Scenario: User attempts to subscribe in an unapproved thread or non-thread guild channel
+- **GIVEN** a user executes `/tcg-track subscribe` inside a regular server text channel or inside a thread whose parent channel is not approved
+- **WHEN** the command is processed
+- **THEN** the system SHALL reject the subscription with an ephemeral English message explaining that server match tracking requires a thread under an approved report channel (or Direct Messages)
+
+#### Scenario: User lists active destinations
+- **GIVEN** a user has match-tracking subscriptions in Direct Messages and/or server threads
+- **WHEN** the user executes `/tcg-track destinations`
+- **THEN** the system SHALL display an ephemeral English embed listing each subscribed account UID and destination (DM or thread mention)
+
+### Requirement: Periodic match polling and sliding-window detection
+The system SHALL periodically poll recent matches for tracking-enabled HoYoLAB accounts and detect newly completed matches by comparing ordered match windows and composite match signatures without relying on `game_id` uniqueness.
+
+#### Scenario: New matches detected across overlapping window
+- **GIVEN** the previous poll recorded recent matches `[M1, M2, M3]` (oldest to newest) and the current poll returns `[M2, M3, M4]` where `M4` shares the same `game_id` as `M3`
+- **WHEN** the periodic polling cycle runs for that account
+- **THEN** the system SHALL detect only `M4` as a new match, preserve chronological delivery order, and update the stored window to `[M2, M3, M4]`
+
+#### Scenario: Consecutive identical matches within the same minute
+- **GIVEN** a player plays two consecutive matches in the same minute against the same opponent with identical lineups, match type, and result, shifting the window from `[M1, M2, M3]` to `[M2, M3, M3']`
+- **WHEN** the periodic polling cycle runs
+- **THEN** the system SHALL detect `M3'` as one new match via tail-to-prefix window alignment rather than discarding it as a duplicate
+
+#### Scenario: Replays hidden or HoYoLAB authentication failure
+- **GIVEN** a tracking-enabled account returns hidden replays, an authentication error, or a transient HTTP error during polling
+- **WHEN** the polling cycle processes that account
+- **THEN** the system SHALL log the failure, skip updating the baseline window for that account without fabricating matches, and continue polling remaining tracking-enabled accounts
+
+### Requirement: Match type whitelist filtering and notification behavior
+The system SHALL evaluate each newly detected match against a configurable `MatchType` whitelist (`Matching Mode`, `Arena of Champions`, `Teammate Invitation` by default), counting whitelisted matches toward statistics while still sending Discord notifications for excluded modes without counting their statistics.
+
+#### Scenario: Whitelisted match detected
+- **GIVEN** a tracking-enabled account completes a new match with `match_type` equal to `"Matching Mode"`, `"Arena of Champions"`, or `"Teammate Invitation"`
+- **WHEN** the match is processed
+- **THEN** the system SHALL persist the match record with statistics inclusion enabled, render an English match notification embed with character role icons, opponent name, match type, win/loss outcome, and timestamp, and send it to all active tracking destinations for that account
+
+#### Scenario: Non-whitelisted match detected
+- **GIVEN** a tracking-enabled account completes a new match with `match_type` equal to `"Duel"`, `"Heated Battle Mode"`, or an unrecognized mode outside the whitelist
+- **WHEN** the match is processed
+- **THEN** the system SHALL send an English match notification embed clearly labeled as excluded from statistics to all active tracking destinations, advance the seen-match window so the match is not re-notified, and SHALL NOT count the match in tracked statistics
+
+### Requirement: Interactive per-match statistics exclusion and restoration
+The system SHALL attach an interactive toggle button to Discord notifications for whitelisted matches allowing the owning user to exclude an unsuitable match (such as an unwanted `Teammate Invitation` game) from statistics or restore it later.
+
+#### Scenario: Owner excludes a whitelisted match from statistics
+- **GIVEN** a user received a notification for a whitelisted match (for example `"Teammate Invitation"`) with an `[Exclude from Stats]` button
+- **WHEN** the owning Discord user clicks `[Exclude from Stats]`
+- **THEN** the system SHALL mark the stored match record as excluded from statistics, update the notification embed in place to indicate it is excluded from statistics, and replace the button label with `[Restore to Stats]`
+
+#### Scenario: Owner restores an excluded whitelisted match
+- **GIVEN** a whitelisted match notification currently shows an excluded notice and a `[Restore to Stats]` button
+- **WHEN** the owning Discord user clicks `[Restore to Stats]`
+- **THEN** the system SHALL mark the stored match record as included in statistics, update the notification embed to reflect active inclusion, and switch the button back to `[Exclude from Stats]`
+
+#### Scenario: Another Discord user clicks the toggle button in a shared thread
+- **GIVEN** a whitelisted match notification was posted in a shared server thread for User A
+- **WHEN** User B clicks `[Exclude from Stats]` or `[Restore to Stats]` on that notification
+- **THEN** the system SHALL reject the interaction with an ephemeral English permission error without modifying User A's match record
+
+#### Scenario: Non-whitelisted match has no inclusion toggle
+- **GIVEN** a notification was sent for a non-whitelisted match such as `"Duel"` or `"Heated Battle Mode"`
+- **WHEN** the notification message is rendered
+- **THEN** the system SHALL NOT provide an active button to include that match in statistics
+
+### Requirement: Query tracked match statistics and history
+The system SHALL provide `/tcg-track stats` and `/tcg-track history` commands in English so users can inspect win-rate summaries, character performance, and recent tracked matches computed strictly from matches with statistics inclusion enabled.
+
+#### Scenario: User views tracked match statistics
+- **GIVEN** a user has tracked matches persisted for their active HoYoLAB account, including both included matches and skipped/non-whitelisted matches
+- **WHEN** the user executes `/tcg-track stats` (optionally filtered by match type or recent days)
+- **THEN** the system SHALL aggregate only matches marked as included in statistics, format win-rate percentages deterministically with `.` and no space before `%`, and reply with an English embed displaying total tracked games, wins, losses, overall win rate, and top used characters
+
+#### Scenario: User has zero included tracked matches
+- **GIVEN** a user has no tracked matches included in statistics (for example all matches were skipped or non-whitelisted)
+- **WHEN** the user executes `/tcg-track stats`
+- **THEN** the system SHALL respond with an English embed stating that no tracked matches are included in statistics for the selected scope
+
+#### Scenario: User views tracked match history
+- **GIVEN** a user has tracked matches persisted for their active HoYoLAB account
+- **WHEN** the user executes `/tcg-track history`
+- **THEN** the system SHALL display an English embed listing recent tracked matches with match type, opponent, lineup icons, outcome, server-adjusted timestamp, and whether each match is included or skipped
+
+### Requirement: Cleanup on account removal and inaccessible destinations
+The system SHALL stop periodic match tracking and disable active tracking destinations when a linked HoYoLAB account is removed or when a Discord destination becomes inaccessible, while preserving historical tracked match records.
+
+#### Scenario: Linked HoYoLAB account is removed
+- **GIVEN** a user has match tracking enabled and active notification destinations for a linked HoYoLAB account
+- **WHEN** the user removes that HoYoLAB account
+- **THEN** the system SHALL disable match tracking and active tracking destinations for that account while retaining existing tracked match records
+
+#### Scenario: Discord destination returns Forbidden or NotFound during delivery
+- **GIVEN** a tracking notification delivery attempt to a DM channel or server thread fails with HTTP 403 Forbidden or HTTP 404 NotFound
+- **WHEN** the delivery service handles the failure
+- **THEN** the system SHALL disable that tracking destination so subsequent matches do not repeatedly fail delivery to it

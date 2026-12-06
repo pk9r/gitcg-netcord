@@ -42,6 +42,8 @@ public class HoyolabAccountService(
             existing.Token = token;
             existing.Region = region;
             existing.IsDailySnapshotEnabled = false;
+            existing.IsMatchTrackingEnabled = false;
+            existing.RecentMatchWindow = [];
 
             var active = await dbContext.ActiveHoyolabAccounts
                 .FirstOrDefaultAsync(x => x.DiscordUserId == discordUserId);
@@ -114,6 +116,8 @@ public class HoyolabAccountService(
         account.Token = string.Empty;
         account.HoyolabUserId = string.Empty;
         account.IsDailySnapshotEnabled = false;
+        account.IsMatchTrackingEnabled = false;
+        account.RecentMatchWindow = [];
 
         var subscriptions = await dbContext.DiscordDailyReportThreads
             .Where(x => x.HoyolabAccountId == account.Id)
@@ -122,6 +126,16 @@ public class HoyolabAccountService(
         if (subscriptions.Count > 0)
         {
             dbContext.DiscordDailyReportThreads.RemoveRange(subscriptions);
+        }
+
+        var trackingDestinations = await dbContext.MatchTrackingDestinations
+            .Where(x => x.HoyolabAccountId == account.Id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var dest in trackingDestinations)
+        {
+            dest.IsEnabled = false;
+            dest.UpdatedAt = DateTimeOffset.UtcNow;
         }
 
         var activeAccount = await dbContext.ActiveHoyolabAccounts
