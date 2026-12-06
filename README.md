@@ -18,6 +18,7 @@ Discord Bot & .NET Aspire application for **Genshin Impact Genius Invokation TCG
 ### Key Slash Commands
 
 - **Deck & Card Lookup**: `/deck`, `/tcg`, `/card`, `/tcg-card`, `/ping`
+- **TCG Match Tracking**: `/tcg-track enable|disable`, `/tcg-track subscribe|unsubscribe|destinations`, `/tcg-track stats|history` (periodic match notifications & match-level stats)
 - **HoYoLAB Accounts**: `/hoyolab list`, `/hoyolab add`, `/hoyolab remove`, `/hoyolab switch`
 - **Card Snapshots & Daily Reports**: `/card-snapshot save|list|daily|delete`, `/card-snapshot report subscribe|unsubscribe|list` (supports guild channels/threads and DMs)
 - **Server Administration** (`ManageGuild`): `/server overview show`, `/server invite set|view|remove`, `/server cardcode add|remove|list`, `/server report-channel add|remove|list`
@@ -61,12 +62,15 @@ This repository is released under the [MIT License](LICENSE).
    dotnet user-secrets set "Discord:Token" "<your-discord-bot-token>" --project src/GitcgNetCord.MainApp
    ```
 
-   Optional OpenBao KV v2 bootstrapping variables (when `OPENBAO_ADDR` / `VAULT_ADDR` and `OPENBAO_TOKEN` / `VAULT_TOKEN` are set, startup fails fast if OpenBao is unreachable):
+   Optional OpenBao KV v2 bootstrapping variables (AppRole `OPENBAO_ROLE_ID` + `OPENBAO_SECRET_ID` is preferred over static `OPENBAO_TOKEN`; when `OPENBAO_ADDR` / `VAULT_ADDR` and credentials are configured, startup enforces a 5-second timeout and fails fast on incomplete AppRole credentials or unreachable/denied OpenBao responses):
 
    | Variable | Fallback | Default |
    | :--- | :--- | :--- |
    | `OPENBAO_ADDR` | `VAULT_ADDR` | *(optional)* |
-   | `OPENBAO_TOKEN` | `VAULT_TOKEN` | *(optional)* |
+   | `OPENBAO_ROLE_ID` | `VAULT_ROLE_ID` | *(optional, preferred with Secret ID)* |
+   | `OPENBAO_SECRET_ID` | `VAULT_SECRET_ID` | *(optional, paired with Role ID)* |
+   | `OPENBAO_APPROLE_MOUNT` | `VAULT_APPROLE_MOUNT` | `approle` |
+   | `OPENBAO_TOKEN` | `VAULT_TOKEN` | *(optional fallback)* |
    | `OPENBAO_NAMESPACE` | `VAULT_NAMESPACE` | *(none)* |
    | `OPENBAO_MOUNT` | `VAULT_MOUNT` | `secret` |
    | `OPENBAO_PATH` | `VAULT_PATH` | `bot` |
