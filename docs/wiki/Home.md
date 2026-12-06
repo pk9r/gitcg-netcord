@@ -23,7 +23,15 @@ Choose a topic below to learn how to use the bot in Discord servers or Direct Me
 
 ---
 
+## Self-Hosting & Deployment
+
+| Page | Description | Language |
+| :--- | :--- | :--- |
+| [Database & Redis Setup](Database-and-Redis-Setup) | Provision PostgreSQL 17.x and Redis on a separate server, configure TLS/firewall rules, and apply SQL migrations | English |
+| [Self-Hosting & Deployment](Self-Hosting-and-Deployment) | Deploy the bot container (`ghcr.io/pk9r/gitcg-netcord`), configure Discord & OpenBao secrets, and manage upgrades | English |
+
+---
+
 ## Upcoming Documentation
 
 - **Server Administration Guide** *(planned)* — `/server overview`, `/server invite`, `/server cardcode`, and `/server report-channel` configuration for server moderators (`ManageGuild`).
-- **Self-Hosting & Developer Guide** *(planned)* — Running locally with .NET Aspire, Docker deployment, OpenBao secrets, and EF Core migrations.

@@ -23,7 +23,15 @@ Chọn một chủ đề bên dưới để bắt đầu sử dụng bot trong s
 
 ---
 
+## Self-Host & Triển khai (Deployment)
+
+| Trang | Nội dung | Ngôn ngữ |
+| :--- | :--- | :--- |
+| [Database & Redis Setup](Database-and-Redis-Setup) | Chuẩn bị PostgreSQL 17.x và Redis trên server riêng, cấu hình mạng/TLS và chạy migration bằng SQL script | English *(Tiếng Anh)* |
+| [Self-Hosting & Deployment](Self-Hosting-and-Deployment) | Triển khai container bot (`ghcr.io/pk9r/gitcg-netcord`), cấu hình Discord & OpenBao secrets và nâng cấp phiên bản | English *(Tiếng Anh)* |
+
+---
+
 ## Tài liệu dự kiến bổ sung
 
 - **Hướng dẫn Quản trị Server** *(dự kiến)* — Cấu hình `/server overview`, `/server invite`, `/server cardcode` và `/server report-channel` cho quản trị viên (`ManageGuild`).
-- **Hướng dẫn Self-Host & Phát triển** *(dự kiến)* — Chạy cục bộ với .NET Aspire, triển khai Docker, cấu hình OpenBao và migration EF Core.

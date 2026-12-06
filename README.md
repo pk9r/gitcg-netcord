@@ -33,6 +33,8 @@ Discord Bot & .NET Aspire application for **Genshin Impact Genius Invokation TCG
 ## 3. 📄 Documentation
 
 - [GitHub Wiki](https://github.com/pk9r/gitcg-netcord/wiki): Comprehensive documentation for the project.
+- [Database & Redis Setup](https://github.com/pk9r/gitcg-netcord/wiki/Database-and-Redis-Setup): Preparing PostgreSQL 17.x, Redis, and SQL migrations on a dedicated database server.
+- [Self-Hosting & Deployment Guide](https://github.com/pk9r/gitcg-netcord/wiki/Self-Hosting-and-Deployment): Step-by-step Docker deployment guide using `ghcr.io/pk9r/gitcg-netcord`.
 - [CHANGELOG.md](CHANGELOG.md): Release history, breaking changes, and upgrade notes.
 
 ## 4. 🩹 Support
@@ -97,7 +99,9 @@ dotnet test GitcgNetCord.slnx --configuration Release --no-build
 
 ### AI Agent Environment & Skills Optimization
 
-If developing with Antigravity / Gemini AI coding agents, maintain the optimized skill profile to avoid context budget limits dropping core Aspire and C# capabilities.
+For full workstation and Agent-Computer Interface (ACI) setup instructions—covering required CLI tools, MCP servers (`aspire`, `context7`, `dbx`), skill context budgets, and Aspire/EF Core operational guardrails—see [`docs/aci-setup.md`](docs/aci-setup.md) and [`AGENTS.md`](AGENTS.md).
+
+If developing with Antigravity / Gemini AI coding agents, maintain the optimized skill profile to avoid context budget limits dropping core Aspire and C# capabilities:
 
 ```powershell
 # Check current plugin and skill budget status
