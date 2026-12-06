@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-07
+
+### Fixed
+
+- **TCG Match Tracking Thread Authorization (`/tcg-track`)**: Allowed active daily-report subscribers (`DiscordDailyReportThreads`) to manage `/tcg-track subscribe` and `/tcg-track unsubscribe` inside bot-created daily report threads where `thread.OwnerId` is the bot (`TcgTrackSlashCommand.CanManageThreadSubscriptionAsync`), refined the English permission denial message, and added unit test coverage in `TcgTrackCommandsTests`. *(No new EF Core database migration beyond `v2.1.0`.)*
+
+### Changed
+
+- **Player Wiki Documentation**: Added bilingual English/Vietnamese feature guides for `Server Administration` and `TCG Match Tracking`, restructured `Home` and `_Sidebar` navigation with cross-page language switchers, and documented bot-created daily report thread permissions in `TCG-Match-Tracking`.
+
 ## [2.1.0] - 2026-12-06
 
 ### Upgrade & Migration Notes
@@ -151,7 +161,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial `1.0.0` release (merged `dev` via PR #5).
 
-[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.1.0...dev
+[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.1.1...dev
+[2.1.1]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.1.0...release-v2.1.1
 [2.1.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.0.0...release-v2.1.0
 [2.0.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.6.1...release-v2.0.0
 [1.6.1]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.6.0...release-v1.6.1
