@@ -10,6 +10,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="GitcgNetCord.MainApp.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\GitcgSkia\GitcgSkia.csproj" />
     <ProjectReference Include="..\HoyolabHttpClient\HoyolabHttpClient.csproj" />
     <ProjectReference Include="..\ServiceDefaults\ServiceDefaults.csproj" />
