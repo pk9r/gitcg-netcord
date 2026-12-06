@@ -17,10 +17,10 @@
 
 ## 4. PR Merge (`dev` -> `main`) & `release-v2.2.0` Publication
 
-- [ ] 4.1 Stage `CHANGELOG.md` and `openspec/changes/prepare-release-v2-2-0/` explicitly by path (keeping `.claude/` untracked), commit on `dev` (`docs(release): update CHANGELOG for v2.2.0`), push `origin dev`, and verify `git status -s` shows no unintended staged changes.
-- [ ] 4.2 Open a pull request from `dev` to `main` (`gh pr create --base main --head dev`), wait for `.github/workflows/ci.yml` (`build-and-test`) to pass, merge using a **merge commit** (`gh pr merge --merge`) so `release-v2.1.1` stays in `main` ancestry, and verify `.github/workflows/sync-wiki.yml` succeeds on `main`.
-- [ ] 4.3 Checkout `main`, pull `origin/main`, create annotated tag `release-v2.2.0` (`git tag -a release-v2.2.0 -m "Release v2.2.0"`), push `origin release-v2.2.0`, and watch `.github/workflows/docker-release.yml` via `gh run watch` until `verify`, `build-and-push`, and `github-release` all succeed.
-- [ ] 4.4 Verify `ghcr.io/pk9r/gitcg-netcord:release-v2.2.0` and `Release v2.2.0` exist (`gh release view release-v2.2.0`), and sync `origin/main` back into local `dev`.
+- [x] 4.1 Stage `CHANGELOG.md` and `openspec/changes/prepare-release-v2-2-0/` explicitly by path (keeping `.claude/` untracked), commit on `dev` (`docs(release): update CHANGELOG for v2.2.0`), push `origin dev`, and verify `git status -s` shows no unintended staged changes.
+- [x] 4.2 Open a pull request from `dev` to `main` (`gh pr create --base main --head dev`), wait for `.github/workflows/ci.yml` (`build-and-test`) to pass, merge using a **merge commit** (`gh pr merge --merge`) so `release-v2.1.1` stays in `main` ancestry, and verify `.github/workflows/sync-wiki.yml` succeeds on `main`.
+- [x] 4.3 Checkout `main`, pull `origin/main`, create annotated tag `release-v2.2.0` (`git tag -a release-v2.2.0 -m "Release v2.2.0"`), push `origin release-v2.2.0`, and watch `.github/workflows/docker-release.yml` via `gh run watch` until `verify`, `build-and-push`, and `github-release` all succeed.
+- [x] 4.4 Verify `ghcr.io/pk9r/gitcg-netcord:release-v2.2.0` and `Release v2.2.0` exist (`gh release view release-v2.2.0`), and sync `origin/main` back into local `dev`.
 
 ## Workflow follow-up
 
