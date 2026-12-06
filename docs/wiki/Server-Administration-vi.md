@@ -1,0 +1,78 @@
+> 🌐 [English](Server-Administration) | **Tiếng Việt**
+
+# Quản trị Server (`/server`)
+
+Cấu hình các tính năng cấp server cho **Fischl TCG Bot** (`gitcg-netcord`), bao gồm kênh tự động giải mã deck code, kênh cha được phép tạo thread nhận báo cáo/thông báo trận đấu và liên kết mời (invite URL) công khai của server.
+
+> **Điều kiện & Quyền hạn:**
+> - Toàn bộ lệnh `/server` **chỉ hoạt động bên trong Server Discord** (không dùng trong DM).
+> - Yêu cầu quyền **Manage Server (`ManageGuild`)** hoặc **Administrator**.
+> - Mọi phản hồi của nhóm lệnh `/server` đều ở chế độ **ephemeral** (chỉ quản trị viên chạy lệnh nhìn thấy).
+
+---
+
+## 1. Xem Tổng quan Cấu hình (`/server overview show`)
+
+```text
+/server overview show
+```
+
+Hiển thị bảng tổng hợp riêng tư (ephemeral) gồm:
+- **Server Invite URL** đang cấu hình (và thời điểm cập nhật gần nhất)
+- Danh sách **Card Code Channels** đã đăng ký (kèm kiểu ảnh)
+- Danh sách **Daily Report Channels** đã duyệt (kèm ngày thêm)
+- Gợi ý nhanh các lệnh quản trị thường dùng
+
+---
+
+## 2. Cấu hình Link mời Công khai (`/server invite`)
+
+Khi người chơi chạy `/card-snapshot report list` trong DM, bot có thể gợi ý **Suggested Report Servers** — các server cộng đồng vừa có kênh báo cáo được duyệt vừa có invite URL — để người chơi tham gia và đăng ký nhận báo cáo trong thread.
+
+| Lệnh con | Tham số | Mô tả |
+| :--- | :--- | :--- |
+| `/server invite set` | `url:<https://discord.gg/...>` | Đặt hoặc cập nhật link mời Discord công khai của server (bắt buộc là URL `http://` hoặc `https://` hợp lệ). |
+| `/server invite view` | — | Xem link mời hiện tại và thời điểm cập nhật cuối. |
+| `/server invite remove` | — | Gỡ link mời đã cấu hình khỏi server. |
+
+---
+
+## 3. Quản lý Kênh Tự động Giải mã Deck Code (`/server cardcode`)
+
+Đăng ký các kênh mà bot sẽ tự động nhận diện mã chia sẻ 68 ký tự khi thành viên gửi hoặc chuyển tiếp (forward) tin nhắn, sau đó trả lời kèm ảnh bộ bài mà không cần gõ `/deck`.
+
+| Lệnh con | Tham số | Mô tả |
+| :--- | :--- | :--- |
+| `/server cardcode add` | `[channel:<#kênh>]` `[type:<kiểu_ảnh>]` | Đăng ký (hoặc cập nhật) kênh tự động giải mã code. `channel` mặc định là kênh hiện tại; `type` mặc định là `img-game-background`. |
+| `/server cardcode remove` | `[channel:<#kênh>]` | Hủy đăng ký kênh khỏi tính năng giải mã code (mặc định là kênh hiện tại). |
+| `/server cardcode list` | — | Liệt kê tất cả kênh nhận diện code và kiểu ảnh đang dùng trong server. |
+
+### Các kiểu ảnh hỗ trợ (`type`)
+
+- **`img-game-background`** *(mặc định)*: Nền phong cách trong game với ảnh nhân vật và danh sách thẻ hành động.
+- **`img-simplest`**: Bố cục lưới tối giản, gọn nhẹ, dễ nhìn nhanh.
+- **`img-genshincards`**: Bố cục phong cách genshincards hiển thị chi phí xúc xắc và danh sách thẻ chi tiết.
+
+*(Lưu ý: Hãy chọn một trong 3 kiểu ảnh trên khi cấu hình `/server cardcode add`.)*
+
+---
+
+## 4. Quản lý Kênh Cha cho Thread Báo cáo & Theo dõi Trận (`/server report-channel`)
+
+Để tránh làm loãng kênh chat chung, người chơi không thể đăng ký `/card-snapshot report` hay `/tcg-track` trực tiếp vào kênh thường. Thay vào đó, quản trị viên duyệt một hoặc nhiều **kênh cha (parent channels)**, rồi thành viên sẽ tạo hoặc mở **Discord Thread** bên dưới các kênh đó để đăng ký nhận thông báo.
+
+| Lệnh con | Tham số | Mô tả |
+| :--- | :--- | :--- |
+| `/server report-channel add` | `[channel:<#kênh>]` | Duyệt một kênh cha cho phép đăng ký Thread của `/card-snapshot report` và `/tcg-track` (mặc định là kênh hiện tại). |
+| `/server report-channel remove` | `[channel:<#kênh>]` | Gỡ quyền kênh cha đã duyệt (mặc định là kênh hiện tại). |
+| `/server report-channel list` | — | Liệt kê tất cả kênh cha đang được duyệt nhận báo cáo trong server. |
+
+> **Mẹo:** Hãy đảm bảo bot có quyền **View Channel**, **Send Messages in Threads** và **Embed Links** tại các kênh cha đã duyệt để báo cáo hằng ngày và thông báo trận đấu gửi thành công.
+
+---
+
+## Trang liên quan
+
+- [Tra cứu Bộ bài & Lá bài](Deck-and-Card-Lookup-vi) — Cách tính năng tự nhận diện deck code hoạt động với thành viên
+- [Thống kê Thẻ & Báo cáo hằng ngày](Card-Stats-and-Reports-vi) — Cách thành viên đăng ký báo cáo hằng ngày trong Thread với `/card-snapshot report subscribe`
+- [Theo dõi Trận đấu TCG](TCG-Match-Tracking-vi) — Cách thành viên đăng ký thông báo trận đấu trong Thread với `/tcg-track subscribe`

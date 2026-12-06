@@ -14,9 +14,9 @@ All player commands work in **both Discord servers and Direct Messages (DMs)** w
 
 | Context | Supported Commands | Notes |
 | :--- | :--- | :--- |
-| **Discord Server Channels** | `/ping`, `/deck`, `/tcg-card`, `/tcg`, `/card`, `/hoyolab *`, `/card-snapshot save\|list\|daily\|delete` | Auto deck-code detection also runs in channels configured by server admins |
-| **Server Threads** | All commands above + `/card-snapshot report subscribe\|unsubscribe\|list` | Thread reports require the parent channel to be approved by a server admin |
-| **Direct Messages (DMs)** | All player commands + `/card-snapshot report subscribe\|unsubscribe\|list` | Make sure **"Allow direct messages from server members"** is enabled in Discord Privacy Settings to receive DM reports |
+| **Discord Server Channels** | `/ping`, `/deck`, `/tcg-card`, `/tcg`, `/card`, `/hoyolab *`, `/card-snapshot save\|list\|daily\|delete`, `/tcg-track enable\|disable\|destinations\|stats\|history` | Auto deck-code detection also runs in channels configured by server admins (`/server *` requires `ManageGuild`) |
+| **Server Threads** | All commands above + `/card-snapshot report subscribe\|unsubscribe\|list`, `/tcg-track subscribe\|unsubscribe` | Thread reports and match notifications require the parent channel to be approved by a server admin |
+| **Direct Messages (DMs)** | All player commands + `/card-snapshot report subscribe\|unsubscribe\|list`, `/tcg-track subscribe\|unsubscribe` | Make sure **"Allow direct messages from server members"** is enabled in Discord Privacy Settings to receive DM reports and match alerts |
 
 ---
 
@@ -44,10 +44,11 @@ Linking a HoYoLAB account unlocks personal features and private statistics:
 | Command | Purpose | Details |
 | :--- | :--- | :--- |
 | `/hoyolab list\|add\|switch\|remove` | Manage one or more linked Genshin Impact / HoYoLAB accounts | [HoYoLAB Account Management](HoYoLAB-Account-Management) |
-| `/deck sharingCode:account-decks` | Pick and render decks saved in your active HoYoLAB account | [Deck & Card Lookup](Deck-and-Card-Lookup) |
+| `/deck sharing_code:account-decks` | Pick and render decks saved in your active HoYoLAB account | [Deck & Card Lookup](Deck-and-Card-Lookup) |
 | `/tcg` *(without `uid`)* | Automatically look up replays for your active account | [HoYoLAB Account Management](HoYoLAB-Account-Management) |
 | `/card` | Analyze character & action card win rates and usage over versions or snapshots | [Card Stats & Daily Reports](Card-Stats-and-Reports) |
 | `/card-snapshot ...` | Save milestone snapshots, toggle 04:00 AM daily capture, and subscribe to daily reports | [Card Stats & Daily Reports](Card-Stats-and-Reports) |
+| `/tcg-track ...` | Enable 5-minute match polling, receive new match alerts, and query tracked stats & history | [TCG Match Tracking](TCG-Match-Tracking) |
 
 ---
 
@@ -55,3 +56,5 @@ Linking a HoYoLAB account unlocks personal features and private statistics:
 
 - Want to render deck codes right away? Read [Deck & Card Lookup](Deck-and-Card-Lookup).
 - Ready to track your card win rates and daily match deltas? Link your account in [HoYoLAB Account Management](HoYoLAB-Account-Management).
+- Want automatic notifications after each new TCG match? See [TCG Match Tracking](TCG-Match-Tracking).
+- Managing a Discord server? Check [Server Administration](Server-Administration).

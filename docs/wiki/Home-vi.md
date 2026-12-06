@@ -20,6 +20,15 @@ Chọn một chủ đề bên dưới để bắt đầu sử dụng bot trong s
 | [Tra cứu Bộ bài & Lá bài](Deck-and-Card-Lookup-vi) | Vẽ ảnh bộ bài bằng `/deck`, tra thẻ hành động bằng `/tcg-card`, và tự động giải mã code trong kênh | [English](Deck-and-Card-Lookup) |
 | [Quản lý Tài khoản HoYoLAB](HoYoLAB-Account-Management-vi) | Liên kết, xem, chuyển đổi, gỡ tài khoản (`/hoyolab`) và xem lịch sử đấu (`/tcg`) | [English](HoYoLAB-Account-Management) |
 | [Thống kê Thẻ & Báo cáo hằng ngày](Card-Stats-and-Reports-vi) | Phân tích tỉ lệ thắng/lượt dùng (`/card`), lưu mốc `/card-snapshot`, và nhận báo cáo hằng ngày qua DM/Thread | [English](Card-Stats-and-Reports) |
+| [Theo dõi Trận đấu TCG](TCG-Match-Tracking-vi) | Tự động theo dõi trận mới, nhận thông báo qua DM/Thread, lọc chế độ đấu và xem `/tcg-track stats\|history` | [English](TCG-Match-Tracking) |
+
+---
+
+## Quản trị Server
+
+| Trang | Nội dung | Tiếng Anh |
+| :--- | :--- | :--- |
+| [Quản trị Server](Server-Administration-vi) | Cấu hình `/server overview`, `/server invite`, `/server cardcode` và `/server report-channel` cho quản trị viên (`ManageGuild`) | [English](Server-Administration) |
 
 ---
 
@@ -29,9 +38,3 @@ Chọn một chủ đề bên dưới để bắt đầu sử dụng bot trong s
 | :--- | :--- | :--- |
 | [Database & Redis Setup](Database-and-Redis-Setup) | Chuẩn bị PostgreSQL 17.x và Redis trên server riêng, cấu hình mạng/TLS và chạy migration bằng SQL script | English *(Tiếng Anh)* |
 | [Self-Hosting & Deployment](Self-Hosting-and-Deployment) | Triển khai container bot (`ghcr.io/pk9r/gitcg-netcord`), cấu hình Discord & OpenBao secrets và nâng cấp phiên bản | English *(Tiếng Anh)* |
-
----
-
-## Tài liệu dự kiến bổ sung
-
-- **Hướng dẫn Quản trị Server** *(dự kiến)* — Cấu hình `/server overview`, `/server invite`, `/server cardcode` và `/server report-channel` cho quản trị viên (`ManageGuild`).

@@ -14,9 +14,9 @@ Tất cả lệnh dành cho người chơi đều dùng được trong **cả Se
 
 | Ngữ cảnh | Lệnh hỗ trợ | Ghi chú |
 | :--- | :--- | :--- |
-| **Kênh Server Discord** | `/ping`, `/deck`, `/tcg-card`, `/tcg`, `/card`, `/hoyolab *`, `/card-snapshot save\|list\|daily\|delete` | Kênh được admin bật nhận diện code sẽ tự động giải mã deck code khi bạn gửi tin nhắn |
-| **Thread trong Server** | Toàn bộ lệnh trên + `/card-snapshot report subscribe\|unsubscribe\|list` | Đăng ký báo cáo theo Thread yêu cầu kênh cha đã được admin server duyệt |
-| **Tin nhắn riêng (DM)** | Toàn bộ lệnh người chơi + `/card-snapshot report subscribe\|unsubscribe\|list` | Hãy bật **"Allow direct messages from server members"** trong cài đặt riêng tư Discord để nhận báo cáo qua DM |
+| **Kênh Server Discord** | `/ping`, `/deck`, `/tcg-card`, `/tcg`, `/card`, `/hoyolab *`, `/card-snapshot save\|list\|daily\|delete`, `/tcg-track enable\|disable\|destinations\|stats\|history` | Kênh được admin bật nhận diện code sẽ tự động giải mã deck code khi bạn gửi tin nhắn (`/server *` yêu cầu quyền `ManageGuild`) |
+| **Thread trong Server** | Toàn bộ lệnh trên + `/card-snapshot report subscribe\|unsubscribe\|list`, `/tcg-track subscribe\|unsubscribe` | Đăng ký báo cáo và thông báo trận theo Thread yêu cầu kênh cha đã được admin server duyệt |
+| **Tin nhắn riêng (DM)** | Toàn bộ lệnh người chơi + `/card-snapshot report subscribe\|unsubscribe\|list`, `/tcg-track subscribe\|unsubscribe` | Hãy bật **"Allow direct messages from server members"** trong cài đặt riêng tư Discord để nhận báo cáo và thông báo trận qua DM |
 
 ---
 
@@ -44,10 +44,11 @@ Sau khi liên kết tài khoản HoYoLAB, bạn mở khóa thêm các tính năn
 | Lệnh | Công dụng | Chi tiết |
 | :--- | :--- | :--- |
 | `/hoyolab list\|add\|switch\|remove` | Quản lý một hoặc nhiều tài khoản Genshin Impact / HoYoLAB đã liên kết | [Quản lý Tài khoản HoYoLAB](HoYoLAB-Account-Management-vi) |
-| `/deck sharingCode:account-decks` | Chọn và vẽ ảnh các bộ bài đang lưu trên tài khoản HoYoLAB active | [Tra cứu Bộ bài & Lá bài](Deck-and-Card-Lookup-vi) |
+| `/deck sharing_code:account-decks` | Chọn và vẽ ảnh các bộ bài đang lưu trên tài khoản HoYoLAB active | [Tra cứu Bộ bài & Lá bài](Deck-and-Card-Lookup-vi) |
 | `/tcg` *(không nhập `uid`)* | Tự động lấy lịch sử đấu từ tài khoản đang active | [Quản lý Tài khoản HoYoLAB](HoYoLAB-Account-Management-vi) |
 | `/card` | Phân tích tỉ lệ thắng và lượt dùng thẻ bài theo phiên bản hoặc mốc snapshot | [Thống kê Thẻ & Báo cáo hằng ngày](Card-Stats-and-Reports-vi) |
 | `/card-snapshot ...` | Lưu mốc thống kê, bật chụp tự động 04:00 sáng và đăng ký báo cáo hằng ngày | [Thống kê Thẻ & Báo cáo hằng ngày](Card-Stats-and-Reports-vi) |
+| `/tcg-track ...` | Bật theo dõi trận đấu mỗi 5 phút, nhận thông báo trận mới và xem thống kê/lịch sử trận | [Theo dõi Trận đấu TCG](TCG-Match-Tracking-vi) |
 
 ---
 
@@ -55,3 +56,5 @@ Sau khi liên kết tài khoản HoYoLAB, bạn mở khóa thêm các tính năn
 
 - Muốn vẽ ảnh bộ bài ngay? Xem [Tra cứu Bộ bài & Lá bài](Deck-and-Card-Lookup-vi).
 - Muốn theo dõi tỉ lệ thắng và nhận báo cáo hằng ngày? Xem [Quản lý Tài khoản HoYoLAB](HoYoLAB-Account-Management-vi) để liên kết tài khoản.
+- Muốn nhận thông báo tự động sau mỗi trận TCG mới? Xem [Theo dõi Trận đấu TCG](TCG-Match-Tracking-vi).
+- Bạn là quản trị viên server? Xem [Quản trị Server](Server-Administration-vi).

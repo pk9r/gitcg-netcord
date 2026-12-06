@@ -1,0 +1,106 @@
+> 🌐 **English** | [Tiếng Việt](TCG-Match-Tracking-vi)
+
+# TCG Match Tracking
+
+Automatically monitor your HoYoLAB Genius Invokation TCG match list, receive real-time Discord notifications for newly completed matches, filter competitive game modes, exclude individual matches from statistics, and query your tracked match history and win rates.
+
+> **Prerequisite:** All `/tcg-track` commands require a linked HoYoLAB account (`/hoyolab add`). See [HoYoLAB Account Management](HoYoLAB-Account-Management).
+>
+> **How this differs from `/card-snapshot`:** `/card` and `/card-snapshot` measure aggregate card usage/proficiency deltas at **04:00 AM server reset**, whereas `/tcg-track` polls your recent match list every **5 minutes** *(default)* and records individual match results, lineups, and modes.
+
+---
+
+## 1. Enable or Disable Match Tracking (`/tcg-track enable`, `/tcg-track disable`)
+
+### Enable Tracking (`/tcg-track enable`)
+
+```text
+/tcg-track enable [account:<UID>]
+```
+
+- `account` *(optional)*: Linked HoYoLAB UID (autocomplete). Defaults to your active account.
+- **Silent baseline seeding:** On activation, the bot fetches your current recent matches and stores them silently as a baseline so older matches do not trigger spam notifications.
+- **Automatic DM fallback:** If the account does not yet have any active notification destinations, the bot automatically subscribes your **Direct Messages**. If Discord DMs are blocked, it prompts you to enable **"Allow direct messages from server members"** or subscribe inside an approved server thread.
+
+### Disable Tracking (`/tcg-track disable`)
+
+```text
+/tcg-track disable [account:<UID>]
+```
+
+- Stops periodic polling for that HoYoLAB UID.
+- **Previously tracked match records are preserved**, so `/tcg-track stats` and `/tcg-track history` continue to work.
+
+---
+
+## 2. Manage Notification Destinations (`/tcg-track subscribe`, `/tcg-track unsubscribe`, `/tcg-track destinations`)
+
+Match notifications can be delivered to **Direct Messages (DMs)** and/or **approved Discord Server Threads**.
+
+> **Required First Step:** Run `/tcg-track enable` on the target HoYoLAB account before subscribing destinations.
+
+| Subcommand | Parameters | Where to Run | Notes |
+| :--- | :--- | :--- | :--- |
+| `/tcg-track subscribe` | `[account:<UID>]` | DM or approved Server Thread | Subscribes the current DM or Thread to match notifications. In a server thread, the parent channel must be approved by a server admin via `/server report-channel add`, and only the **thread owner** or an **existing subscriber** in that thread (including an active daily-report subscriber in a bot-created daily report thread) can manage subscriptions. |
+| `/tcg-track unsubscribe` | `[account:<UID>]` | DM or Server Thread | Removes notifications for that UID from the current DM or Thread (same thread permission rules apply). |
+| `/tcg-track destinations` | — | Server, Thread, or DM | Ephemeral summary listing all your active DM and Server Thread match notification destinations. |
+
+> **Automatic Cleanup:** If a DM or thread becomes inaccessible (`Forbidden` or `NotFound`), or if you remove the HoYoLAB account via `/hoyolab remove`, the bot automatically disables affected destinations and stops polling while preserving past `TrackedMatches` history.
+
+---
+
+## 3. Match Mode Whitelist & Interactive Exclusion Buttons
+
+Not every TCG mode belongs in competitive win-rate statistics (for example, casual `Duel` matches vs. matchmaking). Each newly detected match is evaluated against the bot's configured `MatchType` whitelist:
+
+- **Whitelisted modes (default):**
+  - `Matching Mode`
+  - `Arena of Champions`
+  - `Teammate Invitation`
+- **Behavior for whitelisted modes:**
+  - Sends a Discord notification embed (`Victory` / `Defeat`, both character lineups, match mode, server timestamp, and UID).
+  - Counts toward `/tcg-track stats` by default (`Included in tracked statistics`).
+  - Includes an interactive **Exclude from Stats** button underneath the embed so the owning user can exclude an unwanted match (for instance, a casual `Teammate Invitation` game) at any time, turning the button into **Restore to Stats** to re-include it later.
+- **Behavior for non-whitelisted modes:**
+  - Still delivers the Discord notification embed (`Excluded from statistics (mode not tracked)`) so you see every new match, without counting it toward `/tcg-track stats` (and without a toggle button).
+
+---
+
+## 4. Query Tracked Statistics & History (`/tcg-track stats`, `/tcg-track history`)
+
+### Win-Rate & Character Summary (`/tcg-track stats`)
+
+```text
+/tcg-track stats [match_type:<mode>] [days:<n>] [account:<UID>]
+```
+
+| Parameter | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `match_type` | No | *(all whitelisted)* | Filter statistics to a specific match mode (e.g. `Matching Mode`, `Arena of Champions`). |
+| `days` | No | *(all time)* | Include only matches from the last `N` days (must be greater than `0`). |
+| `account` | No | Active account | Linked HoYoLAB UID via autocomplete. |
+
+Displays total games, wins, overall win rate, losses, and the top 10 characters ranked by usage with individual win rates (`W/L`). Only matches currently marked as included in statistics are counted.
+
+### Recent Match History (`/tcg-track history`)
+
+```text
+/tcg-track history [limit:<1-25>] [match_type:<mode>] [included_only:<True | False>] [account:<UID>]
+```
+
+| Parameter | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `limit` | No | `10` | Number of recent matches to display (clamped between `1` and `25`). |
+| `match_type` | No | *(all)* | Filter by match mode (e.g. `Matching Mode`, `Duel`). |
+| `included_only` | No | `False` | When `True`, shows only matches included in statistics. |
+| `account` | No | Active account | Linked HoYoLAB UID via autocomplete. |
+
+Each row displays the match mode, inclusion badge (`[Included]`, `[Skipped]`, or `[Excluded Mode]`), outcome, opponent name, your character lineup emojis, and server timestamp.
+
+---
+
+## Related Pages
+
+- [HoYoLAB Account Management](HoYoLAB-Account-Management) — Link, switch, or safely remove HoYoLAB accounts
+- [Card Stats & Daily Reports](Card-Stats-and-Reports) — Aggregate card usage/win-rate stats via `/card` and `/card-snapshot`
+- [Server Administration](Server-Administration) — How admins approve parent channels (`/server report-channel add`) for thread notifications
