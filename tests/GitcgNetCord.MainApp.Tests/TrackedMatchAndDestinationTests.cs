@@ -173,4 +173,142 @@ public class TrackedMatchAndDestinationTests
         Assert.Empty(await destService.GetActiveDestinationsForAccountAsync(account.Id));
         Assert.Single(await dbContext.TrackedMatches.ToListAsync());
     }
+
+    [Theory]
+    [InlineData(null, true, 3, false, 10, 3)]
+    [InlineData("", true, 3, false, 10, 3)]
+    [InlineData("0", true, 0, false, 10, 0)]
+    [InlineData("3", true, 3, false, 10, 3)]
+    [InlineData("20%", true, 0, true, 10, 2)]
+    [InlineData("20%", true, 0, true, 2, 1)]
+    [InlineData("0%", true, 0, true, 10, 0)]
+    [InlineData("-1", false, 0, false, 10, 0)]
+    [InlineData("101%", false, 0, false, 10, 0)]
+    [InlineData("abc", false, 0, false, 10, 0)]
+    [InlineData("%", false, 0, false, 10, 0)]
+    public void TryParseMinGames_HandlesCountsPercentagesAndInvalidInputs(
+        string? input,
+        bool expectedValid,
+        int expectedFixed,
+        bool expectedIsPct,
+        int totalGames,
+        int expectedResolved
+    )
+    {
+        var ok = TrackedMatchService.TryParseMinGames(input, out var rule, out var error);
+
+        Assert.Equal(expectedValid, ok);
+        if (expectedValid)
+        {
+            Assert.Null(error);
+            Assert.Equal(expectedFixed, rule.FixedCount);
+            Assert.Equal(expectedIsPct, rule.IsPercentage);
+            Assert.Equal(expectedResolved, rule.ResolveThreshold(totalGames));
+        }
+        else
+        {
+            Assert.False(string.IsNullOrWhiteSpace(error));
+        }
+    }
+
+    [Fact]
+    public async Task GetStatsAsync_ComputesFormModesCanonicalLineupsMatchupsAndCharacterFilter()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var account = SeedAccount(dbContext);
+        var service = new TrackedMatchService(dbContext);
+
+        static TrackedMatch MakeMatch(
+            Guid accountId,
+            ulong userId,
+            string mode,
+            string oppName,
+            bool isWin,
+            int minuteOffset,
+            List<int> self,
+            List<int> opp,
+            bool included = true
+        ) => new()
+        {
+            Id = Guid.NewGuid(),
+            HoyolabAccountId = accountId,
+            DiscordUserId = userId,
+            GameId = "10",
+            MatchType = mode,
+            MatchTimeUtc = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero).AddMinutes(minuteOffset),
+            IsWin = isWin,
+            SelfName = "Player",
+            OppositeName = oppName,
+            SelfLineupCardIds = self,
+            OppositeLineupCardIds = opp,
+            IsWhitelistedMode = true,
+            IsStatsIncluded = included,
+            CreatedAt = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero).AddMinutes(minuteOffset)
+        };
+
+        dbContext.TrackedMatches.AddRange(
+            // Deck A canonical [1101, 1201, 1301] (different slot orders), vs OppDeck [2101, 2201, 2301]
+            MakeMatch(account.Id, account.DiscordUserId, "Arena of Champions", "RivalA", true, 1, [1301, 1101, 1201], [2301, 2101, 2201]),
+            MakeMatch(account.Id, account.DiscordUserId, "Arena of Champions", "RivalA", true, 2, [1101, 1201, 1301], [2101, 2201, 2301]),
+            MakeMatch(account.Id, account.DiscordUserId, "Matching Mode", "RivalB", false, 3, [1201, 1301, 1101], [2201, 2301, 2101]),
+            // Deck B canonical [1101, 1401, 1501]
+            MakeMatch(account.Id, account.DiscordUserId, "Matching Mode", "RivalA", false, 4, [1101, 1401, 1501], [2401, 2501, 2601]),
+            MakeMatch(account.Id, account.DiscordUserId, "Matching Mode", "SoloOpp", true, 5, [1401, 1501, 1101], [2401, 2501, 2601]),
+            // Incomplete lineup containing 0 should not appear in SelfLineupStats but counts for valid characters
+            MakeMatch(account.Id, account.DiscordUserId, "Arena of Champions", "PartialOpp", true, 6, [1601, 1701, 0], [2701, 0, 0]),
+            // Excluded match must be ignored completely
+            MakeMatch(account.Id, account.DiscordUserId, "Teammate Invitation", "SkippedOpp", false, 7, [1101, 1201, 1301], [2101, 2201, 2301], included: false)
+        );
+        await dbContext.SaveChangesAsync();
+
+        var summary = await service.GetStatsAsync(account.Id, minGames: "2");
+
+        Assert.Equal(6, summary.TotalGames);
+        Assert.Equal(4, summary.TotalWins);
+        Assert.Equal(2, summary.TotalLosses);
+        Assert.Equal(2, summary.MinGamesThreshold);
+
+        // Form: W, W, L, L, W, W -> Current W2, BestWin 2, WorstLoss 2
+        Assert.NotNull(summary.Form);
+        Assert.True(summary.Form!.IsCurrentWinStreak);
+        Assert.Equal(2, summary.Form.CurrentStreakCount);
+        Assert.Equal(2, summary.Form.BestWinStreak);
+        Assert.Equal(2, summary.Form.WorstLossStreak);
+        Assert.Equal([true, true, false, false, true, true], summary.Form.RecentResults);
+
+        // Mode breakdown: Arena of Champions (3g, 3W) and Matching Mode (3g, 1W)
+        Assert.Equal(2, summary.ModeStats!.Count);
+        Assert.Equal("Arena of Champions", summary.ModeStats[0].MatchType);
+        Assert.Equal(3, summary.ModeStats[0].Games);
+        Assert.Equal(3, summary.ModeStats[0].Wins);
+
+        // Canonical lineups: Deck A = 3g (2W), Deck B = 2g (1W), incomplete excluded
+        Assert.Equal(2, summary.SelfLineupStats!.Count);
+        Assert.Equal([1101, 1201, 1301], summary.SelfLineupStats[0].CardIds);
+        Assert.Equal(3, summary.SelfLineupStats[0].Games);
+        Assert.Equal(2, summary.SelfLineupStats[0].Wins);
+        Assert.Equal([1101, 1401, 1501], summary.SelfLineupStats[1].CardIds);
+        Assert.Equal(2, summary.SelfLineupStats[1].Games);
+
+        // Threshold >= 2: 1601 & 1701 (1 game) excluded from Best/Lowest WinRate characters
+        Assert.DoesNotContain(summary.BestWinRateCharacters!, c => c.CardId is 1601 or 1701);
+        Assert.Equal([1201, 1301], summary.BestWinRateCharacters!.Take(2).Select(c => c.CardId).ToArray());
+
+        // Opponent lineups canonicalized: [2101,2201,2301] (3g, 2W) and [2401,2501,2601] (2g, 1W)
+        Assert.Equal(2, summary.OpponentLineupStats!.Count);
+        Assert.Equal([2101, 2201, 2301], summary.OpponentLineupStats[0].CardIds);
+        Assert.Equal(3, summary.OpponentLineupStats[0].Games);
+
+        // Frequent opponents (>= 2 matches): only RivalA (3g, 2W)
+        var opp = Assert.Single(summary.FrequentOpponents!);
+        Assert.Equal("RivalA", opp.Name);
+        Assert.Equal(3, opp.Games);
+        Assert.Equal(2, opp.Wins);
+
+        // Character filter: card 1401 appears only in the 2 Deck B matches
+        var filtered = await service.GetStatsAsync(account.Id, characterCardId: 1401, minGames: "1");
+        Assert.Equal(2, filtered.TotalGames);
+        Assert.Equal(1, filtered.TotalWins);
+        Assert.Single(filtered.SelfLineupStats!);
+    }
 }

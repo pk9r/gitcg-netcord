@@ -68,19 +68,25 @@ Not every TCG mode belongs in competitive win-rate statistics (for example, casu
 
 ## 4. Query Tracked Statistics & History (`/tcg-track stats`, `/tcg-track history`)
 
-### Win-Rate & Character Summary (`/tcg-track stats`)
+### Win-Rate, Lineup & Matchup Statistics (`/tcg-track stats`)
 
 ```text
-/tcg-track stats [match_type:<mode>] [days:<n>] [account:<UID>]
+/tcg-track stats [match_type:<mode>] [days:<n>] [character:<name>] [min_games:<n|p%>] [account:<UID>]
 ```
 
 | Parameter | Required | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `match_type` | No | *(all whitelisted)* | Filter statistics to a specific match mode (e.g. `Matching Mode`, `Arena of Champions`). |
+| `match_type` | No | *(all whitelisted)* | Filter statistics to a specific match mode with autocomplete (e.g. `Matching Mode`, `Arena of Champions`). |
 | `days` | No | *(all time)* | Include only matches from the last `N` days (must be greater than `0`). |
+| `character` | No | *(all)* | Filter statistics to matches where your lineup included this character (autocomplete). |
+| `min_games` | No | `3` | Minimum games required for Best/Lowest win-rate rankings (`3` or percentage like `10%`). |
 | `account` | No | Active account | Linked HoYoLAB UID via autocomplete. |
 
-Displays total games, wins, overall win rate, losses, and the top 10 characters ranked by usage with individual win rates (`W/L`). Only matches currently marked as included in statistics are counted.
+Responds with **4 embeds** computed strictly from matches included in statistics:
+1. **Tracked TCG Match Statistics (Overview & Form):** Total games, wins/losses, overall win rate, current/best/worst streaks, recent form (last 10 matches), and per-mode breakdown (when `match_type` is not filtered).
+2. **Your Lineups:** Most played canonicalized 3-character lineups plus thresholded Best/Lowest win-rate lineups.
+3. **Your Characters:** Top 10 most used characters plus thresholded Best/Lowest win-rate characters.
+4. **Matchups & Opponents:** Most-faced and hardest opponent characters, most-faced opponent lineups with your win rate against them, and frequent head-to-head opponents (2+ matches).
 
 ### Recent Match History (`/tcg-track history`)
 

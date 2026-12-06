@@ -355,10 +355,20 @@ public static class TcgTrackSlashCommand
         HoyolabCardRoleService cardRoleService,
         IMatchNotificationSender notificationSender,
         ApplicationCommandContext context,
-        [SlashCommandParameter(Description = "Filter by match type (e.g. Matching Mode, Arena of Champions).")]
+        [SlashCommandParameter(
+            Description = "Filter by match type (e.g. Matching Mode, Arena of Champions).",
+            AutocompleteProviderType = typeof(MatchTypeAutocompleteProvider)
+        )]
         string? matchType = null,
         [SlashCommandParameter(Description = "Include matches from the last N days.")]
         int? days = null,
+        [SlashCommandParameter(
+            Description = "Filter to matches using a specific character card.",
+            AutocompleteProviderType = typeof(CharacterAutocompleteProvider)
+        )]
+        int? character = null,
+        [SlashCommandParameter(Description = "Minimum games for Best/Lowest win rate rankings (e.g. 3 or 10%). Default: 3.")]
+        string minGames = "3",
         [SlashCommandParameter(
             Description = "Hoyolab account UID (defaults to active account).",
             AutocompleteProviderType = typeof(HoyolabAccountAutocompleteProvider)
@@ -376,6 +386,18 @@ public static class TcgTrackSlashCommand
             return;
         }
 
+        if (character is <= 0)
+        {
+            await ModifyErrorEmbedAsync(context, "The 'character' parameter must be a valid character card ID.");
+            return;
+        }
+
+        if (!TrackedMatchService.TryParseMinGames(minGames, out _, out var minGamesError))
+        {
+            await ModifyErrorEmbedAsync(context, minGamesError!);
+            return;
+        }
+
         var (targetAccount, errorMsg) = await ResolveUserAccountAsync(
             activeAccountService, accountService, context.User.Id, account
         );
@@ -386,12 +408,12 @@ public static class TcgTrackSlashCommand
             return;
         }
 
-        var summary = await trackedMatchService.GetStatsAsync(targetAccount.Id, matchType, days);
+        var summary = await trackedMatchService.GetStatsAsync(targetAccount.Id, matchType, days, character, minGames);
         var roleNames = await TryGetRoleNamesMapAsync(cardRoleService);
         var emojis = await notificationSender.GetApplicationEmojisMapAsync();
 
-        var embed = BuildStatsEmbed(targetAccount, summary, matchType, days, roleNames, emojis);
-        await context.Interaction.ModifyResponseAsync(m => m.AddEmbeds(embed));
+        var embeds = BuildStatsEmbeds(targetAccount, summary, matchType, days, character, roleNames, emojis);
+        await context.Interaction.ModifyResponseAsync(m => m.AddEmbeds(embeds));
     }
 
     public static async Task HistoryAsync(
@@ -547,25 +569,22 @@ public static class TcgTrackSlashCommand
             .WithDescription(sb.ToString().TrimEnd());
     }
 
-    internal static EmbedProperties BuildStatsEmbed(
+    internal static EmbedProperties[] BuildStatsEmbeds(
         HoyolabAccount account,
         TrackedMatchStatsSummary summary,
         string? matchTypeFilter,
         int? days,
+        int? characterCardId = null,
         IReadOnlyDictionary<int, string>? roleNames = null,
         IReadOnlyDictionary<string, string>? emojis = null
     )
     {
-        var scopeParts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(matchTypeFilter))
-            scopeParts.Add($"Mode: {matchTypeFilter.Trim()}");
-        if (days is > 0)
-            scopeParts.Add($"Last {days.Value} day(s)");
-        var scopeText = scopeParts.Count > 0 ? string.Join(" • ", scopeParts) : "All Tracked Matches";
+        var purple = Color.Purple.ToNetCordColor();
+        var scopeText = BuildScopeText(matchTypeFilter, days, characterCardId, roleNames);
 
-        var embed = new EmbedProperties()
+        var overviewEmbed = new EmbedProperties()
             .WithTitle("Tracked TCG Match Statistics")
-            .WithColor(Color.Purple.ToNetCordColor())
+            .WithColor(purple)
             .AddFields(
                 new EmbedFieldProperties().WithName("UID").WithValue(account.GameRoleId).WithInline(),
                 new EmbedFieldProperties().WithName("Region").WithValue(account.Region).WithInline(),
@@ -574,42 +593,297 @@ public static class TcgTrackSlashCommand
 
         if (summary.TotalGames == 0)
         {
-            embed.AddFields(
+            overviewEmbed.AddFields(
                 new EmbedFieldProperties()
                     .WithName("Notice")
                     .WithValue("No tracked matches are included in statistics for the selected scope.")
             );
-            return embed;
+            return [overviewEmbed];
         }
 
-        embed.AddFields(
-            new EmbedFieldProperties().WithName("Games").WithValue(summary.TotalGames.ToString()).WithInline(),
+        overviewEmbed.AddFields(
+            new EmbedFieldProperties().WithName("Games").WithValue(summary.TotalGames.ToString(CultureInfo.InvariantCulture)).WithInline(),
             new EmbedFieldProperties().WithName("Wins").WithValue($"{summary.TotalWins} ({FormatWinRate(summary.OverallWinRate)})").WithInline(),
-            new EmbedFieldProperties().WithName("Losses").WithValue(summary.TotalLosses.ToString()).WithInline()
+            new EmbedFieldProperties().WithName("Losses").WithValue(summary.TotalLosses.ToString(CultureInfo.InvariantCulture)).WithInline()
         );
 
-        if (summary.CharacterStats.Count > 0)
+        if (summary.Form is { RecentResults.Count: > 0 } form)
         {
-            var sb = new StringBuilder();
-            foreach (var (stat, idx) in summary.CharacterStats.Take(10).Select((s, i) => (s, i)))
-            {
-                var emojiPrefix = emojis != null && emojis.TryGetValue(stat.CardId.ToString(), out var emoji)
-                    ? $"{emoji} "
-                    : string.Empty;
-                var name = roleNames != null && roleNames.TryGetValue(stat.CardId, out var roleName)
-                    ? roleName
-                    : $"Card #{stat.CardId}";
-                sb.AppendLine($"{idx + 1}. {emojiPrefix}**{name}** - {stat.Games} games ({FormatWinRate(stat.WinRate)} - {stat.Wins}W/{stat.Games - stat.Wins}L)");
-            }
+            var streakPrefix = form.IsCurrentWinStreak ? "W" : "L";
+            var recentMarks = string.Join(" ", form.RecentResults.Select(w => w ? "W" : "L"));
+            var recentWins = form.RecentResults.Count(w => w);
+            var recentLosses = form.RecentResults.Count - recentWins;
+            var recentWinRate = (float)recentWins / form.RecentResults.Count;
 
-            embed.AddFields(
+            overviewEmbed.AddFields(
                 new EmbedFieldProperties()
-                    .WithName("Top Characters")
-                    .WithValue(sb.ToString().TrimEnd())
+                    .WithName("Current Streak")
+                    .WithValue($"{streakPrefix}{form.CurrentStreakCount}")
+                    .WithInline(),
+                new EmbedFieldProperties()
+                    .WithName("Best / Worst Streak")
+                    .WithValue($"Best Win: W{form.BestWinStreak} • Worst Loss: L{form.WorstLossStreak}")
+                    .WithInline(),
+                new EmbedFieldProperties()
+                    .WithName($"Recent Form (Last {form.RecentResults.Count})")
+                    .WithValue($"`{recentMarks}` ({recentWins}W/{recentLosses}L • {FormatWinRate(recentWinRate)})")
             );
         }
 
-        return embed;
+        if (string.IsNullOrWhiteSpace(matchTypeFilter) && summary.ModeStats is { Count: > 0 } modeStats)
+        {
+            var modeLines = modeStats.Select(m =>
+                $"• **{m.MatchType}** - {m.Games} games ({FormatWinRate(m.WinRate)} - {m.Wins}W/{m.Games - m.Wins}L)"
+            );
+            overviewEmbed.AddFields(
+                new EmbedFieldProperties()
+                    .WithName("By Mode")
+                    .WithValue(BuildBoundedFieldText(modeLines, "No mode breakdown available."))
+            );
+        }
+
+        var thresholdNote = summary.IsPercentThreshold
+            ? $"at least {summary.MinGamesThreshold} game(s) ({summary.MinGamesInput} of {summary.TotalGames} games)."
+            : $"at least {summary.MinGamesThreshold} game(s).";
+
+        var lineupsEmbed = new EmbedProperties()
+            .WithTitle("Your Lineups")
+            .WithColor(purple)
+            .AddFields(
+                new EmbedFieldProperties()
+                    .WithName("Most Played Lineups")
+                    .WithValue(BuildLineupListText(
+                        summary.SelfLineupStats?.Take(5) ?? [],
+                        roleNames,
+                        emojis,
+                        includeNames: true,
+                        compact: false,
+                        emptyFallback: "No complete 3-character lineups recorded."
+                    )),
+                new EmbedFieldProperties()
+                    .WithName("Best Win Rate")
+                    .WithValue(BuildLineupListText(
+                        summary.BestWinRateLineups?.Take(5) ?? [],
+                        roleNames,
+                        emojis,
+                        includeNames: false,
+                        compact: true,
+                        emptyFallback: $"No lineups with at least {summary.MinGamesThreshold} game(s)."
+                    ))
+                    .WithInline(),
+                new EmbedFieldProperties()
+                    .WithName("Lowest Win Rate")
+                    .WithValue(BuildLineupListText(
+                        summary.LowestWinRateLineups?.Take(5) ?? [],
+                        roleNames,
+                        emojis,
+                        includeNames: false,
+                        compact: true,
+                        emptyFallback: $"No lineups with at least {summary.MinGamesThreshold} game(s)."
+                    ))
+                    .WithInline()
+            )
+            .WithFooter(new EmbedFooterProperties()
+                .WithText($"Win rate rankings include complete lineups with {thresholdNote}")
+            );
+
+        var charactersEmbed = new EmbedProperties()
+            .WithTitle("Your Characters")
+            .WithColor(purple)
+            .AddFields(
+                new EmbedFieldProperties()
+                    .WithName("Most Used Characters")
+                    .WithValue(BuildCharacterListText(
+                        summary.CharacterStats.Take(10),
+                        roleNames,
+                        emojis,
+                        compact: false,
+                        emptyFallback: "No character data recorded."
+                    )),
+                new EmbedFieldProperties()
+                    .WithName("Best Win Rate")
+                    .WithValue(BuildCharacterListText(
+                        summary.BestWinRateCharacters?.Take(5) ?? [],
+                        roleNames,
+                        emojis,
+                        compact: true,
+                        emptyFallback: $"No characters with at least {summary.MinGamesThreshold} game(s)."
+                    ))
+                    .WithInline(),
+                new EmbedFieldProperties()
+                    .WithName("Lowest Win Rate")
+                    .WithValue(BuildCharacterListText(
+                        summary.LowestWinRateCharacters?.Take(5) ?? [],
+                        roleNames,
+                        emojis,
+                        compact: true,
+                        emptyFallback: $"No characters with at least {summary.MinGamesThreshold} game(s)."
+                    ))
+                    .WithInline()
+            )
+            .WithFooter(new EmbedFooterProperties()
+                .WithText($"Win rate rankings include characters with {thresholdNote}")
+            );
+
+        var oppLines = (summary.FrequentOpponents ?? [])
+            .Take(5)
+            .Select((opp, idx) =>
+                $"{idx + 1}. **{opp.Name}** - {opp.Games} games ({FormatWinRate(opp.WinRate)} - {opp.Wins}W/{opp.Games - opp.Wins}L)"
+            );
+
+        var matchupsEmbed = new EmbedProperties()
+            .WithTitle("Matchups & Opponents")
+            .WithColor(purple)
+            .AddFields(
+                new EmbedFieldProperties()
+                    .WithName("Most Faced Opp. Characters")
+                    .WithValue(BuildCharacterListText(
+                        summary.OpponentCharacterStats?.Take(5) ?? [],
+                        roleNames,
+                        emojis,
+                        compact: true,
+                        emptyFallback: "No opponent character data recorded."
+                    ))
+                    .WithInline(),
+                new EmbedFieldProperties()
+                    .WithName("Hardest Opp. Characters")
+                    .WithValue(BuildCharacterListText(
+                        summary.HardestOpponentCharacters?.Take(5) ?? [],
+                        roleNames,
+                        emojis,
+                        compact: true,
+                        emptyFallback: $"No opponent characters with at least {summary.MinGamesThreshold} game(s)."
+                    ))
+                    .WithInline(),
+                new EmbedFieldProperties()
+                    .WithName("Most Faced Opp. Lineups")
+                    .WithValue(BuildLineupListText(
+                        summary.OpponentLineupStats?.Take(5) ?? [],
+                        roleNames,
+                        emojis,
+                        includeNames: true,
+                        compact: false,
+                        emptyFallback: "No complete opponent lineups recorded."
+                    )),
+                new EmbedFieldProperties()
+                    .WithName("Frequent Opponents")
+                    .WithValue(BuildBoundedFieldText(
+                        oppLines,
+                        "No opponents faced 2 or more times in this scope."
+                    ))
+            )
+            .WithFooter(new EmbedFooterProperties()
+                .WithText("Win rates shown are your win rates against each opponent character, lineup, or player.")
+            );
+
+        return [overviewEmbed, lineupsEmbed, charactersEmbed, matchupsEmbed];
+    }
+
+    private static string BuildScopeText(
+        string? matchTypeFilter,
+        int? days,
+        int? characterCardId,
+        IReadOnlyDictionary<int, string>? roleNames
+    )
+    {
+        var scopeParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(matchTypeFilter))
+            scopeParts.Add($"Mode: {matchTypeFilter.Trim()}");
+        if (days is > 0)
+            scopeParts.Add($"Last {days.Value} day(s)");
+        if (characterCardId is > 0)
+        {
+            var charName = roleNames != null && roleNames.TryGetValue(characterCardId.Value, out var name)
+                ? name
+                : $"Card #{characterCardId.Value}";
+            scopeParts.Add($"Character: {charName}");
+        }
+
+        return scopeParts.Count > 0 ? string.Join(" • ", scopeParts) : "All Tracked Matches";
+    }
+
+    private static string BuildCharacterListText(
+        IEnumerable<CharacterTrackedStat> stats,
+        IReadOnlyDictionary<int, string>? roleNames,
+        IReadOnlyDictionary<string, string>? emojis,
+        bool compact,
+        string emptyFallback
+    )
+    {
+        var lines = stats.Select((stat, idx) =>
+        {
+            var emojiPrefix = emojis != null && emojis.TryGetValue(stat.CardId.ToString(CultureInfo.InvariantCulture), out var emoji)
+                ? $"{emoji} "
+                : string.Empty;
+            var name = roleNames != null && roleNames.TryGetValue(stat.CardId, out var roleName)
+                ? roleName
+                : $"Card #{stat.CardId}";
+
+            return compact
+                ? $"{idx + 1}. {emojiPrefix}**{name}** - {FormatWinRate(stat.WinRate)} ({stat.Wins}/{stat.Games})"
+                : $"{idx + 1}. {emojiPrefix}**{name}** - {stat.Games} games ({FormatWinRate(stat.WinRate)} - {stat.Wins}W/{stat.Games - stat.Wins}L)";
+        });
+
+        return BuildBoundedFieldText(lines, emptyFallback);
+    }
+
+    private static string BuildLineupListText(
+        IEnumerable<LineupTrackedStat> stats,
+        IReadOnlyDictionary<int, string>? roleNames,
+        IReadOnlyDictionary<string, string>? emojis,
+        bool includeNames,
+        bool compact,
+        string emptyFallback
+    )
+    {
+        var lines = stats.Select((stat, idx) =>
+        {
+            var hasAllEmojis = emojis != null &&
+                               stat.CardIds.All(id => emojis.ContainsKey(id.ToString(CultureInfo.InvariantCulture)));
+
+            var emojiPart = hasAllEmojis
+                ? string.Join(" ", stat.CardIds.Select(id => emojis![id.ToString(CultureInfo.InvariantCulture)]))
+                : string.Empty;
+
+            var namesPart = string.Join(" / ", stat.CardIds.Select(id =>
+                roleNames != null && roleNames.TryGetValue(id, out var roleName) ? roleName : $"#{id}"
+            ));
+
+            var label = includeNames || !hasAllEmojis
+                ? (string.IsNullOrEmpty(emojiPart) ? $"**{namesPart}**" : $"{emojiPart} **{namesPart}**")
+                : emojiPart;
+
+            return compact
+                ? $"{idx + 1}. {label} - {FormatWinRate(stat.WinRate)} ({stat.Wins}/{stat.Games})"
+                : $"{idx + 1}. {label} - {stat.Games} games ({FormatWinRate(stat.WinRate)} - {stat.Wins}W/{stat.Games - stat.Wins}L)";
+        });
+
+        return BuildBoundedFieldText(lines, emptyFallback);
+    }
+
+    internal static string BuildBoundedFieldText(
+        IEnumerable<string> lines,
+        string emptyFallback,
+        int maxLength = 1024
+    )
+    {
+        var sb = new StringBuilder();
+        foreach (var line in lines)
+        {
+            var candidate = line.Length > maxLength
+                ? line[..Math.Max(0, maxLength - 3)] + "..."
+                : line;
+
+            var addedLength = sb.Length == 0 ? candidate.Length : candidate.Length + 1;
+            if (sb.Length + addedLength > maxLength)
+                break;
+
+            if (sb.Length > 0)
+                sb.Append('\n');
+            sb.Append(candidate);
+        }
+
+        return sb.Length > 0 ? sb.ToString() : emptyFallback;
     }
 
     internal static EmbedProperties BuildHistoryEmbed(
