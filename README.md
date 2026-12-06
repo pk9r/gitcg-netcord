@@ -22,6 +22,7 @@ Discord Bot & .NET Aspire application for **Genshin Impact Genius Invokation TCG
 - **HoYoLAB Accounts**: `/hoyolab list`, `/hoyolab add`, `/hoyolab remove`, `/hoyolab switch`
 - **Card Snapshots & Daily Reports**: `/card-snapshot save|list|daily|delete`, `/card-snapshot report subscribe|unsubscribe|list` (supports guild channels/threads and DMs)
 - **Server Administration** (`ManageGuild`): `/server overview show`, `/server invite set|view|remove`, `/server cardcode add|remove|list`, `/server report-channel add|remove|list`
+- **Bot Operator Maintenance** *(Application Owner / Team / Configured Operators)*: `/update-emojis` (syncs Discord Application Emojis on initial setup and after new Genshin Impact TCG character patches, and invalidates emoji/card-role caches; see [Self-Hosting & Deployment](https://github.com/pk9r/gitcg-netcord/wiki/Self-Hosting-and-Deployment#5-security--operational-notes))
 
 ## 2. ⚙️ Core Libraries & APIs
 
@@ -84,6 +85,8 @@ This repository is released under the [MIT License](LICENSE).
    ```
 
    *(Or `dotnet run --project src/AppHost/AppHost.csproj`.)*
+
+3. After initial startup (and after Genshin Impact TCG character patches), run `/update-emojis` in Discord as the bot application owner or configured operator so character icons are uploaded and cached cleanly.
 
 ### Database Migrations
 

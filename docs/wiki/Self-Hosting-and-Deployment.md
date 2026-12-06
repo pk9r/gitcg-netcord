@@ -64,6 +64,8 @@ Configuration is loaded using standard ASP.NET Core configuration providers (env
 | :--- | :--- |
 | `ASPNETCORE_ENVIRONMENT` | Standard ASP.NET Core environment name (defaults to `Production` in container images). |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional OpenTelemetry OTLP collector endpoint for metrics, logs, and traces. |
+| `Discord__OperatorUserIds__0` *(and `__1`, ...)* | Optional Discord user IDs (or comma-separated string) authorized to run operator commands like `/update-emojis` in addition to the Discord application owner and accepted team members. |
+| `Discord__DevRoleId` | Optional guild role ID authorized to run operator commands inside a guild (defaults to `1236343128336629780`). |
 | `MatchTracking__PollingIntervalMinutes` | Interval in minutes between HoYoLAB match-tracking polling cycles (`1`–`1440`, default `5`). |
 | `MatchTracking__AccountThrottleMs` | Delay in milliseconds between consecutive tracked accounts during a poll cycle (`0`–`60000`, default `1500`). |
 | `MatchTracking__WhitelistedMatchTypes__0` *(and `__1`, `__2`, ...)* | Optional override for statistics-eligible `MatchType` values (defaults to `Matching Mode`, `Arena of Champions`, `Teammate Invitation`). |
@@ -126,10 +128,17 @@ services:
    docker compose up -d
    docker compose logs -f bot
    ```
+3. Once the bot is `READY`, run `/update-emojis` in Discord (as the bot application owner, an accepted team member, or a configured operator) to upload character and system icons as Discord Application Emojis.
 
 ---
 
 ## 5. Security & Operational Notes
+
+- **Initial Emoji Sync & Patch Updates (`/update-emojis`)**:
+  - **When to run**: Run `/update-emojis` once after initial bot deployment and again after any Genshin Impact Genius Invokation TCG version update that adds new character cards.
+  - **Authorization**: Allowed for the Discord application owner and accepted Discord team members (in guilds or DMs), any user IDs configured under `Discord__OperatorUserIds`, and guild members holding `Discord__DevRoleId`.
+  - **Rate-limit & batch safety**: Missing icons are deduplicated by name and uploaded with bounded concurrency (`4` concurrent requests) alongside NetCord's built-in REST rate-limit retries, and the completion response is capped within Discord's 2,000-character limit.
+  - **Cache & historical message behavior**: Completing `/update-emojis` immediately invalidates the shared `HybridCache` entries (`discord:application_emojis` and `card-roles:*`), so newly sent match-tracking notifications, `/tcg-track` embeds, and daily reports resolve the new emojis right away without waiting for the 1-hour cache expiration. Previously posted Discord messages showing literal `:question:` text (and historical `TrackedMatches` rows recorded with `CardId = 0` before HoYoLAB card metadata existed) are **not** retroactively rewritten.
 
 - **Do NOT expose ports `8080` or `8081` to the public internet.**
   The web host maps `/health`, `/alive`, and `POST /api/reports/daily/trigger` (`DailyReportEndpoints.cs`) without built-in authentication. Leave container ports unpublished in `docker-compose.yml` (the Discord bot connects outbound over WebSocket/HTTPS and needs no inbound public ports), or restrict access strictly to `127.0.0.1` / a private network behind an authenticating reverse proxy.

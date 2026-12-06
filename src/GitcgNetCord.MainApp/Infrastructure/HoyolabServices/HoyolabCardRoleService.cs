@@ -1,4 +1,5 @@
-﻿using HoyolabHttpClient;
+﻿using System.Collections.Concurrent;
+using HoyolabHttpClient;
 using HoyolabHttpClient.Responses.CardRoles;
 using Microsoft.Extensions.Caching.Hybrid;
 
@@ -9,10 +10,13 @@ public class HoyolabCardRoleService(
     HybridCache cache
 )
 {
+    private readonly ConcurrentDictionary<string, byte> _cachedLanguages = new(StringComparer.OrdinalIgnoreCase);
+
     public async Task<Data>
         GetCardRolesAsync(string lang = "en-us")
     {
-        var cacheKey = $"card-roles:{lang}";
+        _cachedLanguages.TryAdd(lang, 0);
+        var cacheKey = GetCacheKey(lang);
         var cachedCardRoles = await cache
             .GetOrCreateAsync(
                 key: cacheKey,
@@ -31,4 +35,23 @@ public class HoyolabCardRoleService(
             return cardRoles;
         }
     }
+
+    /// <summary>
+    /// Evicts cached card-role metadata for known languages so newly released characters resolve immediately.
+    /// </summary>
+    public async ValueTask InvalidateAsync(CancellationToken cancellationToken = default)
+    {
+        var langs = new HashSet<string>(_cachedLanguages.Keys, StringComparer.OrdinalIgnoreCase)
+        {
+            "en-us",
+            "vi-vn"
+        };
+
+        foreach (var lang in langs)
+        {
+            await cache.RemoveAsync(GetCacheKey(lang), cancellationToken);
+        }
+    }
+
+    internal static string GetCacheKey(string lang) => $"card-roles:{lang}";
 }

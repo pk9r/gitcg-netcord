@@ -65,10 +65,10 @@ public class DeckEditorPlugin(
 
         var appEmojis = await client.Rest
             .GetApplicationEmojisAsync(client.Id);
-        var emojis = appEmojis.ToImmutableDictionary(x => x.Name);
+        var emojis = appEmojis.ToSafeEmojiDictionary();
 
         var deckEmojis = deck.RoleCards.Select(
-            selector: x => emojis[x.Basic.ItemId.ToString()]
+            selector: x => emojis.GetEmojiOrFallback(x.Basic.ItemId.ToString())
         );
         var deckEmojisString = string.Join(
             separator: " ",

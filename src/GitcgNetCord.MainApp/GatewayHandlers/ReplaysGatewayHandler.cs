@@ -46,7 +46,7 @@ public class ReplaysGatewayHandler(
 
         var appEmojis = await client.Rest
             .GetApplicationEmojisAsync(client.Id);
-        var emojis = appEmojis.ToImmutableDictionary(x => x.Name);
+        var emojis = appEmojis.ToSafeEmojiDictionary();
 
         var cardRoles = await cardRoleService.GetCardRolesAsync();
 
@@ -81,10 +81,10 @@ public class ReplaysGatewayHandler(
         string GetRoleEmojis(IEnumerable<string> s)
         {
             var roles = s.Select(url => cardRoles.Roles
-                .First(x => x.Basic.IconSmall == url)
+                .FirstOrDefault(x => x.Basic.IconSmall == url)
             );
-            var ids = roles.Select(x => x.Basic.ItemId.ToString());
-            return string.Join(" ", ids.Select(id => emojis[id]));
+            var ids = roles.Select(x => x?.Basic.ItemId.ToString());
+            return string.Join(" ", ids.Select(id => emojis.GetEmojiOrFallback(id)));
         }
 
         string DisplayName(string name, bool isWin)

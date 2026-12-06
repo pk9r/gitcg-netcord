@@ -1,23 +1,27 @@
+using System.Text;
 using GitcgNetCord.MainApp.Commands.Preconditions;
+using GitcgNetCord.MainApp.Infrastructure;
 using GitcgSkia;
 using HoyolabHttpClient;
 using NetCord;
 using NetCord.Rest;
 using NetCord.Services.ApplicationCommands;
 using SkiaSharp;
-using System.Collections.Concurrent;
-using System.Collections.Immutable;
 
 namespace GitcgNetCord.MainApp.Commands.Slash;
 
 public static class UpdateEmojisSlashCommand
 {
-    private static ImmutableDictionary<string, ApplicationEmoji> _emojis = null!;
+    internal const int MaxUploadConcurrency = 4;
+    internal const int DiscordMessageMaxLength = 2000;
+
+    internal sealed record EmojiUploadTarget(string EmojiName, string IconUrl);
 
     [RequireDevRole<ApplicationCommandContext>]
     public static async Task ExecuteAsync(
         HoyolabHttpClientService hoyolab,
         ImageCacheService imageCacheService,
+        ApplicationEmojiCacheService emojiCacheService,
         ApplicationCommandContext context
     )
     {
@@ -29,83 +33,155 @@ public static class UpdateEmojisSlashCommand
 
         var appEmojis = await context.Client.Rest
             .GetApplicationEmojisAsync(applicationId);
-        _emojis = appEmojis.ToImmutableDictionary(x => x.Name);
+        var existingEmojiNames = appEmojis
+            .Select(x => x.Name)
+            .ToHashSet(StringComparer.Ordinal);
 
         var response = await hoyolab.GetCardRolesAsync();
 
-        ConcurrentBag<ApplicationEmoji> newEmotes = [];
+        var targets = BuildPendingUploadTargets(response.Roles, existingEmojiNames);
 
-        await Task.WhenAll([
-            ..response.Roles.Select(CreateApplicationEmoteByRoleAsync),
-            ..HoyolabSharedUtils.UrlToEmojis.Select(
-                x => CreateApplicationEmoteByUrlAsync(
-                    emojiName: x.Value, url: x.Key
-                )
-            )
-        ]);
+        var createdMentions = await ExecuteWithBoundedConcurrencyAsync(
+            targets,
+            MaxUploadConcurrency,
+            async (target, ct) =>
+            {
+                using var icon = await imageCacheService.LoadHttpImageAsync(target.IconUrl);
+                using var encoded = icon.Encode(
+                    format: SKEncodedImageFormat.Webp,
+                    quality: 100
+                );
 
-        var newEmotesString = string.Join(" ", newEmotes);
+                var image = new ImageProperties(
+                    format: ImageFormat.Webp,
+                    data: encoded.ToArray()
+                );
+
+                var emoji = await context.Client.Rest.CreateApplicationEmojiAsync(
+                    applicationId,
+                    new ApplicationEmojiProperties(name: target.EmojiName, image: image),
+                    cancellationToken: ct
+                );
+
+                return emoji.ToString();
+            }
+        );
+
+        await emojiCacheService.InvalidateAsync();
+
+        var summary = FormatUpdateEmojisSummary(createdMentions);
 
         await context.Interaction.ModifyResponseAsync(message =>
         {
-            message.Content =
-                $"""
-                 Emojis updated!
-                 {newEmotesString}
-                 """;
+            message.Content = summary;
         });
+    }
 
-        return;
+    internal static IReadOnlyList<EmojiUploadTarget> BuildPendingUploadTargets(
+        IEnumerable<HoyolabHttpClient.Models.Role> roles,
+        IReadOnlySet<string> existingEmojiNames
+    )
+    {
+        var seen = new HashSet<string>(existingEmojiNames, StringComparer.Ordinal);
+        var targets = new List<EmojiUploadTarget>();
 
-        async Task CreateApplicationEmoteByRoleAsync(
-            HoyolabHttpClient.Models.Role role
-        )
+        foreach (var role in roles)
         {
             var emojiName = role.Basic.ItemId.ToString();
             var url = role.Basic.IconSmall;
+            if (string.IsNullOrWhiteSpace(url))
+                continue;
 
-            await CreateApplicationEmoteByUrlAsync(emojiName, url);
+            if (seen.Add(emojiName))
+            {
+                targets.Add(new EmojiUploadTarget(emojiName, HoyolabSharedUtils.NormalizeIconUrl(url)));
+            }
         }
 
-        async Task CreateApplicationEmoteByUrlAsync(
-            string emojiName, string url
-        )
+        foreach (var (emojiName, iconUrl) in HoyolabSharedUtils.GetUniqueSystemEmojiTargets())
         {
-            // Skip if the emote already exists
-            bool emojiExists = _emojis.ContainsKey(emojiName)
-                || newEmotes.Any(x => x.Name == emojiName);
-            if (emojiExists) return;
-
-            if (url == "https://act-webstatic.hoyoverse.com/hk4e/e20200928calculate/")
-                url += "item_icon/67c7f719/8b295c3fed21771dcced6055cdf2f2ce.png";
-
-            using var icon = await imageCacheService.LoadHttpImageAsync(url);
-
-            await EncodeThenUploadAsync(emojiName, icon);
+            if (seen.Add(emojiName))
+            {
+                targets.Add(new EmojiUploadTarget(emojiName, iconUrl));
+            }
         }
 
-        async Task EncodeThenUploadAsync(
-            string emojiName, SKBitmap icon
-        )
+        return targets;
+    }
+
+    internal static async Task<IReadOnlyList<TResult>> ExecuteWithBoundedConcurrencyAsync<TTarget, TResult>(
+        IReadOnlyList<TTarget> targets,
+        int maxConcurrency,
+        Func<TTarget, CancellationToken, Task<TResult>> worker,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (targets.Count == 0)
+            return [];
+
+        var boundedConcurrency = Math.Max(1, maxConcurrency);
+        using var semaphore = new SemaphoreSlim(boundedConcurrency, boundedConcurrency);
+
+        var tasks = targets.Select(async target =>
         {
-            using var encoded = icon.Encode(
-                format: SKEncodedImageFormat.Webp,
-                quality: 100
-            );
+            await semaphore.WaitAsync(cancellationToken);
+            try
+            {
+                return await worker(target, cancellationToken);
+            }
+            finally
+            {
+                semaphore.Release();
+            }
+        });
 
-            var image = new ImageProperties(
-                format: ImageFormat.Webp, 
-                data: encoded.ToArray()
-            );
+        return await Task.WhenAll(tasks);
+    }
 
-            var emoji = await context.Client.Rest
-                .CreateApplicationEmojiAsync(
-                    applicationId,
-                    new ApplicationEmojiProperties(
-                        name: emojiName, image: image)
-                );
-
-            newEmotes.Add(emoji);
+    internal static string FormatUpdateEmojisSummary(
+        IReadOnlyList<string> createdEmojiMentions,
+        int maxLength = DiscordMessageMaxLength
+    )
+    {
+        if (createdEmojiMentions.Count == 0)
+        {
+            const string upToDate = "Emojis are already up to date (0 new emojis created).";
+            return upToDate.Length <= maxLength ? upToDate : upToDate[..maxLength];
         }
+
+        var header = $"Emojis updated! Created {createdEmojiMentions.Count} new emoji(s):";
+        if (header.Length >= maxLength)
+            return header[..maxLength];
+
+        var sb = new StringBuilder(header);
+        var appendedCount = 0;
+
+        for (var i = 0; i < createdEmojiMentions.Count; i++)
+        {
+            var mention = createdEmojiMentions[i];
+            var separator = appendedCount == 0 ? "\n" : " ";
+            var remainingAfterThis = createdEmojiMentions.Count - (i + 1);
+            var suffix = remainingAfterThis > 0 ? $"\n... and {remainingAfterThis} more." : string.Empty;
+
+            if (sb.Length + separator.Length + mention.Length + suffix.Length > maxLength)
+            {
+                var remaining = createdEmojiMentions.Count - appendedCount;
+                var truncationNotice = appendedCount == 0
+                    ? $"\n({remaining} emoji(s) created; list omitted due to Discord message length limit.)"
+                    : $"\n... and {remaining} more.";
+
+                if (sb.Length + truncationNotice.Length <= maxLength)
+                {
+                    sb.Append(truncationNotice);
+                }
+                break;
+            }
+
+            sb.Append(separator);
+            sb.Append(mention);
+            appendedCount++;
+        }
+
+        return sb.ToString();
     }
 }
