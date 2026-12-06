@@ -2,6 +2,7 @@
 
 # This stage is used when running from VS in fast mode (Default for Debug configuration)
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS base
+RUN apk add --no-cache curl
 USER $APP_UID
 WORKDIR /app
 EXPOSE 8080
@@ -35,4 +36,6 @@ RUN dotnet publish "./GitcgNetCord.MainApp.csproj" -c $BUILD_CONFIGURATION --no-
 FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
+HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8080/health >/dev/null || exit 1
 ENTRYPOINT ["dotnet", "GitcgNetCord.MainApp.dll"]
