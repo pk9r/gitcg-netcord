@@ -351,4 +351,106 @@ public class TcgTrackCommandsTests
         var afterButton = Assert.IsType<ButtonProperties>(afterRow.OfType<ButtonProperties>().First());
         Assert.Equal("Restore to Stats", afterButton.Label);
     }
+
+    [Fact]
+    public async Task CanManageThreadSubscriptionAsync_AllowsOwnerOrActiveSubscribersAndDeniesOthers()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        const ulong botId = 9999;
+        const ulong ownerUserId = 1001;
+        const ulong matchSubscriberUserId = 1002;
+        const ulong dailyReportSubscriberUserId = 1003;
+        const ulong disabledDailyReportUserId = 1004;
+        const ulong unrelatedUserId = 1005;
+
+        const ulong threadId = 5555;
+        const ulong guildId = 7777;
+
+        var accountMatch = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = matchSubscriberUserId,
+            GameRoleId = "800000002",
+            Region = "os_asia"
+        };
+        var accountDaily = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = dailyReportSubscriberUserId,
+            GameRoleId = "800000003",
+            Region = "os_asia"
+        };
+        var accountDisabledDaily = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = disabledDailyReportUserId,
+            GameRoleId = "800000004",
+            Region = "os_asia"
+        };
+
+        dbContext.DiscordUsers.AddRange(
+            new DiscordUser { Id = ownerUserId },
+            new DiscordUser { Id = matchSubscriberUserId },
+            new DiscordUser { Id = dailyReportSubscriberUserId },
+            new DiscordUser { Id = disabledDailyReportUserId },
+            new DiscordUser { Id = unrelatedUserId }
+        );
+        dbContext.HoyolabAccounts.AddRange(accountMatch, accountDaily, accountDisabledDaily);
+
+        dbContext.MatchTrackingDestinations.Add(new MatchTrackingDestination
+        {
+            DestinationId = threadId,
+            GuildId = guildId,
+            DiscordUserId = matchSubscriberUserId,
+            HoyolabAccountId = accountMatch.Id,
+            IsEnabled = true
+        });
+        dbContext.DiscordDailyReportThreads.AddRange(
+            new DiscordDailyReportThread
+            {
+                ThreadId = threadId,
+                GuildId = guildId,
+                DiscordUserId = dailyReportSubscriberUserId,
+                HoyolabAccountId = accountDaily.Id,
+                IsEnabled = true
+            },
+            new DiscordDailyReportThread
+            {
+                ThreadId = threadId,
+                GuildId = guildId,
+                DiscordUserId = disabledDailyReportUserId,
+                HoyolabAccountId = accountDisabledDaily.Id,
+                IsEnabled = false
+            }
+        );
+        await dbContext.SaveChangesAsync();
+
+        var destinationService = new MatchTrackingDestinationService(dbContext);
+        var reportService = new DiscordDailyReportService(dbContext);
+
+        // Discord thread owner is allowed
+        Assert.True(await TcgTrackSlashCommand.CanManageThreadSubscriptionAsync(
+            destinationService, reportService, threadId, ownerUserId, ownerUserId
+        ));
+
+        // Active match-tracking subscriber is allowed on bot-owned thread
+        Assert.True(await TcgTrackSlashCommand.CanManageThreadSubscriptionAsync(
+            destinationService, reportService, threadId, botId, matchSubscriberUserId
+        ));
+
+        // Active daily-report subscriber is allowed on bot-owned thread
+        Assert.True(await TcgTrackSlashCommand.CanManageThreadSubscriptionAsync(
+            destinationService, reportService, threadId, botId, dailyReportSubscriberUserId
+        ));
+
+        // Disabled daily-report subscriber with no match-tracking subscription is denied
+        Assert.False(await TcgTrackSlashCommand.CanManageThreadSubscriptionAsync(
+            destinationService, reportService, threadId, botId, disabledDailyReportUserId
+        ));
+
+        // Unrelated user is denied
+        Assert.False(await TcgTrackSlashCommand.CanManageThreadSubscriptionAsync(
+            destinationService, reportService, threadId, botId, unrelatedUserId
+        ));
+    }
 }

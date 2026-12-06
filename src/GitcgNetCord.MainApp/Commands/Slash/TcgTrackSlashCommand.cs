@@ -16,6 +16,9 @@ namespace GitcgNetCord.MainApp.Commands.Slash;
 
 public static class TcgTrackSlashCommand
 {
+    private const string ThreadPermissionDeniedMessage =
+        "Only the owner or an existing subscriber of this thread can manage subscriptions here.";
+
     public static async Task EnableAsync(
         ActiveHoyolabAccountService activeAccountService,
         HoyolabAccountService accountService,
@@ -147,6 +150,7 @@ public static class TcgTrackSlashCommand
         ActiveHoyolabAccountService activeAccountService,
         HoyolabAccountService accountService,
         MatchTrackingDestinationService destinationService,
+        DiscordDailyReportService reportService,
         ApplicationCommandContext context,
         [SlashCommandParameter(
             Description = "Hoyolab account UID (defaults to active account).",
@@ -180,12 +184,12 @@ public static class TcgTrackSlashCommand
 
         if (context.Channel is GuildThread thread)
         {
-            var canManage = await CanManageThreadSubscriptionAsync(destinationService, thread, context.User.Id);
+            var canManage = await CanManageThreadSubscriptionAsync(destinationService, reportService, thread, context.User.Id);
             if (!canManage)
             {
                 await context.Interaction.ModifyResponseAsync(m =>
                 {
-                    m.Content = "Only the owner or an existing match-tracking subscriber of this thread can manage subscriptions here.";
+                    m.Content = ThreadPermissionDeniedMessage;
                 });
                 return;
             }
@@ -254,6 +258,7 @@ public static class TcgTrackSlashCommand
         ActiveHoyolabAccountService activeAccountService,
         HoyolabAccountService accountService,
         MatchTrackingDestinationService destinationService,
+        DiscordDailyReportService reportService,
         ApplicationCommandContext context,
         [SlashCommandParameter(
             Description = "Hoyolab account UID (defaults to active account).",
@@ -278,12 +283,12 @@ public static class TcgTrackSlashCommand
 
         if (context.Channel is GuildThread thread)
         {
-            var canManage = await CanManageThreadSubscriptionAsync(destinationService, thread, context.User.Id);
+            var canManage = await CanManageThreadSubscriptionAsync(destinationService, reportService, thread, context.User.Id);
             if (!canManage)
             {
                 await context.Interaction.ModifyResponseAsync(m =>
                 {
-                    m.Content = "Only the owner or an existing match-tracking subscriber of this thread can manage subscriptions here.";
+                    m.Content = ThreadPermissionDeniedMessage;
                 });
                 return;
             }
@@ -455,16 +460,34 @@ public static class TcgTrackSlashCommand
             : (null, $"No Hoyolab account with UID '{trimmed}' found belonging to you.");
     }
 
+    internal static Task<bool> CanManageThreadSubscriptionAsync(
+        MatchTrackingDestinationService destinationService,
+        DiscordDailyReportService reportService,
+        GuildThread thread,
+        ulong discordUserId
+    ) => CanManageThreadSubscriptionAsync(
+        destinationService,
+        reportService,
+        thread.Id,
+        thread.OwnerId,
+        discordUserId
+    );
+
     internal static async Task<bool> CanManageThreadSubscriptionAsync(
         MatchTrackingDestinationService destinationService,
-        GuildThread thread,
+        DiscordDailyReportService reportService,
+        ulong threadId,
+        ulong? threadOwnerId,
         ulong discordUserId
     )
     {
-        if (thread.OwnerId == discordUserId)
+        if (threadOwnerId == discordUserId)
             return true;
 
-        return await destinationService.IsUserSubscriberAsync(thread.Id, discordUserId);
+        if (await destinationService.IsUserSubscriberAsync(threadId, discordUserId))
+            return true;
+
+        return await reportService.IsUserSubscriberAsync(threadId, discordUserId);
     }
 
     internal static EmbedProperties BuildDestinationsEmbed(
