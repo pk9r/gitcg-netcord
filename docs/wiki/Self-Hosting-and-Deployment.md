@@ -64,6 +64,9 @@ Configuration is loaded using standard ASP.NET Core configuration providers (env
 | :--- | :--- |
 | `ASPNETCORE_ENVIRONMENT` | Standard ASP.NET Core environment name (defaults to `Production` in container images). |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional OpenTelemetry OTLP collector endpoint for metrics, logs, and traces. |
+| `MatchTracking__PollingIntervalMinutes` | Interval in minutes between HoYoLAB match-tracking polling cycles (`1`–`1440`, default `5`). |
+| `MatchTracking__AccountThrottleMs` | Delay in milliseconds between consecutive tracked accounts during a poll cycle (`0`–`60000`, default `1500`). |
+| `MatchTracking__WhitelistedMatchTypes__0` *(and `__1`, `__2`, ...)* | Optional override for statistics-eligible `MatchType` values (defaults to `Matching Mode`, `Arena of Champions`, `Teammate Invitation`). |
 
 *(Note: Auto-decoding card-code channels are persisted in PostgreSQL and managed dynamically per server via `/server cardcode add|remove|list`; `CardCodeModuleOptions:CardCodeChannels` is obsolete and unused.)*
 
@@ -141,7 +144,7 @@ services:
 
 1. Review [`CHANGELOG.md`](https://github.com/pk9r/gitcg-netcord/blob/main/CHANGELOG.md) and the GitHub Release notes for breaking changes or configuration updates.
 2. **On the Database Server**, back up PostgreSQL and apply any new SQL migrations from the matching release tag/commit (see [Database & Redis Setup](Database-and-Redis-Setup#4-database-schema-migrations)).
-3. **On the Bot Server**, pull the target image tag (e.g., `release-v2.0.0` or `latest`) and recreate the container:
+3. **On the Bot Server**, pull the target image tag (e.g., `release-v2.1.0` or `latest`) and recreate the container:
    ```bash
    docker compose pull bot
    docker compose up -d bot

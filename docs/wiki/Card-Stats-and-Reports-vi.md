@@ -25,9 +25,9 @@ Tính toán tổng số trận, tỉ lệ thắng chung, nhân vật tỉ lệ t
 | `version` | Không | *(trống)* | Thống kê trong một phiên bản game cụ thể (ví dụ `4.7`, có autocomplete). So sánh từ mốc phiên bản đó tới mốc phiên bản kế tiếp (hoặc `Present` nếu là bản mới nhất). |
 | `from` | Không | *(trống)* | Mốc snapshot bắt đầu (phiên bản game, snapshot tùy chỉnh hoặc snapshot hằng ngày qua autocomplete). Bỏ qua nếu đã chọn `version`. |
 | `to` | Không | `Present` | Mốc snapshot kết thúc. Mặc định lấy dữ liệu trực tiếp hiện tại (`Present`; cũng nhận `current`, `live`, `present`). |
-| `minUseCount` | Không | `1%` | Ngưỡng lượt dùng tối thiểu để xét bảng xếp hạng tỉ lệ thắng (`Best win rate` / `Lowest win rate`). Nhận phần trăm (ví dụ `1%`, `5%`) hoặc số trận nguyên (ví dụ `10`). |
-| `topWinRateCount` | Không | `5` | Số lượng nhân vật hiển thị ở mục tỉ lệ thắng cao nhất và thấp nhất. |
-| `topUseCount` | Không | `10` | Số lượng thẻ hiển thị ở mục nhân vật dùng nhiều nhất và thẻ hành động dùng nhiều nhất. |
+| `min_use_count` | Không | `1%` | Ngưỡng lượt dùng tối thiểu để xét bảng xếp hạng tỉ lệ thắng (`Best win rate` / `Lowest win rate`). Nhận phần trăm (ví dụ `1%`, `5%`) hoặc số trận nguyên (ví dụ `10`). |
+| `top_win_rate_count` | Không | `5` | Số lượng nhân vật hiển thị ở mục tỉ lệ thắng cao nhất và thấp nhất. |
+| `top_use_count` | Không | `10` | Số lượng thẻ hiển thị ở mục nhân vật dùng nhiều nhất và thẻ hành động dùng nhiều nhất. |
 
 - Nếu bỏ trống cả `version`, `from` và `to`, `/card` sẽ hiển thị thống kê **All-time** (toàn thời gian).
 
@@ -87,7 +87,7 @@ Nhận bảng tóm tắt tự động về số trận đã đấu, tỉ lệ th
    - Gõ `/card-snapshot report subscribe` trực tiếp trong khung chat riêng (DM) với bot.
    - Đảm bảo bạn đã bật **"Allow direct messages from server members"** trong Cài đặt quyền riêng tư (Privacy Settings) của Discord để bot gửi được tin nhắn.
 2. **Thread trong Server — Chia sẻ / Cộng đồng:**
-   - Gõ `/card-snapshot report subscribe` bên trong một **Discord Thread** nằm dưới kênh cha đã được quản trị viên server duyệt (`/server report-channel add`).
+   - Gõ `/card-snapshot report subscribe` bên trong một **Discord Thread** nằm dưới kênh cha đã được quản trị viên server duyệt (`/server report-channel add` — xem [Quản trị Server](Server-Administration-vi)).
    - Chỉ người tạo/chủ thread hoặc người đã đăng ký trong thread đó mới có quyền thêm/gỡ đăng ký tại thread này.
    - *(Nếu chạy ở kênh server thông thường không phải Thread, bot sẽ nhắc bạn chạy trong Thread hợp lệ hoặc trong DM.)*
 
@@ -104,4 +104,6 @@ Nhận bảng tóm tắt tự động về số trận đã đấu, tỉ lệ th
 ## Trang liên quan
 
 - [Quản lý Tài khoản HoYoLAB](HoYoLAB-Account-Management-vi) — Liên kết hoặc chuyển tài khoản HoYoLAB active
+- [Theo dõi Trận đấu TCG](TCG-Match-Tracking-vi) — Nhận thông báo từng trận mới và xem `/tcg-track stats|history`
+- [Quản trị Server](Server-Administration-vi) — Duyệt kênh cha nhận báo cáo (`/server report-channel`)
 - [Bắt đầu sử dụng](Getting-Started-vi) — Tổng quan phạm vi lệnh trên Server và DM

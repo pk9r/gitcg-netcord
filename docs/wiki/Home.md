@@ -20,6 +20,15 @@ Choose a topic below to learn how to use the bot in Discord servers or Direct Me
 | [Deck & Card Lookup](Deck-and-Card-Lookup) | Render deck images with `/deck`, look up action cards with `/tcg-card`, and auto-decode sharing codes | [Tiếng Việt](Deck-and-Card-Lookup-vi) |
 | [HoYoLAB Account Management](HoYoLAB-Account-Management) | Link, list, switch, and safely remove HoYoLAB accounts (`/hoyolab`), plus check match replays (`/tcg`) | [Tiếng Việt](HoYoLAB-Account-Management-vi) |
 | [Card Stats & Daily Reports](Card-Stats-and-Reports) | Analyze win rates & usage with `/card`, save milestones with `/card-snapshot`, and subscribe to daily DM/thread reports | [Tiếng Việt](Card-Stats-and-Reports-vi) |
+| [TCG Match Tracking](TCG-Match-Tracking) | Automatically track new matches, receive DM/thread notifications, filter modes, and query `/tcg-track stats\|history` | [Tiếng Việt](TCG-Match-Tracking-vi) |
+
+---
+
+## Server Administration
+
+| Page | Description | Vietnamese |
+| :--- | :--- | :--- |
+| [Server Administration](Server-Administration) | Configure `/server overview`, `/server invite`, `/server cardcode`, and `/server report-channel` for server moderators (`ManageGuild`) | [Tiếng Việt](Server-Administration-vi) |
 
 ---
 
@@ -29,9 +38,3 @@ Choose a topic below to learn how to use the bot in Discord servers or Direct Me
 | :--- | :--- | :--- |
 | [Database & Redis Setup](Database-and-Redis-Setup) | Provision PostgreSQL 17.x and Redis on a separate server, configure TLS/firewall rules, and apply SQL migrations | English |
 | [Self-Hosting & Deployment](Self-Hosting-and-Deployment) | Deploy the bot container (`ghcr.io/pk9r/gitcg-netcord`), configure Discord & OpenBao secrets, and manage upgrades | English |
-
----
-
-## Upcoming Documentation
-
-- **Server Administration Guide** *(planned)* — `/server overview`, `/server invite`, `/server cardcode`, and `/server report-channel` configuration for server moderators (`ManageGuild`).

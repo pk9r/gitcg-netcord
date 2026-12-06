@@ -20,9 +20,9 @@ Decodes a Genius Invokation TCG sharing code and renders an image showing the 3 
 
 | Parameter | Required | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `sharingCode` | Yes | — | A 68-character deck sharing code from Genshin Impact or HoYoLAB, **or** a special shortcut (`account-decks` / `hoyolab-accounts`). Supports autocomplete suggestions. |
+| `sharing_code` | Yes | — | A 68-character deck sharing code from Genshin Impact or HoYoLAB, **or** a special shortcut (`account-decks` / `hoyolab-accounts`). Supports autocomplete suggestions. |
 | `type` | No | `img-game-background` | Visual layout for the rendered PNG image (see options below). |
-| `validationRule` | No | `Playable` | `Playable` (requires a complete legal deck) or `Decodable` (renders even if the deck is incomplete/draft). |
+| `validation_rule` | No | `Playable` | `Playable` (requires a complete legal deck) or `Decodable` (renders even if the deck is incomplete/draft). |
 | `lang` | No | `en-us` | Card text/name language via autocomplete (15 supported HoYoLAB locales, including `en-us`, `vi-vn`, `zh-cn`, `ja-jp`, `ko-kr`, etc.). |
 
 ### Available Image Styles (`type`)
@@ -56,14 +56,14 @@ Displays the dice cost, artwork, and formatted skill/effect description for any 
 
 | Parameter | Required | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `cardId` | Yes | — | Action card ID. Start typing the card name and select from Discord autocomplete. |
+| `card_id` | Yes | — | Action card ID. Start typing the card name and select from Discord autocomplete. |
 | `lang` | No | `en-us` | Language for card title and effect text (15 supported HoYoLAB locales via autocomplete, including `vi-vn`). |
 
 ---
 
 ## 3. Automatic Deck Code Detection in Channels
 
-If a server administrator has registered a channel for card code recognition (`/server cardcode add`), you do not even need to run `/deck`:
+If a server administrator has registered a channel for card code recognition (`/server cardcode add` — see [Server Administration](Server-Administration)), you do not even need to run `/deck`:
 
 1. Paste or forward a message containing one or more 68-character sharing codes into that channel (or a thread inside it).
 2. The bot reacts with `🔍` while decoding:
@@ -77,3 +77,4 @@ If a server administrator has registered a channel for card code recognition (`/
 
 - [HoYoLAB Account Management](HoYoLAB-Account-Management) — Link an account to use `account-decks`
 - [Card Stats & Daily Reports](Card-Stats-and-Reports) — Analyze card win rates and match counts
+- [Server Administration](Server-Administration) — Configure auto deck-code channels (`/server cardcode`)

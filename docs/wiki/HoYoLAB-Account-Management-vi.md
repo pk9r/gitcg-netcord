@@ -2,7 +2,7 @@
 
 # Quản lý Tài khoản HoYoLAB
 
-Liên kết một hoặc nhiều tài khoản HoYoLAB / Genshin Impact để sử dụng `/tcg` (không cần gõ UID), `/deck sharing_code:account-decks`, `/card` và `/card-snapshot`.
+Liên kết một hoặc nhiều tài khoản HoYoLAB / Genshin Impact để sử dụng `/tcg` (không cần gõ UID), `/deck sharing_code:account-decks`, `/card`, `/card-snapshot` và `/tcg-track`.
 
 ---
 
@@ -41,7 +41,7 @@ Hiển thị danh sách các tài khoản Genshin Impact đã liên kết (tên 
 /hoyolab switch account:<UID>
 ```
 
-Đặt UID Genshin Impact đã chọn làm tài khoản active (hỗ trợ autocomplete). Tài khoản active được dùng mặc định cho `/tcg`, `/card`, `/card-snapshot *` và `/deck sharing_code:account-decks`.
+Đặt UID Genshin Impact đã chọn làm tài khoản active (hỗ trợ autocomplete). Tài khoản active được dùng mặc định cho `/tcg`, `/card`, `/card-snapshot *`, `/tcg-track *` và `/deck sharing_code:account-decks`.
 
 ---
 
@@ -54,8 +54,8 @@ Hiển thị danh sách các tài khoản Genshin Impact đã liên kết (tên 
 Bạn cũng có thể bấm nút **Remove account** trong `/hoyolab list`.
 
 - Bot sẽ hiện bảng xác nhận với hai nút **Confirm Remove** và **Cancel**.
-- Khi xác nhận gỡ, tài khoản bị hủy liên kết khỏi Discord của bạn và ngừng chụp snapshot tự động hằng ngày cũng như ngừng gửi báo cáo hằng ngày.
-- **Dữ liệu snapshot lịch sử vẫn được giữ lại** (soft delete), không làm mất lịch sử thống kê trước đó.
+- Khi xác nhận gỡ, tài khoản bị hủy liên kết khỏi Discord của bạn, ngừng chụp snapshot/gửi báo cáo hằng ngày, đồng thời tắt theo dõi trận đấu định kỳ (`/tcg-track`) và vô hiệu hóa các điểm nhận thông báo trận của tài khoản đó.
+- **Dữ liệu snapshot và lịch sử trận đấu đã theo dõi vẫn được giữ lại** (soft delete), không làm mất lịch sử thống kê trước đó.
 - Nếu bạn gỡ tài khoản đang active trong khi vẫn còn tài khoản khác, bot cho phép chọn tài khoản thay thế làm active.
 
 ---
@@ -87,4 +87,5 @@ Khi bỏ trống `server` và nhập `uid` trực tiếp, bot tự suy luận kh
 ## Trang liên quan
 
 - [Thống kê Thẻ & Báo cáo hằng ngày](Card-Stats-and-Reports-vi) — Dùng tài khoản đã liên kết cho `/card` và `/card-snapshot`
+- [Theo dõi Trận đấu TCG](TCG-Match-Tracking-vi) — Tự động theo dõi trận mới và xem `/tcg-track stats|history`
 - [Tra cứu Bộ bài & Lá bài](Deck-and-Card-Lookup-vi) — Vẽ nhanh bộ bài trong game qua `/deck sharing_code:account-decks`

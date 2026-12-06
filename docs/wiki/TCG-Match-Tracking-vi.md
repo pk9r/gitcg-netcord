@@ -1,0 +1,106 @@
+> 🌐 [English](TCG-Match-Tracking) | **Tiếng Việt**
+
+# Theo dõi Trận đấu TCG (`/tcg-track`)
+
+Tự động theo dõi danh sách trận đấu Thất Thánh Triệu Hồi trên HoYoLAB, gửi thông báo Discord theo thời gian thực khi có trận mới, lọc các chế độ thi đấu hợp lệ vào thống kê, cho phép loại trừ từng trận riêng lẻ và tra cứu lịch sử/tỉ lệ thắng chi tiết.
+
+> **Điều kiện tiên quyết:** Toàn bộ lệnh `/tcg-track` yêu cầu bạn đã liên kết tài khoản HoYoLAB (`/hoyolab add`). Xem [Quản lý Tài khoản HoYoLAB](HoYoLAB-Account-Management-vi).
+>
+> **Khác biệt với `/card-snapshot`:** `/card` và `/card-snapshot` tính chênh lệch tổng hợp ở mốc **04:00 sáng (giờ reset server)**, còn `/tcg-track` kiểm tra danh sách trận gần đây mỗi **5 phút** *(mặc định)* để ghi nhận từng trận đấu, đội hình và chế độ chơi riêng lẻ.
+
+---
+
+## 1. Bật hoặc Tắt Theo dõi Trận đấu (`/tcg-track enable`, `/tcg-track disable`)
+
+### Bật theo dõi (`/tcg-track enable`)
+
+```text
+/tcg-track enable [account:<UID>]
+```
+
+- `account` *(tùy chọn)*: UID HoYoLAB đã liên kết (có gợi ý autocomplete). Mặc định dùng tài khoản đang active.
+- **Khởi tạo mốc ban đầu (silent baseline):** Khi kích hoạt, bot lấy danh sách trận gần đây hiện có làm mốc nền trong im lặng để tránh gửi thông báo lặp cho các trận cũ.
+- **Tự động đăng ký DM mặc định:** Nếu tài khoản chưa có nơi nhận thông báo nào đang hoạt động, bot tự động đăng ký nhận qua **Tin nhắn riêng (DM)**. Nếu DM của bạn đang bị chặn, bot sẽ nhắc bạn bật **"Allow direct messages from server members"** hoặc đăng ký trong một Server Thread đã được duyệt.
+
+### Tắt theo dõi (`/tcg-track disable`)
+
+```text
+/tcg-track disable [account:<UID>]
+```
+
+- Ngừng kiểm tra trận mới định kỳ cho UID HoYoLAB đó.
+- **Dữ liệu các trận đã theo dõi trước đó vẫn được giữ nguyên**, nên `/tcg-track stats` và `/tcg-track history` vẫn hoạt động bình thường.
+
+---
+
+## 2. Quản lý Nơi nhận Thông báo (`/tcg-track subscribe`, `/tcg-track unsubscribe`, `/tcg-track destinations`)
+
+Thông báo trận mới có thể được gửi tới **Tin nhắn riêng (DM)** và/hoặc **Discord Server Thread đã được duyệt**.
+
+> **Bước bắt buộc trước:** Hãy chạy `/tcg-track enable` cho tài khoản HoYoLAB mục tiêu trước khi đăng ký nơi nhận.
+
+| Lệnh con | Tham số | Nơi sử dụng | Ghi chú |
+| :--- | :--- | :--- | :--- |
+| `/tcg-track subscribe` | `[account:<UID>]` | DM hoặc Server Thread hợp lệ | Đăng ký nhận thông báo trận vào DM hoặc Thread hiện tại. Trong Server Thread, kênh cha phải được admin duyệt qua `/server report-channel add`, và chỉ **chủ Thread** hoặc **người đã đăng ký trong Thread đó** (bao gồm người đang nhận báo cáo hằng ngày trong Thread do bot tạo) mới có quyền thao tác. |
+| `/tcg-track unsubscribe` | `[account:<UID>]` | DM hoặc Server Thread | Hủy nhận thông báo của UID đó tại DM hoặc Thread hiện tại (áp dụng cùng quy tắc quyền hạn trong Thread). |
+| `/tcg-track destinations` | — | Server, Thread, hoặc DM | Hiển thị riêng tư (ephemeral) tất cả các điểm nhận DM và Server Thread đang hoạt động của bạn. |
+
+> **Tự động dọn dẹp:** Nếu DM hoặc Thread không còn truy cập được (`Forbidden` hoặc `NotFound`), hoặc bạn gỡ tài khoản qua `/hoyolab remove`, bot tự động tắt theo dõi và vô hiệu hóa nơi nhận tương ứng nhưng vẫn giữ nguyên lịch sử trận đã lưu.
+
+---
+
+## 3. Whitelist Chế độ đấu & Nút Loại trừ/Khôi phục Từng trận
+
+Không phải chế độ nào cũng phù hợp để tính vào tỉ lệ thắng cạnh tranh (ví dụ trận `Duel` giao hữu). Mỗi trận mới phát hiện sẽ được đối chiếu với danh sách `MatchType` whitelist của bot:
+
+- **Các chế độ mặc định nằm trong whitelist:**
+  - `Matching Mode`
+  - `Arena of Champions`
+  - `Teammate Invitation`
+- **Với chế độ thuộc whitelist:**
+  - Gửi embed thông báo (`Victory` / `Defeat`, đội hình nhân vật hai bên, chế độ đấu, thời gian server và UID).
+  - Mặc định được tính vào `/tcg-track stats` (`Included in tracked statistics`).
+  - Có nút bấm **Exclude from Stats** bên dưới thông báo để chủ tài khoản loại trừ nhanh một trận không mong muốn (ví dụ trận `Teammate Invitation` test bài); sau khi bấm, nút chuyển thành **Restore to Stats** để khôi phục lại bất cứ lúc nào.
+- **Với chế độ không nằm trong whitelist:**
+  - Vẫn gửi embed thông báo (`Excluded from statistics (mode not tracked)`) để bạn theo dõi đủ các trận mới, nhưng không tính vào `/tcg-track stats` (và không kèm nút bật/tắt).
+
+---
+
+## 4. Xem Thống kê & Lịch sử Đã theo dõi (`/tcg-track stats`, `/tcg-track history`)
+
+### Tỉ lệ thắng & Nhân vật (`/tcg-track stats`)
+
+```text
+/tcg-track stats [match_type:<chế_độ>] [days:<số_ngày>] [account:<UID>]
+```
+
+| Tham số | Bắt buộc | Mặc định | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `match_type` | Không | *(tất cả mode hợp lệ)* | Lọc thống kê theo chế độ đấu cụ thể (ví dụ `Matching Mode`, `Arena of Champions`). |
+| `days` | Không | *(toàn thời gian)* | Chỉ tính các trận trong `N` ngày gần nhất (phải lớn hơn `0`). |
+| `account` | Không | Tài khoản active | UID HoYoLAB đã liên kết qua autocomplete. |
+
+Hiển thị tổng số trận, số trận thắng, tỉ lệ thắng chung, số trận thua và top 10 nhân vật dùng nhiều nhất kèm tỉ lệ thắng (`W/L`). Chỉ tính những trận đang bật trạng thái đưa vào thống kê.
+
+### Lịch sử trận gần đây (`/tcg-track history`)
+
+```text
+/tcg-track history [limit:<1-25>] [match_type:<chế_độ>] [included_only:<True | False>] [account:<UID>]
+```
+
+| Tham số | Bắt buộc | Mặc định | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `limit` | Không | `10` | Số trận gần nhất muốn xem (giới hạn từ `1` đến `25`). |
+| `match_type` | Không | *(tất cả)* | Lọc theo chế độ đấu (ví dụ `Matching Mode`, `Duel`). |
+| `included_only` | Không | `False` | Khi đặt `True`, chỉ hiển thị các trận đang được tính vào thống kê. |
+| `account` | Không | Tài khoản active | UID HoYoLAB đã liên kết qua autocomplete. |
+
+Mỗi dòng hiển thị chế độ đấu, nhãn trạng thái (`[Included]`, `[Skipped]`, hoặc `[Excluded Mode]`), kết quả thắng/thua, tên đối thủ, emoji đội hình của bạn và thời gian theo giờ server.
+
+---
+
+## Trang liên quan
+
+- [Quản lý Tài khoản HoYoLAB](HoYoLAB-Account-Management-vi) — Liên kết, chuyển đổi hoặc gỡ tài khoản HoYoLAB an toàn
+- [Thống kê Thẻ & Báo cáo hằng ngày](Card-Stats-and-Reports-vi) — Thống kê tổng hợp theo phiên bản hoặc mốc snapshot qua `/card` và `/card-snapshot`
+- [Quản trị Server](Server-Administration-vi) — Cách admin duyệt kênh cha (`/server report-channel add`) cho thông báo trong Thread

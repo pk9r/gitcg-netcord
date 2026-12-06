@@ -25,9 +25,9 @@ Computes total games, overall win rate, best/lowest win-rate characters, and mos
 | `version` | No | *(none)* | Stats for a single game version (e.g. `4.7`, autocomplete). Compares that version's snapshot to the next version snapshot (or `Present` if it is the latest). |
 | `from` | No | *(none)* | Starting snapshot milestone (game version, custom snapshot, or daily snapshot via autocomplete). Ignored if `version` is specified. |
 | `to` | No | `Present` | Ending snapshot milestone. Defaults to live stats (`Present`; also accepts `current`, `live`, `present`). |
-| `minUseCount` | No | `1%` | Minimum usage threshold for win-rate rankings (`Best win rate` / `Lowest win rate`). Accepts a percentage (e.g. `1%`, `5%`) or an integer game count (e.g. `10`). |
-| `topWinRateCount` | No | `5` | Number of characters shown in **Best win rate** and **Lowest win rate**. |
-| `topUseCount` | No | `10` | Number of cards shown in **Top use count characters** and **Top use count actions**. |
+| `min_use_count` | No | `1%` | Minimum usage threshold for win-rate rankings (`Best win rate` / `Lowest win rate`). Accepts a percentage (e.g. `1%`, `5%`) or an integer game count (e.g. `10`). |
+| `top_win_rate_count` | No | `5` | Number of characters shown in **Best win rate** and **Lowest win rate**. |
+| `top_use_count` | No | `10` | Number of cards shown in **Top use count characters** and **Top use count actions**. |
 
 - If `version`, `from`, and `to` are all omitted, `/card` reports your **All-time** statistics.
 
@@ -87,7 +87,7 @@ Receives an automated summary of matches played, character win rates, and top ca
    - Run `/card-snapshot report subscribe` inside a DM with the bot.
    - Make sure **"Allow direct messages from server members"** is turned on in your Discord Privacy Settings so the bot can message you.
 2. **Server Threads — Shared / Community:**
-   - Run `/card-snapshot report subscribe` inside a **Discord Thread** whose parent channel has been approved by a server administrator (`/server report-channel add`).
+   - Run `/card-snapshot report subscribe` inside a **Discord Thread** whose parent channel has been approved by a server administrator (`/server report-channel add` — see [Server Administration](Server-Administration)).
    - Only the thread creator/owner or an existing subscriber in that thread can subscribe or unsubscribe accounts there.
    - *(Running this command in a normal server channel outside a thread will not subscribe; move into an approved thread or use DMs.)*
 
@@ -104,4 +104,6 @@ Receives an automated summary of matches played, character win rates, and top ca
 ## Related Pages
 
 - [HoYoLAB Account Management](HoYoLAB-Account-Management) — Link or switch your active HoYoLAB account
+- [TCG Match Tracking](TCG-Match-Tracking) — Real-time per-match alerts and `/tcg-track stats|history`
+- [Server Administration](Server-Administration) — Approve report parent channels (`/server report-channel`)
 - [Getting Started](Getting-Started) — Overview of server vs. DM command support

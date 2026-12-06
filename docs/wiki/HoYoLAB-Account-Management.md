@@ -2,7 +2,7 @@
 
 # HoYoLAB Account Management
 
-Link one or more HoYoLAB / Genshin Impact accounts to unlock `/tcg` (without typing a UID), `/deck sharingCode:account-decks`, `/card`, and `/card-snapshot`.
+Link one or more HoYoLAB / Genshin Impact accounts to unlock `/tcg` (without typing a UID), `/deck sharing_code:account-decks`, `/card`, `/card-snapshot`, and `/tcg-track`.
 
 ---
 
@@ -41,7 +41,7 @@ Displays an ephemeral embed listing all linked Genshin Impact accounts (`Nicknam
 /hoyolab switch account:<UID>
 ```
 
-Sets the specified linked Genshin Impact UID as your active account (supports autocomplete). Your active account is used by default for `/tcg`, `/card`, `/card-snapshot *`, and `/deck sharing_code:account-decks`.
+Sets the specified linked Genshin Impact UID as your active account (supports autocomplete). Your active account is used by default for `/tcg`, `/card`, `/card-snapshot *`, `/tcg-track *`, and `/deck sharing_code:account-decks`.
 
 ---
 
@@ -54,8 +54,8 @@ Sets the specified linked Genshin Impact UID as your active account (supports au
 You can also click **Remove account** inside `/hoyolab list`.
 
 - The bot displays a confirmation prompt with **Confirm Remove** and **Cancel** buttons.
-- Removing an account unlinks it from your Discord profile and stops automated daily snapshot captures and daily report deliveries for that account.
-- **Historical snapshots are preserved** (soft delete), so past card statistics are not lost.
+- Removing an account unlinks it from your Discord profile, stops automated daily snapshot captures and daily report deliveries, and disables periodic match tracking (`/tcg-track`) along with its active notification destinations for that account.
+- **Historical snapshots and tracked match records are preserved** (soft delete), so past card and match statistics are not lost.
 - If you remove your active account while other linked accounts remain, you can select a fallback active account.
 
 ---
@@ -87,4 +87,5 @@ When `server` is omitted and you provide a UID directly, the bot detects the reg
 ## Related Pages
 
 - [Card Stats & Daily Reports](Card-Stats-and-Reports) — Use your linked account with `/card` and `/card-snapshot`
+- [TCG Match Tracking](TCG-Match-Tracking) — Automatically track new matches and view `/tcg-track stats|history`
 - [Deck & Card Lookup](Deck-and-Card-Lookup) — Render saved in-game decks with `/deck sharing_code:account-decks`

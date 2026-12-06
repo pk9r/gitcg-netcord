@@ -20,9 +20,9 @@ Giải mã sharing code của Thất Thánh Triệu Hồi và xuất ra ảnh PN
 
 | Tham số | Bắt buộc | Mặc định | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `sharingCode` | Có | — | Mã chia sẻ 68 ký tự lấy từ game hoặc HoYoLAB, **hoặc** phím tắt đặc biệt (`account-decks` / `hoyolab-accounts`). Có hỗ trợ gợi ý autocomplete. |
+| `sharing_code` | Có | — | Mã chia sẻ 68 ký tự lấy từ game hoặc HoYoLAB, **hoặc** phím tắt đặc biệt (`account-decks` / `hoyolab-accounts`). Có hỗ trợ gợi ý autocomplete. |
 | `type` | Không | `img-game-background` | Giao diện ảnh PNG đầu ra (xem các kiểu bên dưới). |
-| `validationRule` | Không | `Playable` | `Playable` (kiểm tra đủ bộ bài hợp lệ) hoặc `Decodable` (chỉ cần giải mã được, dùng cho bộ bài chưa xếp đủ). |
+| `validation_rule` | Không | `Playable` | `Playable` (kiểm tra đủ bộ bài hợp lệ) hoặc `Decodable` (chỉ cần giải mã được, dùng cho bộ bài chưa xếp đủ). |
 | `lang` | Không | `en-us` | Ngôn ngữ tên và nội dung thẻ bài qua autocomplete (15 ngôn ngữ HoYoLAB, gồm `vi-vn`, `en-us`, `zh-cn`, `ja-jp`, `ko-kr`, v.v.). |
 
 ### Các kiểu giao diện ảnh (`type`)
@@ -56,14 +56,14 @@ Hiển thị chi phí xúc xắc, hình ảnh lá bài và mô tả hiệu ứng
 
 | Tham số | Bắt buộc | Mặc định | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `cardId` | Có | — | ID lá bài hành động. Gõ tên lá bài để chọn từ gợi ý autocomplete của Discord. |
+| `card_id` | Có | — | ID lá bài hành động. Gõ tên lá bài để chọn từ gợi ý autocomplete của Discord. |
 | `lang` | Không | `en-us` | Ngôn ngữ hiển thị tên và mô tả thẻ bài (15 ngôn ngữ HoYoLAB qua autocomplete, có `vi-vn`). |
 
 ---
 
 ## 3. Tự động nhận diện Deck Code trong Kênh
 
-Nếu quản trị viên server đã đăng ký kênh nhận diện code (`/server cardcode add`), bạn chỉ cần gửi tin nhắn mà không cần gõ `/deck`:
+Nếu quản trị viên server đã đăng ký kênh nhận diện code (`/server cardcode add` — xem [Quản trị Server](Server-Administration-vi)), bạn chỉ cần gửi tin nhắn mà không cần gõ `/deck`:
 
 1. Gửi hoặc chuyển tiếp (forward) tin nhắn chứa một hoặc nhiều mã chia sẻ 68 ký tự vào kênh đó (hoặc thread bên trong kênh đó).
 2. Bot sẽ thả reaction `🔍` trong lúc giải mã:
@@ -77,3 +77,4 @@ Nếu quản trị viên server đã đăng ký kênh nhận diện code (`/serv
 
 - [Quản lý Tài khoản HoYoLAB](HoYoLAB-Account-Management-vi) — Liên kết tài khoản để dùng phím tắt `account-decks`
 - [Thống kê Thẻ & Báo cáo hằng ngày](Card-Stats-and-Reports-vi) — Phân tích tỉ lệ thắng và lượt sử dụng thẻ bài
+- [Quản trị Server](Server-Administration-vi) — Cấu hình kênh tự nhận diện deck code (`/server cardcode`)
