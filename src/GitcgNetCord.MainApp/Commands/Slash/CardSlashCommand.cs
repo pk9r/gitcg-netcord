@@ -249,7 +249,7 @@ public static class CardSlashCommand
 
         var appEmojis = await context.Client.Rest
             .GetApplicationEmojisAsync(context.Client.Id);
-        var emojis = appEmojis.ToImmutableDictionary(x => x.Name);
+        var emojis = appEmojis.ToSafeEmojiDictionary();
 
         var bestWinRateStringBuilder = new StringBuilder();
         for (var i = 0; i < result.BestWinRateCharacters.Count; i++)

@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-07
+
+### Added
+
+- **Expanded Match-Level Analytics (`/tcg-track stats`)**:
+  - Replaced the single stats embed with a 4-embed Discord response covering **Overview & Form** (current win/loss streak, best win streak, worst loss streak, recent form over the last 10 matches, and per-mode breakdown when `match_type` is unfiltered), **Your Lineups** (canonicalized, order-independent 3-character deck usage and thresholded best/lowest win rates), **Your Characters** (top 10 most-used plus thresholded best/lowest win rates), and **Matchups & Opponents** (most-faced and hardest opponent characters, most-faced opponent lineups with player win rates, and frequent head-to-head opponents with 2+ matches).
+  - Added `character` filter (with `CharacterAutocompleteProvider`), `match_type` autocomplete (`MatchTypeAutocompleteProvider`), and `min_games` threshold parameter (default `"3"`, accepting integer counts or percentages such as `"10%"`) with `<= 1024`-character field bounds (`TrackedMatchService`, `TcgTrackSlashCommand`).
+
+### Changed
+
+- **Operator Authorization & Documentation**: Extended `RequireDevRoleAttribute` via `BotOperatorAuthorizationService` so Discord application owners, accepted team members, and configured `Discord:OperatorUserIds` / `Discord:DevRoleId` holders can execute `/update-emojis` in guilds or DMs; documented `/update-emojis` in `docs/wiki/Self-Hosting-and-Deployment.md` and `README.md`; and updated bilingual `docs/wiki/TCG-Match-Tracking*.md` guides for the 4-embed `/tcg-track stats` output. *(No new EF Core database migration beyond `v2.1.0`.)*
+
+### Fixed
+
+- **Emoji Sync Cache Invalidation & Rate-Limit Hardening (`/update-emojis`)**:
+  - Centralized Discord Application Emoji caching in `ApplicationEmojiCacheService` and evicted both `discord:application_emojis` and `card-roles:*` `HybridCache` entries upon completing `/update-emojis`, preventing new match notifications, `/tcg-track` views, and daily reports from showing `:question:` for up to 1 hour after syncing new characters.
+  - Deduplicated `HoyolabSharedUtils.UrlToEmojis` upload targets (collapsing the dual `"aligned"` URLs into a single upload), throttled concurrent downloads/uploads with `SemaphoreSlim(4, 4)` to avoid cold-start Discord rate-limit bursts, and capped completion messages within Discord's 2,000-character limit.
+  - Hardened emoji dictionary construction and lookups (`ToSafeEmojiDictionary`, `GetEmojiOrFallback`) across slash commands, gateway handlers, plugins, and component interactions to prevent `KeyNotFoundException` / `ArgumentException` failures when emojis are missing or duplicated.
+
 ## [2.1.1] - 2026-12-07
 
 ### Fixed
@@ -161,7 +180,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial `1.0.0` release (merged `dev` via PR #5).
 
-[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.1.1...dev
+[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.2.0...dev
+[2.2.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.1.1...release-v2.2.0
 [2.1.1]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.1.0...release-v2.1.1
 [2.1.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.0.0...release-v2.1.0
 [2.0.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v1.6.1...release-v2.0.0

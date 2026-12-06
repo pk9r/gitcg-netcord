@@ -121,7 +121,7 @@ public static class TcgSlashCommand
 
         var appEmojis = await context.Client.Rest
             .GetApplicationEmojisAsync(context.Client.Id);
-        var emojis = appEmojis.ToImmutableDictionary(x => x.Name);
+        var emojis = appEmojis.ToSafeEmojiDictionary();
 
         var cardRoles = await cardRoleService.GetCardRolesAsync();
 
@@ -162,7 +162,7 @@ public static class TcgSlashCommand
             var ids = roles.Select(x => x?.Basic.ItemId.ToString());
             return string.Join(
                 separator: " ",
-                values: ids.Select(id => id == null ? ":question:" : emojis[id].ToString())
+                values: ids.Select(id => emojis.GetEmojiOrFallback(id))
             );
         }
 

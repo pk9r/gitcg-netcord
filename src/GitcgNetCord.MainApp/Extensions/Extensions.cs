@@ -116,10 +116,14 @@ public static class Extensions
         services.AddScoped<TrackedMatchService>();
         services.AddScoped<MatchTrackingDestinationService>();
         services.AddSingleton<IMatchNotificationSender, DiscordMatchNotificationSender>();
+        services.AddSingleton<ApplicationEmojiCacheService>();
+        services.AddSingleton<BotOperatorAuthorizationService>();
         services.AddScoped<MatchNotificationDeliveryService>();
         services.AddScoped<MatchTrackingProcessor>();
         services.AddScoped<CardSnapshotAutocompleteProvider>();
         services.AddScoped<HoyolabAccountAutocompleteProvider>();
+        services.AddScoped<CharacterAutocompleteProvider>();
+        services.AddScoped<MatchTypeAutocompleteProvider>();
         services.AddSingleton<ICardStatsCalculator, CardStatsCalculator>();
         services.AddHostedService<VersionSnapshotWorker>();
         services.AddHostedService<DailySnapshotWorker>();

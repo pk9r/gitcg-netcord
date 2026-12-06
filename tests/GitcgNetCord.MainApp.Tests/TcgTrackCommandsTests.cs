@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using GitcgNetCord.MainApp.Commands.Autocompletes;
 using GitcgNetCord.MainApp.Commands.Slash;
 using GitcgNetCord.MainApp.Configuration;
 using GitcgNetCord.MainApp.Entities;
@@ -11,6 +12,8 @@ using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Modules.Feats;
 using HoyolabHttpClient;
 using HoyolabHttpClient.Configuration;
+using CardRole = HoyolabHttpClient.Models.Role;
+using CardBasic = HoyolabHttpClient.Models.Basic;
 using HoyolabHttpClient.Responses.CardRoles;
 using HoyolabHttpClient.Responses.GcgBasicInfo;
 using Microsoft.EntityFrameworkCore;
@@ -192,33 +195,85 @@ public class TcgTrackCommandsTests
     [InlineData("en-US")]
     [InlineData("fr-FR")]
     [InlineData("vi-VN")]
-    public void BuildStatsEmbed_FormatsWinRateDeterministicallyWithoutSpace(string cultureName)
+    public void BuildStatsEmbeds_FormatsWinRateDeterministicallyWithoutSpaceAcrossFourEmbeds(string cultureName)
     {
         var originalCulture = CultureInfo.CurrentCulture;
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
             var account = new HoyolabAccount { GameRoleId = "865311831", Region = "os_asia" };
+            var charStats = new List<CharacterTrackedStat>
+            {
+                new(1101, 4, 3, 0.75f),
+                new(1201, 4, 3, 0.75f),
+                new(1301, 4, 3, 0.75f)
+            };
+            var lineupStats = new List<LineupTrackedStat>
+            {
+                new([1101, 1201, 1301], 4, 3, 0.75f)
+            };
+            var oppCharStats = new List<CharacterTrackedStat>
+            {
+                new(2101, 4, 3, 0.75f)
+            };
             var summary = new TrackedMatchStatsSummary(
                 TotalGames: 4,
                 TotalWins: 3,
                 TotalLosses: 1,
                 OverallWinRate: 0.75f,
-                CharacterStats: [new CharacterTrackedStat(1101, 4, 3, 0.75f)]
+                CharacterStats: charStats,
+                MinGamesThreshold: 3,
+                IsPercentThreshold: false,
+                MinGamesInput: "3",
+                Form: new MatchFormSummary(true, 2, 2, 1, [true, false, true, true]),
+                ModeStats: [new ModeTrackedStat("Arena of Champions", 4, 3, 0.75f)],
+                SelfLineupStats: lineupStats,
+                BestWinRateLineups: lineupStats,
+                LowestWinRateLineups: lineupStats,
+                BestWinRateCharacters: charStats,
+                LowestWinRateCharacters: charStats,
+                OpponentCharacterStats: oppCharStats,
+                HardestOpponentCharacters: oppCharStats,
+                OpponentLineupStats: [new LineupTrackedStat([2101, 2201, 2301], 4, 3, 0.75f)],
+                FrequentOpponents: [new OpponentTrackedStat("Rival", 3, 2, 2f / 3f)]
             );
 
-            var embed = TcgTrackSlashCommand.BuildStatsEmbed(
+            var embeds = TcgTrackSlashCommand.BuildStatsEmbeds(
                 account,
                 summary,
                 matchTypeFilter: null,
                 days: 7,
-                roleNames: new Dictionary<int, string> { [1101] = "Ganyu" },
-                emojis: new Dictionary<string, string> { ["1101"] = "<:1101:1>" }
+                characterCardId: 1101,
+                roleNames: new Dictionary<int, string>
+                {
+                    [1101] = "Ganyu",
+                    [1201] = "Kamisato Ayaka",
+                    [1301] = "Shenhe",
+                    [2101] = "Bennett"
+                },
+                emojis: new Dictionary<string, string>
+                {
+                    ["1101"] = "<:1101:1>",
+                    ["1201"] = "<:1201:2>",
+                    ["1301"] = "<:1301:3>",
+                    ["2101"] = "<:2101:4>"
+                }
             );
 
-            Assert.Equal("Tracked TCG Match Statistics", embed.Title);
-            Assert.Contains(embed.Fields!, f => f.Name == "Wins" && f.Value == "3 (75.00%)");
-            Assert.Contains(embed.Fields!, f => f.Name == "Top Characters" && f.Value!.Contains("75.00%"));
+            Assert.Equal(4, embeds.Length);
+            Assert.Equal("Tracked TCG Match Statistics", embeds[0].Title);
+            Assert.Equal("Your Lineups", embeds[1].Title);
+            Assert.Equal("Your Characters", embeds[2].Title);
+            Assert.Equal("Matchups & Opponents", embeds[3].Title);
+
+            Assert.Contains(embeds[0].Fields!, f => f.Name == "Scope" && f.Value!.Contains("Character: Ganyu"));
+            Assert.Contains(embeds[0].Fields!, f => f.Name == "Wins" && f.Value == "3 (75.00%)");
+            Assert.Contains(embeds[0].Fields!, f => f.Name == "Current Streak" && f.Value == "W2");
+            Assert.Contains(embeds[0].Fields!, f => f.Name == "By Mode" && f.Value!.Contains("Arena of Champions"));
+            Assert.Contains(embeds[1].Fields!, f => f.Name == "Most Played Lineups" && f.Value!.Contains("75.00%"));
+            Assert.Contains(embeds[2].Fields!, f => f.Name == "Most Used Characters" && f.Value!.Contains("75.00%"));
+            Assert.Contains(embeds[3].Fields!, f => f.Name == "Frequent Opponents" && f.Value!.Contains("66.67%"));
+            Assert.All(embeds.SelectMany(e => e.Fields!), f => Assert.True(f.Value!.Length <= 1024));
         }
         finally
         {
@@ -227,14 +282,60 @@ public class TcgTrackCommandsTests
     }
 
     [Fact]
-    public void BuildStatsEmbed_ZeroGames_DisplaysEnglishEmptyNotice()
+    public void BuildStatsEmbeds_ZeroGames_DisplaysSingleEnglishEmptyNoticeEmbed()
     {
         var account = new HoyolabAccount { GameRoleId = "865311831", Region = "os_asia" };
         var summary = new TrackedMatchStatsSummary(0, 0, 0, 0f, []);
 
-        var embed = TcgTrackSlashCommand.BuildStatsEmbed(account, summary, null, null);
+        var embeds = TcgTrackSlashCommand.BuildStatsEmbeds(account, summary, null, null);
 
+        var embed = Assert.Single(embeds);
         Assert.Contains(embed.Fields!, f => f.Name == "Notice" && f.Value!.Contains("No tracked matches are included in statistics"));
+    }
+
+    [Fact]
+    public void BuildBoundedFieldText_EnforcesDiscordFieldLengthLimit()
+    {
+        var longLines = Enumerable.Range(1, 30)
+            .Select(i => $"{i}. <:emoji_{i}:123456789012345678> VeryLongCharacterNameNumber{i} - 10 games (50.00% - 5W/5L)");
+
+        var text = TcgTrackSlashCommand.BuildBoundedFieldText(longLines, "Empty");
+
+        Assert.True(text.Length <= 1024);
+        Assert.StartsWith("1. ", text);
+    }
+
+    [Fact]
+    public void AutocompleteProviders_FilterDeduplicateAndCapAt25Choices()
+    {
+        var roles = Enumerable.Range(1, 30)
+            .Select(i => new CardRole
+            {
+                Basic = new CardBasic
+                {
+                    ItemId = 1100 + i,
+                    Name = i == 5 ? "Ganyu" : i == 12 ? "Super Ganyu" : $"Character {i:00}"
+                }
+            })
+            .Append(new CardRole { Basic = new CardBasic { ItemId = 1105, Name = "ganyu" } })
+            .ToList();
+
+        var allChoices = CharacterAutocompleteProvider.BuildChoices(roles, string.Empty).ToList();
+        Assert.Equal(25, allChoices.Count);
+
+        var ganyuChoices = CharacterAutocompleteProvider.BuildChoices(roles, "ganyu").ToList();
+        Assert.Equal(2, ganyuChoices.Count);
+        Assert.Equal("Ganyu", ganyuChoices[0].Name);
+        Assert.Equal("Super Ganyu", ganyuChoices[1].Name);
+
+        var modes = new[] { "Matching Mode", "Arena of Champions", "matching mode" }
+            .Concat(Enumerable.Range(1, 30).Select(i => $"Custom Mode {i}"));
+        var modeChoices = MatchTypeAutocompleteProvider.BuildChoices(modes, string.Empty).ToList();
+        Assert.Equal(25, modeChoices.Count);
+
+        var filteredModes = MatchTypeAutocompleteProvider.BuildChoices(modes, "arena").ToList();
+        var singleMode = Assert.Single(filteredModes);
+        Assert.Equal("Arena of Champions", singleMode.Name);
     }
 
     [Fact]

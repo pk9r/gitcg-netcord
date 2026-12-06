@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using NetCord;
 using NetCord.Rest;
@@ -30,7 +30,7 @@ public static class SelectDecksComponentInteraction
 
         var appEmojis = await context.Client.Rest
             .GetApplicationEmojisAsync(context.Client.Id);
-        var emojis = appEmojis.ToImmutableDictionary(x => x.Name);
+        var emojis = appEmojis.ToSafeEmojiDictionary();
 
         var decks = await Task.WhenAll(
             context.SelectedValues.Select(async (s, i) =>
@@ -38,7 +38,7 @@ public static class SelectDecksComponentInteraction
                 var result = await decoder.DecodeAsync(s);
 
                 var deckEmoji = result.Deck.RoleCards
-                    .Select(x => emojis[x.Basic.ItemId.ToString()]);
+                    .Select(x => emojis.GetEmojiOrFallback(x.Basic.ItemId.ToString()));
 
                 var image = await deckImageCreator.CreateImageAsync(result.Deck);
 

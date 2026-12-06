@@ -68,19 +68,25 @@ Không phải chế độ nào cũng phù hợp để tính vào tỉ lệ thắ
 
 ## 4. Xem Thống kê & Lịch sử Đã theo dõi (`/tcg-track stats`, `/tcg-track history`)
 
-### Tỉ lệ thắng & Nhân vật (`/tcg-track stats`)
+### Tỉ lệ thắng, Đội hình & Đối đầu (`/tcg-track stats`)
 
 ```text
-/tcg-track stats [match_type:<chế_độ>] [days:<số_ngày>] [account:<UID>]
+/tcg-track stats [match_type:<chế_độ>] [days:<số_ngày>] [character:<tên_nhân_vật>] [min_games:<n|p%>] [account:<UID>]
 ```
 
 | Tham số | Bắt buộc | Mặc định | Mô tả |
 | :--- | :--- | :--- | :--- |
-| `match_type` | Không | *(tất cả mode hợp lệ)* | Lọc thống kê theo chế độ đấu cụ thể (ví dụ `Matching Mode`, `Arena of Champions`). |
+| `match_type` | Không | *(tất cả mode hợp lệ)* | Lọc thống kê theo chế độ đấu cụ thể với gợi ý autocomplete (ví dụ `Matching Mode`, `Arena of Champions`). |
 | `days` | Không | *(toàn thời gian)* | Chỉ tính các trận trong `N` ngày gần nhất (phải lớn hơn `0`). |
+| `character` | Không | *(tất cả)* | Lọc thống kê chỉ tính các trận mà đội hình của bạn có sử dụng nhân vật này (autocomplete). |
+| `min_games` | Không | `3` | Ngưỡng số trận tối thiểu để xét bảng Best/Lowest win rate (`3` hoặc theo phần trăm như `10%`). |
 | `account` | Không | Tài khoản active | UID HoYoLAB đã liên kết qua autocomplete. |
 
-Hiển thị tổng số trận, số trận thắng, tỉ lệ thắng chung, số trận thua và top 10 nhân vật dùng nhiều nhất kèm tỉ lệ thắng (`W/L`). Chỉ tính những trận đang bật trạng thái đưa vào thống kê.
+Trả về **4 embed** được tính toán chỉ từ những trận đang bật trạng thái đưa vào thống kê:
+1. **Tracked TCG Match Statistics (Tổng quan & Phong độ):** Tổng số trận, thắng/thua, tỉ lệ thắng chung, chuỗi hiện tại/tốt nhất/tệ nhất, phong độ 10 trận gần nhất và phân tách theo từng chế độ đấu (khi không lọc `match_type`).
+2. **Your Lineups:** Các đội hình 3 nhân vật dùng nhiều nhất (gom nhóm không phân biệt thứ tự slot) cùng bảng đội hình có tỉ lệ thắng cao nhất / thấp nhất đạt ngưỡng `min_games`.
+3. **Your Characters:** Top 10 nhân vật dùng nhiều nhất cùng bảng nhân vật có tỉ lệ thắng cao nhất / thấp nhất đạt ngưỡng `min_games`.
+4. **Matchups & Opponents:** Nhân vật đối thủ gặp nhiều nhất và khó thắng nhất, đội hình đối thủ gặp nhiều nhất kèm tỉ lệ thắng của bạn khi đối đầu, và danh sách đối thủ quen hay gặp (từ 2 trận trở lên).
 
 ### Lịch sử trận gần đây (`/tcg-track history`)
 

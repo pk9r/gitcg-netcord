@@ -27,7 +27,8 @@ public interface IMatchNotificationSender
 public class DiscordMatchNotificationSender(
     GatewayClient client,
     ILogger<DiscordMatchNotificationSender> logger,
-    HybridCache? cache = null
+    HybridCache? cache = null,
+    ApplicationEmojiCacheService? emojiCacheService = null
 ) : IMatchNotificationSender
 {
     public async Task SendMessageAsync(
@@ -47,29 +48,31 @@ public class DiscordMatchNotificationSender(
         CancellationToken cancellationToken = default
     )
     {
+        if (emojiCacheService != null)
+        {
+            return await emojiCacheService.GetEmojiMapAsync(cancellationToken);
+        }
+
         try
         {
             if (cache != null)
             {
                 return await cache.GetOrCreateAsync(
-                    "discord:application_emojis",
+                    ApplicationEmojiCacheService.CacheKey,
                     async cancel =>
                     {
                         var appEmojis = await client.Rest.GetApplicationEmojisAsync(client.Id, cancellationToken: cancel);
-                        return appEmojis.ToDictionary(x => x.Name, x => x.ToString());
+                        return ApplicationEmojiCacheService.BuildSafeEmojiMap(appEmojis);
                     },
-                    new HybridCacheEntryOptions
-                    {
-                        Expiration = TimeSpan.FromHours(1)
-                    },
+                    ApplicationEmojiCacheService.CacheEntryOptions,
                     cancellationToken: cancellationToken
                 );
             }
 
             var emojis = await client.Rest.GetApplicationEmojisAsync(client.Id, cancellationToken: cancellationToken);
-            return emojis.ToDictionary(x => x.Name, x => x.ToString());
+            return ApplicationEmojiCacheService.BuildSafeEmojiMap(emojis);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Failed to resolve application emojis for match tracking delivery.");
             return [];

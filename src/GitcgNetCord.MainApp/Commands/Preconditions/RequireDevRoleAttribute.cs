@@ -1,4 +1,7 @@
-﻿using NetCord;
+﻿using GitcgNetCord.MainApp.Infrastructure;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using NetCord;
 using NetCord.Services;
 
 namespace GitcgNetCord.MainApp.Commands.Preconditions;
@@ -7,24 +10,30 @@ public class RequireDevRoleAttribute<TContext>
     : PreconditionAttribute<TContext>
     where TContext : IUserContext
 {
-    private const ulong GitcgvnDevRoleId = 1236343128336629780;
-
-    public override ValueTask<PreconditionResult>
+    public override async ValueTask<PreconditionResult>
         EnsureCanExecuteAsync(
             TContext context,
             IServiceProvider? serviceProvider
         )
     {
-        if (context.User is not GuildUser user)
-            return new(PreconditionResult.Fail(
-                message: "User is not a guild user."
-            ));
+        var guildRoleIds = (context.User as GuildUser)?.RoleIds;
 
-        if (!user.RoleIds.Contains(GitcgvnDevRoleId))
-            return new(PreconditionResult.Fail(
-                message: "User does not have the required developer role."
-            ));
+        var authService = serviceProvider?.GetService<BotOperatorAuthorizationService>();
+        if (authService != null)
+        {
+            return await authService.AuthorizeAsync(context.User.Id, guildRoleIds);
+        }
 
-        return new(PreconditionResult.Success);
+        var configuration = serviceProvider?.GetService<IConfiguration>();
+        var devRoleId = BotOperatorAuthorizationService.ParseDevRoleId(configuration);
+        var configuredOperators = BotOperatorAuthorizationService.ParseOperatorUserIds(configuration);
+
+        return BotOperatorAuthorizationService.EvaluateAuthorization(
+            context.User.Id,
+            guildRoleIds,
+            devRoleId,
+            configuredOperators,
+            new HashSet<ulong>()
+        );
     }
 }

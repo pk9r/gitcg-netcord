@@ -92,10 +92,10 @@ public static class DeckSlashCommand
 
         var appEmojis = await context.Client.Rest
             .GetApplicationEmojisAsync(context.Client.Id);
-        var emojis = appEmojis.ToImmutableDictionary(x => x.Name);
+        var emojis = appEmojis.ToSafeEmojiDictionary();
 
         var deckEmojis = deck.RoleCards.Select(
-            selector: x => emojis[x.Basic.ItemId.ToString()]
+            selector: x => emojis.GetEmojiOrFallback(x.Basic.ItemId.ToString())
         );
         var deckEmojisString = string.Join(
             separator: " ",
@@ -206,7 +206,7 @@ public static class DeckSlashCommand
 
         var appEmojis = await context.Client.Rest
             .GetApplicationEmojisAsync(context.Client.Id);
-        var emojis = appEmojis.ToImmutableDictionary(x => x.Name);
+        var emojis = appEmojis.ToSafeEmojiDictionary();
 
         await context.Interaction.ModifyResponseAsync(message => message
             .AddComponents(
@@ -220,15 +220,19 @@ public static class DeckSlashCommand
                                 deck.AvatarCards.Select(y => y.Name)
                             );
 
-                            var emoji = EmojiProperties.Custom(
-                                emojis[deck.AvatarCards.First().Id.ToString()].Id);
-
-                            return new StringMenuSelectOptionProperties(
+                            var option = new StringMenuSelectOptionProperties(
                                     label: LimitLength($"{index + 1}. {deck.Name}"),
                                     value: deck.ShareCode
                                 )
-                                .WithDescription(LimitLength(rolesDisplay))
-                                .WithEmoji(emoji);
+                                .WithDescription(LimitLength(rolesDisplay));
+
+                            var firstCardId = deck.AvatarCards.FirstOrDefault()?.Id.ToString();
+                            if (!string.IsNullOrEmpty(firstCardId) && emojis.TryGetValue(firstCardId, out var appEmoji))
+                            {
+                                option.WithEmoji(EmojiProperties.Custom(appEmoji.Id));
+                            }
+
+                            return option;
                         })
                     )
                     .WithMaxValues(Math.Min(deckListResult.DeckList.Count, 5))
