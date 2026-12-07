@@ -101,24 +101,50 @@ public class TrackedMatchService(
         Replay replay,
         bool isWhitelisted,
         IReadOnlyDictionary<string, int> iconUrlToCardId,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        int occurrenceIndex = 1
     )
     {
         var matchTimeUtc = ConvertMatchTimeToUtc(replay.MatchTime, account.Region, timeProvider);
         var selfCardIds = ResolveLineupCardIds(replay.Self?.Linups, iconUrlToCardId);
         var oppCardIds = ResolveLineupCardIds(replay.Opposite?.Linups, iconUrlToCardId);
+        var selfName = replay.Self?.Name ?? string.Empty;
+        var oppositeName = replay.Opposite?.Name ?? string.Empty;
+
+        var candidates = await dbContext.TrackedMatches
+            .Where(x => x.GameUid == account.GameRoleId &&
+                        x.MatchTimeUtc == matchTimeUtc &&
+                        x.GameId == replay.GameId &&
+                        x.MatchType == replay.MatchType &&
+                        x.IsWin == replay.IsWin &&
+                        x.SelfName == selfName &&
+                        x.OppositeName == oppositeName)
+            .OrderBy(x => x.CreatedAt)
+            .ThenBy(x => x.Id)
+            .ToListAsync(cancellationToken);
+
+        var matchingExisting = candidates
+            .Where(x => x.SelfLineupCardIds.SequenceEqual(selfCardIds) &&
+                        x.OppositeLineupCardIds.SequenceEqual(oppCardIds))
+            .ToList();
+
+        var normalizedOccurrence = Math.Max(1, occurrenceIndex);
+        if (matchingExisting.Count >= normalizedOccurrence)
+        {
+            return matchingExisting[normalizedOccurrence - 1];
+        }
 
         var entity = new TrackedMatch
         {
             Id = Guid.NewGuid(),
-            HoyolabAccountId = account.Id,
-            DiscordUserId = account.DiscordUserId,
+            GameUid = account.GameRoleId,
+            Region = account.Region,
             GameId = replay.GameId,
             MatchType = replay.MatchType,
             MatchTimeUtc = matchTimeUtc,
             IsWin = replay.IsWin,
-            SelfName = replay.Self?.Name ?? string.Empty,
-            OppositeName = replay.Opposite?.Name ?? string.Empty,
+            SelfName = selfName,
+            OppositeName = oppositeName,
             SelfLineupCardIds = selfCardIds,
             OppositeLineupCardIds = oppCardIds,
             IsWhitelistedMode = isWhitelisted,
@@ -145,7 +171,14 @@ public class TrackedMatchService(
             return new ToggleMatchStatsResult(Found: false, Authorized: false, IsWhitelisted: false, Match: null);
         }
 
-        if (match.DiscordUserId != requestingDiscordUserId)
+        var isAuthorized = await dbContext.HoyolabAccounts
+            .AsNoTracking()
+            .AnyAsync(
+                x => x.DiscordUserId == requestingDiscordUserId && x.GameRoleId == match.GameUid,
+                cancellationToken
+            );
+
+        if (!isAuthorized)
         {
             return new ToggleMatchStatsResult(Found: true, Authorized: false, IsWhitelisted: match.IsWhitelistedMode, Match: match);
         }
@@ -207,7 +240,7 @@ public class TrackedMatchService(
     }
 
     public async Task<TrackedMatchStatsSummary> GetStatsAsync(
-        Guid hoyolabAccountId,
+        string gameUid,
         string? matchTypeFilter = null,
         int? days = null,
         int? characterCardId = null,
@@ -220,7 +253,7 @@ public class TrackedMatchService(
 
         var query = dbContext.TrackedMatches
             .AsNoTracking()
-            .Where(x => x.HoyolabAccountId == hoyolabAccountId && x.IsStatsIncluded);
+            .Where(x => x.GameUid == gameUid && x.IsStatsIncluded);
 
         if (days is > 0)
         {
@@ -488,7 +521,7 @@ public class TrackedMatchService(
     }
 
     public async Task<List<TrackedMatch>> GetRecentHistoryAsync(
-        Guid hoyolabAccountId,
+        string gameUid,
         int limit = 10,
         string? matchTypeFilter = null,
         bool includedOnly = false,
@@ -497,7 +530,7 @@ public class TrackedMatchService(
     {
         var query = dbContext.TrackedMatches
             .AsNoTracking()
-            .Where(x => x.HoyolabAccountId == hoyolabAccountId);
+            .Where(x => x.GameUid == gameUid);
 
         if (includedOnly)
         {

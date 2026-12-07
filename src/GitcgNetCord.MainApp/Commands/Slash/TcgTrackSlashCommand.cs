@@ -546,7 +546,7 @@ public static class TcgTrackSlashCommand
             return;
         }
 
-        var summary = await trackedMatchService.GetStatsAsync(targetAccount.Id, matchType, days, character, minGames);
+        var summary = await trackedMatchService.GetStatsAsync(targetAccount.GameRoleId, matchType, days, character, minGames);
         var roleNames = await TryGetRoleNamesMapAsync(cardRoleService);
         var emojis = await notificationSender.GetApplicationEmojisMapAsync();
 
@@ -589,7 +589,7 @@ public static class TcgTrackSlashCommand
 
         var clampedLimit = Math.Clamp(limit, 1, 25);
         var matches = await trackedMatchService.GetRecentHistoryAsync(
-            targetAccount.Id, clampedLimit, matchType, includedOnly
+            targetAccount.GameRoleId, clampedLimit, matchType, includedOnly
         );
         var emojis = await notificationSender.GetApplicationEmojisMapAsync();
 

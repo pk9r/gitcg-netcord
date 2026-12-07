@@ -243,8 +243,8 @@ public class MatchTrackingProcessorAndDeliveryTests
         var match = new TrackedMatch
         {
             Id = Guid.NewGuid(),
-            HoyolabAccountId = account.Id,
-            DiscordUserId = 1001,
+            GameUid = account.GameRoleId,
+            Region = account.Region,
             GameId = "10",
             MatchType = "Arena of Champions",
             MatchTimeUtc = DateTimeOffset.UtcNow,
@@ -329,8 +329,8 @@ public class MatchTrackingProcessorAndDeliveryTests
         var match = new TrackedMatch
         {
             Id = Guid.NewGuid(),
-            HoyolabAccountId = account.Id,
-            DiscordUserId = 1001,
+            GameUid = account.GameRoleId,
+            Region = account.Region,
             GameId = "10",
             MatchType = "Arena of Champions",
             MatchTimeUtc = DateTimeOffset.UtcNow,
@@ -369,5 +369,89 @@ public class MatchTrackingProcessorAndDeliveryTests
         Assert.Contains(logger.Warnings, w => w.Contains("Match tracking channel 6666 is inaccessible"));
         Assert.False((await dbContext.MatchTrackingDestinations.FirstAsync(x => x.Id == channelDest.Id)).IsEnabled);
         Assert.True((await dbContext.MatchTrackingDestinations.FirstAsync(x => x.Id == threadDest.Id)).IsEnabled);
+    }
+
+    [Fact]
+    public async Task ProcessPendingAccounts_SharedGameUidAcrossUsers_DeduplicatesStorageWhileDeliveringToBoth_AndPreservesConsecutiveIdenticalMatches()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var acc1 = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = 1001,
+            HoyolabUserId = "1",
+            Token = "tok1",
+            GameRoleId = "800000001",
+            Region = "os_asia",
+            IsMatchTrackingEnabled = true,
+            RecentMatchWindow = []
+        };
+        var acc2 = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = 1002,
+            HoyolabUserId = "2",
+            Token = "tok2",
+            GameRoleId = "800000001",
+            Region = "os_asia",
+            IsMatchTrackingEnabled = true,
+            RecentMatchWindow = []
+        };
+        dbContext.DiscordUsers.AddRange(new DiscordUser { Id = 1001 }, new DiscordUser { Id = 1002 });
+        dbContext.HoyolabAccounts.AddRange(acc1, acc2);
+        dbContext.MatchTrackingDestinations.AddRange(
+            new MatchTrackingDestination
+            {
+                DestinationId = 9001,
+                GuildId = 0,
+                DiscordUserId = 1001,
+                HoyolabAccountId = acc1.Id,
+                IsEnabled = true
+            },
+            new MatchTrackingDestination
+            {
+                DestinationId = 9002,
+                GuildId = 0,
+                DiscordUserId = 1002,
+                HoyolabAccountId = acc2.Id,
+                IsEnabled = true
+            }
+        );
+        await dbContext.SaveChangesAsync();
+
+        var matchA = CreateReplay("Matching Mode", "SameOpp", minute: 10, isWin: true);
+        var matchBIdenticalInSameMinute = CreateReplay("Matching Mode", "SameOpp", minute: 10, isWin: true);
+
+        var sender = new StubMatchNotificationSender();
+        var processor = CreateProcessor(dbContext, req =>
+        {
+            var uri = req.RequestUri!.ToString();
+            if (uri.Contains("roles", StringComparison.OrdinalIgnoreCase))
+            {
+                return JsonOk(new CardRolesResponse { Retcode = 0, Message = "OK", Data = new CardRolesData { Roles = [] } });
+            }
+
+            return JsonOk(new MatchListResponse
+            {
+                Retcode = 0,
+                Message = "OK",
+                Data = new MatchListData { RecentMatches = [matchBIdenticalInSameMinute, matchA] }
+            });
+        }, sender);
+
+        var result = await processor.ProcessPendingAccountsAsync();
+
+        Assert.Equal(2, result.ProcessedAccounts);
+        Assert.Equal(4, result.NotificationsDelivered);
+
+        var storedMatches = await dbContext.TrackedMatches.OrderBy(x => x.CreatedAt).ToListAsync();
+        Assert.Equal(2, storedMatches.Count);
+        Assert.All(storedMatches, m =>
+        {
+            Assert.Equal("800000001", m.GameUid);
+            Assert.Equal("os_asia", m.Region);
+        });
+        Assert.Contains(sender.SentMessages, m => m.ChannelId == 9001);
+        Assert.Contains(sender.SentMessages, m => m.ChannelId == 9002);
     }
 }

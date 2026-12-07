@@ -3,8 +3,8 @@ namespace GitcgNetCord.Core.Entities;
 public class TrackedMatch
 {
     public Guid Id { get; set; }
-    public Guid? HoyolabAccountId { get; set; }
-    public ulong DiscordUserId { get; set; }
+    public string GameUid { get; set; } = string.Empty;
+    public string Region { get; set; } = string.Empty;
 
     public string GameId { get; set; } = string.Empty;
     public string MatchType { get; set; } = string.Empty;
@@ -20,6 +20,4 @@ public class TrackedMatch
     public bool IsWhitelistedMode { get; set; }
     public bool IsStatsIncluded { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
-
-    public HoyolabAccount? HoyolabAccount { get; set; }
 }

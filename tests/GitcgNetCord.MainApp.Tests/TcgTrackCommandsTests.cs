@@ -429,8 +429,8 @@ public class TcgTrackCommandsTests
         var match = new TrackedMatch
         {
             Id = Guid.NewGuid(),
-            HoyolabAccountId = account.Id,
-            DiscordUserId = 1001,
+            GameUid = account.GameRoleId,
+            Region = account.Region,
             GameId = "10",
             MatchType = "Teammate Invitation",
             MatchTimeUtc = DateTimeOffset.UtcNow,

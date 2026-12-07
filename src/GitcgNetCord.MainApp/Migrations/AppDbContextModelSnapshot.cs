@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207120820_AddDirectMatchTrackingChannels";
+    public override string LastMigrationId => "20261207161114_UseGameUidForTrackedMatches";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -359,16 +359,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<decimal>("DiscordUserId")
-                    .HasColumnType("numeric(20,0)");
-
                 b.Property<string>("GameId")
                     .IsRequired()
                     .HasMaxLength(32)
                     .HasColumnType("character varying(32)");
 
-                b.Property<Guid?>("HoyolabAccountId")
-                    .HasColumnType("uuid");
+                b.Property<string>("GameUid")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)");
 
                 b.Property<bool>("IsStatsIncluded")
                     .HasColumnType("boolean");
@@ -396,6 +395,11 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)");
 
+                b.Property<string>("Region")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)");
+
                 b.Property<string>("SelfLineupCardIds")
                     .IsRequired()
                     .HasColumnType("jsonb");
@@ -407,11 +411,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("DiscordUserId");
+                b.HasIndex("GameUid", "MatchTimeUtc");
 
-                b.HasIndex("HoyolabAccountId", "MatchTimeUtc");
-
-                b.HasIndex("HoyolabAccountId", "IsStatsIncluded", "MatchTimeUtc");
+                b.HasIndex("GameUid", "IsStatsIncluded", "MatchTimeUtc");
 
                 b.ToTable("TrackedMatches");
             });
@@ -475,16 +477,6 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("HoyolabAccount");
             });
 
-        modelBuilder.Entity("GitcgNetCord.Core.Entities.TrackedMatch", b =>
-            {
-                b.HasOne("GitcgNetCord.Core.Entities.HoyolabAccount", "HoyolabAccount")
-                    .WithMany("TrackedMatches")
-                    .HasForeignKey("HoyolabAccountId")
-                    .OnDelete(DeleteBehavior.SetNull);
-
-                b.Navigation("HoyolabAccount");
-            });
-
         modelBuilder.Entity("GitcgNetCord.Core.Entities.DiscordUser", b =>
             {
                 b.Navigation("ActiveHoyolabAccount");
@@ -499,8 +491,6 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("DailyReportThreads");
 
                 b.Navigation("MatchTrackingDestinations");
-
-                b.Navigation("TrackedMatches");
             });
 #pragma warning restore 612, 618
     }
