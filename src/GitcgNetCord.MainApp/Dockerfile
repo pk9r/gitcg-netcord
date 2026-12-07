@@ -16,6 +16,7 @@ ARG APP_VERSION
 WORKDIR /src
 COPY ["Directory.Packages.props", "."]
 COPY ["src/GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj", "src/GitcgNetCord.MainApp/"]
+COPY ["src/GitcgNetCord.Core/GitcgNetCord.Core.csproj", "src/GitcgNetCord.Core/"]
 COPY ["src/GitcgSharp.Shared/GitcgSharp.Shared.csproj", "src/GitcgSharp.Shared/"]
 COPY ["src/HoyolabHttpClient/HoyolabHttpClient.csproj", "src/HoyolabHttpClient/"]
 COPY ["src/GitcgSkia/GitcgSkia.csproj", "src/GitcgSkia/"]

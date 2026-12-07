@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.MainApp.Configuration;
 using Microsoft.Extensions.Configuration;
 using VaultSharp;

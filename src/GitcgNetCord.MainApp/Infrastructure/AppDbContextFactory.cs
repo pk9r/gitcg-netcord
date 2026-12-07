@@ -1,3 +1,4 @@
+using GitcgNetCord.Core.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.Extensions.Configuration;
@@ -24,7 +25,10 @@ public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
             ?? (args.Length > 0 && !string.IsNullOrWhiteSpace(args[0]) ? args[0] : null)
             ?? "Host=localhost;Port=5432;Database=gitcgnetcord;Username=postgres;Password=PGPASSWORD";
 
-        optionsBuilder.UseNpgsql(connectionString);
+        optionsBuilder.UseNpgsql(
+            connectionString,
+            npgsql => npgsql.MigrationsAssembly("GitcgNetCord.MainApp")
+        );
 
         return new AppDbContext(optionsBuilder.Options);
     }

@@ -1,7 +1,10 @@
 using System.Globalization;
-using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
+using GitcgNetCord.Core.Models;
 using GitcgNetCord.MainApp.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;

@@ -1,8 +1,11 @@
 using System.Globalization;
 using GitcgNetCord.MainApp.Commands.Slash;
-using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Enums;
 using GitcgNetCord.MainApp.Enums;
+using GitcgNetCord.Core.Models;
 using GitcgNetCord.MainApp.Models;
 using HoyolabHttpClient.Models;
 using Xunit;

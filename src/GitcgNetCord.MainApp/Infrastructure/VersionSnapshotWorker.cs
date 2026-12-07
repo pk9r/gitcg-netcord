@@ -1,4 +1,6 @@
-using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Infrastructure;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
 using HoyolabHttpClient;
 using Microsoft.EntityFrameworkCore;

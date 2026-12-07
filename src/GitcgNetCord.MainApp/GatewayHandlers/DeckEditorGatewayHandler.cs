@@ -1,3 +1,4 @@
+using GitcgNetCord.Core.Models;
 using GitcgNetCord.MainApp.Models;
 using GitcgNetCord.MainApp.Plugins;
 using Microsoft.Extensions.DependencyInjection;

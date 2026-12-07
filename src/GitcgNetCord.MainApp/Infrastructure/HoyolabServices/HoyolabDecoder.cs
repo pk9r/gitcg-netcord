@@ -1,4 +1,6 @@
-﻿using GitcgNetCord.MainApp.Enums;
+using GitcgNetCord.Core.Enums;
+using GitcgNetCord.MainApp.Enums;
+using GitcgNetCord.Core.Models;
 using GitcgNetCord.MainApp.Models;
 using HoyolabHttpClient;
 using Microsoft.Extensions.Options;

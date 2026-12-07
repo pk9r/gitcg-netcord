@@ -1,8 +1,13 @@
+using SharedUtils;
 using System.Globalization;
 using System.Text;
-using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Infrastructure;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
+using GitcgNetCord.Core.Models;
 using GitcgNetCord.MainApp.Models;
 using HoyolabHttpClient.Models;
 using Microsoft.EntityFrameworkCore;
@@ -174,7 +179,7 @@ public class DailyReportDeliveryService(
         IReadOnlyDictionary<string, string>? emojis = null
     )
     {
-        var offset = DailySnapshotProcessor.GetServerUtcOffset(account.Region);
+        var offset = ServerTimeUtils.GetServerUtcOffset(account.Region);
         var currDate = GetSnapshotGameDate(currentSnapshot, offset, localGameDate);
 
         string periodText;

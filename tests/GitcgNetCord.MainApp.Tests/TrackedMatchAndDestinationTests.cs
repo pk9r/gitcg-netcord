@@ -1,5 +1,7 @@
-using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
 using HoyolabHttpClient.Responses.GcgBasicInfo;
 using Microsoft.EntityFrameworkCore;
@@ -310,5 +312,61 @@ public class TrackedMatchAndDestinationTests
         Assert.Equal(2, filtered.TotalGames);
         Assert.Equal(1, filtered.TotalWins);
         Assert.Single(filtered.SelfLineupStats!);
+    }
+
+    [Fact]
+    public async Task MatchChannelManagement_AddSubscribeRemove_LifecycleWorksAndDisablesActiveDestinations()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var discordUserService = new DiscordUserService(dbContext);
+        var accountService = new HoyolabAccountService(dbContext, discordUserService);
+        var destService = new MatchTrackingDestinationService(dbContext);
+
+        var account1 = await accountService.AddHoyolabAccountAsync(1001, "111", "tok1", "800000001", "os_asia");
+        var account2 = await accountService.AddHoyolabAccountAsync(1002, "222", "tok2", "800000002", "os_asia");
+
+        const ulong guildId = 9001;
+        const ulong otherGuildId = 9002;
+        const ulong channelId = 55001;
+        const ulong otherThreadId = 55002;
+
+        var (added, isNew) = await destService.AddMatchChannelAsync(channelId, guildId);
+        Assert.True(isNew);
+        Assert.Equal(channelId, added.Id);
+        Assert.True(await destService.IsApprovedMatchChannelAsync(channelId, guildId));
+        Assert.False(await destService.IsApprovedMatchChannelAsync(channelId, otherGuildId));
+
+        var (_, isNewAgain) = await destService.AddMatchChannelAsync(channelId, guildId);
+        Assert.False(isNewAgain);
+        Assert.Single(await destService.GetMatchChannelsByGuildAsync(guildId));
+
+        var chSub1 = await destService.SubscribeChannelAsync(channelId, guildId, 1001, account1.Id);
+        var chSub2 = await destService.SubscribeChannelAsync(channelId, guildId, 1002, account2.Id);
+        var threadSub = await destService.SubscribeThreadAsync(otherThreadId, guildId, 1001, account1.Id);
+
+        Assert.Equal(GitcgNetCord.Core.Enums.MatchTrackingDestinationType.Channel, chSub1.DestinationType);
+        Assert.Equal(GitcgNetCord.Core.Enums.MatchTrackingDestinationType.Channel, chSub2.DestinationType);
+        Assert.Equal(GitcgNetCord.Core.Enums.MatchTrackingDestinationType.Thread, threadSub.DestinationType);
+
+        // Removing from wrong guild fails safely
+        Assert.False(await destService.RemoveMatchChannelAsync(channelId, otherGuildId));
+        Assert.True(await destService.IsApprovedMatchChannelAsync(channelId, guildId));
+
+        // Removing from owning guild deletes approved channel and disables matching channel destinations only
+        Assert.True(await destService.RemoveMatchChannelAsync(channelId, guildId));
+        Assert.False(await destService.IsApprovedMatchChannelAsync(channelId, guildId));
+        Assert.Empty(await destService.GetMatchChannelsByGuildAsync(guildId));
+
+        var storedSub1 = await dbContext.MatchTrackingDestinations.FirstAsync(x => x.Id == chSub1.Id);
+        var storedSub2 = await dbContext.MatchTrackingDestinations.FirstAsync(x => x.Id == chSub2.Id);
+        var storedThreadSub = await dbContext.MatchTrackingDestinations.FirstAsync(x => x.Id == threadSub.Id);
+
+        Assert.False(storedSub1.IsEnabled);
+        Assert.NotNull(storedSub1.UpdatedAt);
+        Assert.False(storedSub2.IsEnabled);
+        Assert.True(storedThreadSub.IsEnabled);
+
+        // Removing again returns false
+        Assert.False(await destService.RemoveMatchChannelAsync(channelId, guildId));
     }
 }

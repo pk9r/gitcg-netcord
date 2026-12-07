@@ -3,12 +3,18 @@ using System.Globalization;
 using System.Text;
 using Color = System.Drawing.Color;
 using GitcgNetCord.MainApp.Commands.Autocompletes;
-using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Enums;
 using GitcgNetCord.MainApp.Enums;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
+using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
+using GitcgNetCord.Core.Models;
 using GitcgNetCord.MainApp.Models;
 using GitcgSharp.Shared.ImageCreators.CardStats.Abstractions;
 using HoyolabHttpClient;
@@ -270,70 +276,18 @@ public static class CardSlashCommand
 
         if (format != CardStatsOutputFormat.Embed)
         {
-            var creatorCollection = serviceProvider.GetRequiredService<CardStatsImageCreatorCollection>();
-            var cardRoleService = serviceProvider.GetService<HoyolabCardRoleService>();
-
-            IReadOnlyDictionary<int, string>? characterAvatarUrls = null;
-            if (cardRoleService != null)
-            {
-                try
-                {
-                    var rolesData = await cardRoleService.GetCardRolesAsync();
-                    var map = new Dictionary<int, string>(rolesData.Roles.Count);
-                    foreach (var role in rolesData.Roles)
-                    {
-                        if (!string.IsNullOrWhiteSpace(role.Basic.IconSmall))
-                        {
-                            map[role.Basic.ItemId] = HoyolabSharedUtils.NormalizeIconUrl(role.Basic.IconSmall);
-                        }
-                    }
-                    characterAvatarUrls = map;
-                }
-                catch
-                {
-                    // Fall back to cardList metadata URLs if card roles metadata cannot be retrieved
-                }
-            }
-
-            IReadOnlyList<SnapshotTrendPoint> trendPoints = [];
-            var isIntervalTrend = false;
-            if (format == CardStatsOutputFormat.ImageCharts)
-            {
-                var snapshots = await cardSnapshotService.GetSnapshotsInRangeAsync(
-                    hoyolabAccount.Id,
-                    startSnapshot?.CreatedAt,
-                    endSnapshot?.CreatedAt
-                );
-
-                var (liveTotalGames, liveTotalWins) = ComputeLiveTotals(data.CardList);
-                (trendPoints, isIntervalTrend) = BuildSnapshotTrendSeries(
-                    snapshots,
-                    startSnapshot,
-                    endSnapshot,
-                    liveTotalGames,
-                    liveTotalWins,
-                    DateTimeOffset.UtcNow
-                );
-            }
-
-            var renderData = BuildRenderData(
-                nickname: data.Stats.Nickname,
-                uid: uid,
-                periodDescription: periodDescription,
-                result: result,
-                cardsMetadata: data.CardList,
-                snapshotTrend: trendPoints,
-                characterAvatarUrls: characterAvatarUrls,
-                isIntervalTrend: isIntervalTrend
+            await using var imageStream = await RenderCardStatsImageAsync(
+                serviceProvider,
+                cardSnapshotService,
+                hoyolabAccount.Id,
+                uid,
+                data,
+                result,
+                startSnapshot,
+                endSnapshot,
+                periodDescription,
+                format
             );
-
-            ICardStatsImageCreator creator = format switch
-            {
-                CardStatsOutputFormat.ImageCharts => creatorCollection.Charts,
-                _ => creatorCollection.Dashboard
-            };
-
-            await using var imageStream = await creator.CreateImageAsync(renderData);
 
             const string cardStatsFileName = "card-stats.png";
             const string cardStatsUrl = $"attachment://{cardStatsFileName}";
@@ -484,6 +438,182 @@ public static class CardSlashCommand
 
     public static string FormatWinRate(float winRate) =>
         winRate.ToString("0.00%", CultureInfo.InvariantCulture);
+
+    internal sealed class CardStatsImageResult(
+        bool success,
+        string? nickname,
+        Stream? imageStream,
+        string? errorTitle,
+        string? errorMessage
+    ) : IAsyncDisposable
+    {
+        public bool Success { get; } = success;
+        public string? Nickname { get; } = nickname;
+        public Stream? ImageStream { get; } = imageStream;
+        public string? ErrorTitle { get; } = errorTitle;
+        public string? ErrorMessage { get; } = errorMessage;
+
+        public async ValueTask DisposeAsync()
+        {
+            if (ImageStream != null)
+            {
+                await ImageStream.DisposeAsync();
+            }
+        }
+    }
+
+    internal static async Task<CardStatsImageResult> ExecuteCardStatsImageForAccountAsync(
+        HoyolabHttpClientService hoyolab,
+        IServiceProvider serviceProvider,
+        HoyolabAccount hoyolabAccount,
+        string minUseCount = "1%",
+        int topWinRateCount = 5,
+        int topUseCount = 10,
+        CardStatsOutputFormat format = CardStatsOutputFormat.ImageDashboard
+    )
+    {
+        var cardSnapshotService = serviceProvider.GetRequiredService<CardSnapshotService>();
+        var calculator = serviceProvider.GetRequiredService<ICardStatsCalculator>();
+
+        var authorize = new HoyolabAuthorize(
+            HoyolabUserId: hoyolabAccount.HoyolabUserId,
+            Token: hoyolabAccount.Token
+        );
+
+        HoyolabHttpClient.Responses.GcgCardList.Data data;
+        try
+        {
+            data = await hoyolab.GetGcgCardListAsync(
+                server: hoyolabAccount.Region,
+                roleId: hoyolabAccount.GameRoleId,
+                authorize: authorize
+            );
+        }
+        catch (Exception e)
+        {
+            return new CardStatsImageResult(false, null, null, "Error", e.Message);
+        }
+
+        var (effectiveWinRateCount, effectiveUseCount) = ResolveEffectiveCounts(
+            format,
+            topWinRateCount,
+            topUseCount
+        );
+
+        var result = calculator.Calculate(
+            allCardsMetadata: data.CardList,
+            startSnapshot: null,
+            endSnapshot: null,
+            minUseCount: minUseCount,
+            topWinRateCount: effectiveWinRateCount,
+            topUseCount: effectiveUseCount
+        );
+
+        if (result.TotalGames == 0)
+        {
+            return new CardStatsImageResult(
+                false,
+                data.Stats.Nickname,
+                null,
+                $"{data.Stats.Nickname} - Statistics",
+                "No matches were recorded for this account."
+            );
+        }
+
+        var stream = await RenderCardStatsImageAsync(
+            serviceProvider,
+            cardSnapshotService,
+            hoyolabAccount.Id,
+            hoyolabAccount.GameRoleId,
+            data,
+            result,
+            startSnapshot: null,
+            endSnapshot: null,
+            periodDescription: "All-time",
+            format: format
+        );
+
+        return new CardStatsImageResult(true, data.Stats.Nickname, stream, null, null);
+    }
+
+    private static async Task<Stream> RenderCardStatsImageAsync(
+        IServiceProvider serviceProvider,
+        CardSnapshotService cardSnapshotService,
+        Guid hoyolabAccountId,
+        string uid,
+        HoyolabHttpClient.Responses.GcgCardList.Data data,
+        PeriodicStatsResult result,
+        CardSnapshot? startSnapshot,
+        CardSnapshot? endSnapshot,
+        string periodDescription,
+        CardStatsOutputFormat format
+    )
+    {
+        var creatorCollection = serviceProvider.GetRequiredService<CardStatsImageCreatorCollection>();
+        var cardRoleService = serviceProvider.GetService<HoyolabCardRoleService>();
+
+        IReadOnlyDictionary<int, string>? characterAvatarUrls = null;
+        if (cardRoleService != null)
+        {
+            try
+            {
+                var rolesData = await cardRoleService.GetCardRolesAsync();
+                var map = new Dictionary<int, string>(rolesData.Roles.Count);
+                foreach (var role in rolesData.Roles)
+                {
+                    if (!string.IsNullOrWhiteSpace(role.Basic.IconSmall))
+                    {
+                        map[role.Basic.ItemId] = HoyolabSharedUtils.NormalizeIconUrl(role.Basic.IconSmall);
+                    }
+                }
+                characterAvatarUrls = map;
+            }
+            catch
+            {
+                // Fall back to cardList metadata URLs if card roles metadata cannot be retrieved
+            }
+        }
+
+        IReadOnlyList<SnapshotTrendPoint> trendPoints = [];
+        var isIntervalTrend = false;
+        if (format == CardStatsOutputFormat.ImageCharts)
+        {
+            var snapshots = await cardSnapshotService.GetSnapshotsInRangeAsync(
+                hoyolabAccountId,
+                startSnapshot?.CreatedAt,
+                endSnapshot?.CreatedAt
+            );
+
+            var (liveTotalGames, liveTotalWins) = ComputeLiveTotals(data.CardList);
+            (trendPoints, isIntervalTrend) = BuildSnapshotTrendSeries(
+                snapshots,
+                startSnapshot,
+                endSnapshot,
+                liveTotalGames,
+                liveTotalWins,
+                DateTimeOffset.UtcNow
+            );
+        }
+
+        var renderData = BuildRenderData(
+            nickname: data.Stats.Nickname,
+            uid: uid,
+            periodDescription: periodDescription,
+            result: result,
+            cardsMetadata: data.CardList,
+            snapshotTrend: trendPoints,
+            characterAvatarUrls: characterAvatarUrls,
+            isIntervalTrend: isIntervalTrend
+        );
+
+        ICardStatsImageCreator creator = format switch
+        {
+            CardStatsOutputFormat.ImageCharts => creatorCollection.Charts,
+            _ => creatorCollection.Dashboard
+        };
+
+        return await creator.CreateImageAsync(renderData);
+    }
 
     internal static (int WinRateCount, int UseCount) ResolveEffectiveCounts(
         CardStatsOutputFormat format,

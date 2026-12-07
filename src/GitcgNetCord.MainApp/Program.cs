@@ -1,8 +1,11 @@
+using GitcgNetCord.Core.Configuration;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Components;
 using GitcgNetCord.MainApp.Configuration;
 using GitcgNetCord.MainApp.Endpoints;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
-using GitcgNetCord.MainApp.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using NetCord.Hosting.Services.ApplicationCommands;
 using Scalar.AspNetCore;
 
@@ -17,7 +20,10 @@ builder.Configuration.ValidateDiscordConfiguration();
 builder.AddRedisDistributedCache("redis");
 builder.Services.AddHybridCache();
 
-builder.AddNpgsqlDbContext<AppDbContext>("gitcgnetcorddb");
+builder.AddNpgsqlDbContext<AppDbContext>("gitcgnetcorddb", configureDbContextOptions: options =>
+{
+    options.UseNpgsql(npgsql => npgsql.MigrationsAssembly("GitcgNetCord.MainApp"));
+});
 
 builder.AddOpenAiServices();
 

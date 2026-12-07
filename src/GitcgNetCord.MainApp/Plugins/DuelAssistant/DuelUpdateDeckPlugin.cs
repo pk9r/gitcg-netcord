@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text;
 using System.Text.Json.Serialization;
+using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using HoyolabHttpClient.Models.Interfaces;
 using Microsoft.SemanticKernel;

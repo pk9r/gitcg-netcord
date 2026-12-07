@@ -2,7 +2,7 @@
 
 # Server Administration
 
-Configure server-wide features of **Fischl TCG Bot** (`gitcg-netcord`), including auto deck-code channels, approved parent channels for daily report and match-tracking threads, and your server's public invite link.
+Configure server-wide features of **Fischl TCG Bot** (`gitcg-netcord`), including auto deck-code channels, approved parent channels for daily report and match-tracking threads, approved direct match-tracking channels, and your server's public invite link.
 
 > **Prerequisites & Permissions:**
 > - All `/server` commands work **only inside a Discord server** (never in Direct Messages).
@@ -21,6 +21,7 @@ Displays a single ephemeral dashboard summarizing:
 - Configured **Server Invite URL** (and last updated time)
 - All registered **Card Code Channels** (with their image style)
 - All approved **Daily Report Channels** (and registration date)
+- All approved **Match Tracking Channels** (and registration date)
 - Quick admin command reminders
 
 ---
@@ -59,7 +60,7 @@ Registers channels where the bot automatically detects 68-character Genshin Impa
 
 ## 4. Manage Approved Thread Parent Channels (`/server report-channel`)
 
-To keep public server channels tidy, players cannot subscribe `/card-snapshot report` or `/tcg-track` directly to arbitrary channels. Instead, server administrators approve one or more **parent channels**, and players subscribe inside **Discord Threads** created under those channels.
+To keep public server channels tidy, daily report subscriptions (`/card-snapshot report`) and thread-based `/tcg-track` subscriptions require a **Discord Thread** created under an administrator-approved **parent channel**.
 
 | Subcommand | Parameters | Description |
 | :--- | :--- | :--- |
@@ -71,8 +72,22 @@ To keep public server channels tidy, players cannot subscribe `/card-snapshot re
 
 ---
 
+## 5. Manage Approved Direct Match-Tracking Channels (`/server match-channel`)
+
+If you want members to receive `/tcg-track` match notifications directly inside a shared server channel (such as `#match-feed`) without creating threads, approve one or more standard text or announcement channels:
+
+| Subcommand | Parameters | Description |
+| :--- | :--- | :--- |
+| `/server match-channel add` | `[channel:<#channel>]` | Approves a standard guild text or announcement channel for direct `/tcg-track subscribe` (defaults to the current channel; threads, forums, voice, and category channels are rejected). |
+| `/server match-channel remove` | `[channel:<#channel>]` | Unregisters a direct match-tracking channel (defaults to the current channel) and automatically disables active match-tracking subscriptions targeting it. |
+| `/server match-channel list` | — | Lists all approved direct match-tracking channels in this server. |
+
+> **Tip:** Ensure the bot has **View Channel**, **Send Messages**, and **Embed Links** in approved match-tracking channels. Members can still subscribe from another channel using `/tcg-track subscribe channel:<#match-feed>` even if member messages are disabled in the feed channel.
+
+---
+
 ## Related Pages
 
 - [Deck & Card Lookup](Deck-and-Card-Lookup) — How automatic deck-code recognition behaves for members
 - [Card Stats & Daily Reports](Card-Stats-and-Reports) — How members subscribe threads with `/card-snapshot report subscribe`
-- [TCG Match Tracking](TCG-Match-Tracking) — How members subscribe threads with `/tcg-track subscribe`
+- [TCG Match Tracking](TCG-Match-Tracking) — How members subscribe approved channels or threads with `/tcg-track subscribe`

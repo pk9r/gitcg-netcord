@@ -1,10 +1,16 @@
 using GitcgNetCord.MainApp.Commands.Autocompletes;
+using GitcgNetCord.Core.Configuration;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Configuration;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.MainApp.GatewayHandlers;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure.HealthChecks;
+using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
+using GitcgNetCord.Core.Models;
 using GitcgNetCord.MainApp.Models;
 using GitcgNetCord.MainApp.Modules;
 using GitcgNetCord.MainApp.Modules.Feats;
@@ -13,8 +19,10 @@ using GitcgNetCord.MainApp.Plugins.DuelAssistant;
 using GitcgSkia.Extensions;
 using HoyolabHttpClient.Extensions;
 using Microsoft.SemanticKernel;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using NetCord;
 using NetCord.Gateway;
+using NetCord.Rest;
 using NetCord.Hosting.Gateway;
 using NetCord.Hosting.Services.ApplicationCommands;
 using NetCord.Hosting.Services.ComponentInteractions;
@@ -31,6 +39,7 @@ public static class Extensions
         // Feature modules
         host.AddCardCodeModule();
         host.AddCardSnapshotModule();
+        host.AddDashboardModule();
         host.AddDuelModule();
         host.AddHoyolabAccountModule();
         host.AddHoyolabGcgModule();
@@ -64,6 +73,8 @@ public static class Extensions
             .AddGatewayHandler<DuelAssistantGatewayHandler>()
             .AddGatewayHandler<DiscordBotReadyGatewayHandler>();
 
+        services.TryAddSingleton(sp => sp.GetRequiredService<GatewayClient>().Rest);
+
         services.AddSingleton<DiscordBotHealthTracker>();
         services.AddHealthChecks()
             .AddCheck<DiscordBotHealthCheck>("discord_bot", tags: ["ready"]);
@@ -77,13 +88,8 @@ public static class Extensions
         this IServiceCollection services
     )
     {
-        services.AddHoyolabHttpClient();
-        services.AddSingleton<HoyolabCardRoleService>();
-        services.AddSingleton<HoyolabCardActionService>();
+        services.AddHoyolabCoreServices();
         services.AddSingleton<HoyolabDecoder>();
-        services.AddSingleton<HoyolabDeckAccountService>();
-        services.AddSingleton<HoyolabGcgBasicInfoService>();
-        services.AddSingleton<HoyolabGcgMatchListService>();
     }
 
     public static void AddAppServices(
@@ -93,11 +99,6 @@ public static class Extensions
         services
             .AddOptionsWithValidateOnStart<DuelAssistantOptions>()
             .BindConfiguration(DuelAssistantOptions.ConfigurationSectionName);
-
-        services
-            .AddOptionsWithValidateOnStart<MatchTrackingOptions>()
-            .BindConfiguration(MatchTrackingOptions.ConfigurationSectionName)
-            .ValidateDataAnnotations();
 
         services.AddScoped<DuelUpdateDeckPlugin>();
         
@@ -111,15 +112,9 @@ public static class Extensions
         services.AddScoped<HoyolabAccountService>();
         services.AddScoped<CardSnapshotService>();
         services.AddScoped<GameVersionService>();
-        services.AddSingleton<MatchWindowDetector>();
-        services.AddSingleton<MatchTypeWhitelistFilter>();
-        services.AddScoped<TrackedMatchService>();
-        services.AddScoped<MatchTrackingDestinationService>();
-        services.AddSingleton<IMatchNotificationSender, DiscordMatchNotificationSender>();
-        services.AddSingleton<ApplicationEmojiCacheService>();
+        services.AddScoped<UserDashboardService>();
+        services.AddMatchTrackingCoreServices();
         services.AddSingleton<BotOperatorAuthorizationService>();
-        services.AddScoped<MatchNotificationDeliveryService>();
-        services.AddScoped<MatchTrackingProcessor>();
         services.AddScoped<CardSnapshotAutocompleteProvider>();
         services.AddScoped<HoyolabAccountAutocompleteProvider>();
         services.AddScoped<CharacterAutocompleteProvider>();
@@ -127,7 +122,6 @@ public static class Extensions
         services.AddSingleton<ICardStatsCalculator, CardStatsCalculator>();
         services.AddHostedService<VersionSnapshotWorker>();
         services.AddHostedService<DailySnapshotWorker>();
-        services.AddHostedService<MatchTrackingWorker>();
 
         services.AddScoped<DeckEditorPlugin>();
 

@@ -1,4 +1,6 @@
-﻿using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Entities.Repositories;
+using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
 using NetCord;
 using NetCord.Rest;

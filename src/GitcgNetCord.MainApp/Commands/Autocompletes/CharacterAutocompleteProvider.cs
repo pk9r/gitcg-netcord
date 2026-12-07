@@ -1,3 +1,4 @@
+using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using HoyolabHttpClient.Responses.CardRoles;
 using NetCord;

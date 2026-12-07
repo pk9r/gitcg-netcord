@@ -1,8 +1,10 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 using GitcgNetCord.MainApp.Commands.Interactions;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
+using GitcgNetCord.Core.Models;
 using GitcgNetCord.MainApp.Models;
 using HoyolabHttpClient;
 using Microsoft.SemanticKernel;

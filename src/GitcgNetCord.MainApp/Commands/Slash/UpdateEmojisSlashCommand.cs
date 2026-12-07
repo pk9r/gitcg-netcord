@@ -1,5 +1,6 @@
 using System.Text;
 using GitcgNetCord.MainApp.Commands.Preconditions;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
 using GitcgSkia;
 using HoyolabHttpClient;

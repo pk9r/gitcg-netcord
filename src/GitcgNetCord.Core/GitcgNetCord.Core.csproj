@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="GitcgNetCord.MainApp" />
+    <InternalsVisibleTo Include="GitcgNetCord.MatchTracker" />
+    <InternalsVisibleTo Include="GitcgNetCord.MainApp.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HoyolabHttpClient\HoyolabHttpClient.csproj" />
+    <ProjectReference Include="..\SharedUtils\SharedUtils.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
+    <PackageReference Include="NetCord.Hosting.Services" />
+    <PackageReference Include="VaultSharp" />
+  </ItemGroup>
+
+</Project>

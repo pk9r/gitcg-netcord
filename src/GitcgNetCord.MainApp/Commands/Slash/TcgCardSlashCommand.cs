@@ -1,5 +1,7 @@
-﻿using GitcgNetCord.MainApp.Commands.Autocompletes;
+using GitcgNetCord.MainApp.Commands.Autocompletes;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
+using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using HoyolabHttpClient;
 using NetCord;

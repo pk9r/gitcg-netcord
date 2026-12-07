@@ -1,4 +1,7 @@
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Enums;
 using GitcgNetCord.MainApp.Enums;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 

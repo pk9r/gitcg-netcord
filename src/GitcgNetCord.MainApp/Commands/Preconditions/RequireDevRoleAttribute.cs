@@ -1,4 +1,5 @@
-﻿using GitcgNetCord.MainApp.Infrastructure;
+using GitcgNetCord.Core.Infrastructure;
+using GitcgNetCord.MainApp.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NetCord;

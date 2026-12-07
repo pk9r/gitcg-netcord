@@ -1,9 +1,14 @@
-﻿using GitcgNetCord.MainApp.Commands.Autocompletes;
+using GitcgNetCord.MainApp.Commands.Autocompletes;
 using GitcgNetCord.MainApp.Commands.Interactions;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Enums;
 using GitcgNetCord.MainApp.Enums;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
+using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
+using GitcgNetCord.Core.Models;
 using GitcgNetCord.MainApp.Models;
 using HoyolabHttpClient;
 using NetCord;
@@ -65,6 +70,100 @@ public static class DeckSlashCommand
             callback: InteractionCallback.DeferredMessage()
         );
 
+        var appEmojis = await context.Client.Rest
+            .GetApplicationEmojisAsync(context.Client.Id);
+        var emojis = appEmojis.ToSafeEmojiDictionary();
+
+        var renderResult = await DecodeAndRenderDeckAsync(
+            decoder,
+            deckImageCreatorCollection,
+            sharingCode,
+            type,
+            validationRule,
+            lang,
+            emojis
+        );
+
+        if (!renderResult.Success)
+        {
+            await context.Interaction.ModifyResponseAsync(message => message
+                .AddEmbeds(new EmbedProperties()
+                    .WithTitle("Invalid sharing code")
+                    .WithDescription(renderResult.ErrorMessage!)
+                    .WithColor(Color.Red.ToNetCordColor())
+                )
+            );
+            return;
+        }
+
+        await using var stream = renderResult.ImageStream!;
+        const string deckImageFileName = "deck.png";
+        const string deckImageUrl = $"attachment://{deckImageFileName}";
+
+        await context.Interaction.ModifyResponseAsync(message => message
+            .WithFlags(MessageFlags.IsComponentsV2)
+            .AddAttachments(new AttachmentProperties(
+                fileName: deckImageFileName,
+                stream: stream
+            ))
+            .AddComponents(
+                [
+                    new ComponentContainerProperties()
+                        .WithAccentColor(Color.Purple.ToNetCordColor())
+                        .AddComponents(
+                            new TextDisplayProperties(
+                                $"""
+                                 ## {renderResult.Title}
+                                 """
+                            ),
+                            new MediaGalleryProperties().AddItems(
+                                new MediaGalleryItemProperties(
+                                    new ComponentMediaProperties(deckImageUrl))
+                            ),
+                            new TextDisplayProperties(
+                                $"`{sharingCode}`"
+                            ),
+                            new ActionRowProperties([
+                                CopySharingCodeComponentInteraction
+                                    .CreateCopySharingCodeButton(sharingCode)
+                            ])
+                        )
+                ]
+            )
+        );
+    }
+
+    internal sealed class DeckDecodeRenderResult(
+        bool success,
+        string? title,
+        Stream? imageStream,
+        string? errorMessage
+    ) : IAsyncDisposable
+    {
+        public bool Success { get; } = success;
+        public string? Title { get; } = title;
+        public Stream? ImageStream { get; } = imageStream;
+        public string? ErrorMessage { get; } = errorMessage;
+
+        public async ValueTask DisposeAsync()
+        {
+            if (ImageStream != null)
+            {
+                await ImageStream.DisposeAsync();
+            }
+        }
+    }
+
+    internal static async Task<DeckDecodeRenderResult> DecodeAndRenderDeckAsync(
+        HoyolabDecoder decoder,
+        DeckImageCreatorCollection deckImageCreatorCollection,
+        string sharingCode,
+        SharingDecodeType type,
+        SharingCodeValidationRuleType validationRule,
+        string lang,
+        IReadOnlyDictionary<string, NetCord.ApplicationEmoji> emojis
+    )
+    {
         var decodeResult = await decoder.DecodeAsync(
             sharingCode: sharingCode,
             validationRule: validationRule,
@@ -78,94 +177,40 @@ public static class DeckSlashCommand
                 values: decodeResult.Validate.Failures
             );
 
-            await context.Interaction.ModifyResponseAsync(message => message
-                .AddEmbeds(new EmbedProperties()
-                    .WithTitle("Invalid sharing code")
-                    .WithDescription(failures)
-                    .WithColor(Color.Red.ToNetCordColor())
-                )
-            );
-            return;
+            return new DeckDecodeRenderResult(false, null, null, failures);
         }
 
         var deck = decodeResult.Deck;
 
-        var appEmojis = await context.Client.Rest
-            .GetApplicationEmojisAsync(context.Client.Id);
-        var emojis = appEmojis.ToSafeEmojiDictionary();
-
-        var deckEmojis = deck.RoleCards.Select(
-            selector: x => emojis.GetEmojiOrFallback(x.Basic.ItemId.ToString())
-        );
         var deckEmojisString = string.Join(
             separator: " ",
-            values: deckEmojis
+            values: deck.RoleCards.Select(x => emojis.GetEmojiOrFallback(x.Basic.ItemId.ToString()))
         );
         var roleCardsString = string.Join(
             separator: ", ",
             values: deck.RoleCards.Select(x => x.Basic.Name)
         );
 
-        if (type.IsCreateImageType())
-        {
-            // ReSharper disable once SwitchExpressionHandlesSomeKnownEnumValuesWithExceptionInDefault
-            IDeckImageCreationService deckImageCreator = type switch
-            {
-                SharingDecodeType.ImageGameBackground
-                    => deckImageCreatorCollection.GameBackground,
-                SharingDecodeType.ImageSimplest
-                    => deckImageCreatorCollection.Simplest,
-                SharingDecodeType.ImageGenshincards
-                    => deckImageCreatorCollection.Genshincards,
-                // This case should never be hit because of the IsCreateImageType check above.
-                _ => throw new NotImplementedException()
-            };
-
-            await using var stream = await deckImageCreator.CreateImageAsync(deck);
-
-            const string deckImageFileName = "deck.png";
-            const string deckImageUrl = $"attachment://{deckImageFileName}";
-
-            // ReSharper disable once RawStringCanBeSimplified
-            await context.Interaction.ModifyResponseAsync(message => message
-                .WithFlags(MessageFlags.IsComponentsV2)
-                .AddAttachments(new AttachmentProperties(
-                    fileName: deckImageFileName,
-                    stream: stream
-                ))
-                .AddComponents(
-                    [
-                        new ComponentContainerProperties()
-                            .WithAccentColor(Color.Purple.ToNetCordColor())
-                            .AddComponents(
-                                new TextDisplayProperties(
-                                    $"""
-                                     ## {deckEmojisString} - {roleCardsString}
-                                     """
-                                ),
-                                new MediaGalleryProperties().AddItems(
-                                    new MediaGalleryItemProperties(
-                                        new ComponentMediaProperties(deckImageUrl))
-                                ),
-                                new TextDisplayProperties(
-                                    $"`{sharingCode}`"
-                                ),
-                                new ActionRowProperties([
-                                    CopySharingCodeComponentInteraction
-                                        .CreateCopySharingCodeButton(sharingCode)
-                                ])
-                            )
-                    ]
-                )
-            );
-
-            return;
-        }
-
-        if (type == SharingDecodeType.Text)
+        if (!type.IsCreateImageType())
         {
             throw new NotImplementedException();
         }
+
+        IDeckImageCreationService deckImageCreator = type switch
+        {
+            SharingDecodeType.ImageGameBackground => deckImageCreatorCollection.GameBackground,
+            SharingDecodeType.ImageSimplest => deckImageCreatorCollection.Simplest,
+            SharingDecodeType.ImageGenshincards => deckImageCreatorCollection.Genshincards,
+            _ => throw new NotImplementedException()
+        };
+
+        var stream = await deckImageCreator.CreateImageAsync(deck);
+        return new DeckDecodeRenderResult(
+            true,
+            $"{deckEmojisString} - {roleCardsString}",
+            stream,
+            null
+        );
     }
 
     private static async Task ExecuteAccountDecksAsync(

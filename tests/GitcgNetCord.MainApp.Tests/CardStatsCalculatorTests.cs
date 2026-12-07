@@ -1,4 +1,5 @@
-using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
 using HoyolabHttpClient.Models;
 using Xunit;

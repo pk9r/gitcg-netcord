@@ -4,10 +4,15 @@ using System.Text;
 using System.Text.Json;
 using GitcgNetCord.MainApp.Commands.Autocompletes;
 using GitcgNetCord.MainApp.Commands.Slash;
+using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.MainApp.Configuration;
-using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Entities.Repositories;
+using GitcgNetCord.Core.Enums;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
+using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Modules.Feats;
 using HoyolabHttpClient;
@@ -25,6 +30,7 @@ using Microsoft.Extensions.Options;
 using NetCord;
 using NetCord.Hosting.Services.ApplicationCommands;
 using NetCord.Hosting.Services.ComponentInteractions;
+using NetCord.JsonModels;
 using NetCord.Rest;
 using NetCord.Services.ApplicationCommands;
 using NetCord.Services.ComponentInteractions;
@@ -382,11 +388,15 @@ public class TcgTrackCommandsTests
         Assert.Contains("[Excluded Mode]", historyEmbed.Description);
 
         var destEmbed = TcgTrackSlashCommand.BuildDestinationsEmbed([
-            new MatchTrackingDestination { DestinationId = 111, GuildId = 0, HoyolabAccount = account },
-            new MatchTrackingDestination { DestinationId = 222, GuildId = 333, HoyolabAccount = account }
+            new MatchTrackingDestination { DestinationId = 111, GuildId = 0, DestinationType = MatchTrackingDestinationType.DirectMessage, HoyolabAccount = account },
+            new MatchTrackingDestination { DestinationId = 222, GuildId = 333, DestinationType = MatchTrackingDestinationType.Thread, HoyolabAccount = account },
+            new MatchTrackingDestination { DestinationId = 444, GuildId = 333, DestinationType = MatchTrackingDestinationType.Channel, HoyolabAccount = account }
         ]);
         Assert.Contains("Direct Messages", destEmbed.Description);
+        Assert.Contains("Server Channels", destEmbed.Description);
+        Assert.Contains("Server Threads", destEmbed.Description);
         Assert.Contains("<#222>", destEmbed.Description);
+        Assert.Contains("<#444>", destEmbed.Description);
     }
 
     [Fact]
@@ -553,5 +563,96 @@ public class TcgTrackCommandsTests
         Assert.False(await TcgTrackSlashCommand.CanManageThreadSubscriptionAsync(
             destinationService, reportService, threadId, botId, unrelatedUserId
         ));
+    }
+
+    [Fact]
+    public async Task GuildChannelSubscriptionRouting_EnforcesApprovalCrossGuildAndUserIsolation()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        const ulong guildId = 7777;
+        const ulong otherGuildId = 8888;
+        const ulong userAId = 1001;
+        const ulong userBId = 1002;
+        const ulong approvedChannelId = 4001;
+        const ulong unapprovedChannelId = 4002;
+        const ulong reportParentId = 4003;
+        const ulong approvedThreadId = 4004;
+
+        var accountA = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = userAId,
+            GameRoleId = "800000001",
+            Region = "os_asia",
+            IsMatchTrackingEnabled = true
+        };
+        var accountB = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = userBId,
+            GameRoleId = "800000002",
+            Region = "os_asia",
+            IsMatchTrackingEnabled = true
+        };
+
+        dbContext.DiscordUsers.AddRange(new DiscordUser { Id = userAId }, new DiscordUser { Id = userBId });
+        dbContext.HoyolabAccounts.AddRange(accountA, accountB);
+        dbContext.DiscordMatchTrackingChannels.Add(new DiscordMatchTrackingChannel { Id = approvedChannelId, GuildId = guildId });
+        dbContext.DiscordDailyReportChannels.Add(new DiscordDailyReportChannel { Id = reportParentId, GuildId = guildId });
+        await dbContext.SaveChangesAsync();
+
+        var destinationService = new MatchTrackingDestinationService(dbContext);
+        var reportService = new DiscordDailyReportService(dbContext);
+        var restClient = new RestClient();
+
+        var approvedChannel = new TextGuildChannel(new JsonChannel { Id = approvedChannelId, Type = ChannelType.TextGuildChannel }, guildId, restClient);
+        var unapprovedChannel = new TextGuildChannel(new JsonChannel { Id = unapprovedChannelId, Type = ChannelType.TextGuildChannel }, guildId, restClient);
+        var foreignChannel = new TextGuildChannel(new JsonChannel { Id = approvedChannelId, Type = ChannelType.TextGuildChannel }, otherGuildId, restClient);
+        var forumChannel = new ForumGuildChannel(new JsonChannel { Id = 4099, Type = ChannelType.ForumGuildChannel }, guildId, restClient);
+        var ownedThread = new PublicGuildThread(new JsonChannel { Id = approvedThreadId, GuildId = guildId, ParentId = reportParentId, OwnerId = userAId, Type = ChannelType.PublicGuildThread }, restClient);
+
+        // DM explicit channel rejection
+        Assert.NotNull(TcgTrackSlashCommand.ValidateExplicitChannelInDmContext(isDmContext: true, approvedChannel));
+        Assert.Null(TcgTrackSlashCommand.ValidateExplicitChannelInDmContext(isDmContext: true, null));
+        Assert.Null(TcgTrackSlashCommand.ValidateExplicitChannelInDmContext(isDmContext: false, approvedChannel));
+
+        // Cross-guild, unapproved, and forum channels are rejected
+        var foreignMsg = await TcgTrackSlashCommand.SubscribeGuildTargetAsync(destinationService, reportService, accountA, userAId, guildId, foreignChannel);
+        Assert.Contains("does not belong to this server", foreignMsg);
+
+        var unapprovedMsg = await TcgTrackSlashCommand.SubscribeGuildTargetAsync(destinationService, reportService, accountA, userAId, guildId, unapprovedChannel);
+        Assert.Contains("/server match-channel add", unapprovedMsg);
+
+        var forumMsg = await TcgTrackSlashCommand.SubscribeGuildTargetAsync(destinationService, reportService, accountA, userAId, guildId, forumChannel);
+        Assert.Contains("approved match-tracking channel", forumMsg);
+
+        // Both User A and User B can subscribe directly to the approved guild channel
+        var subAMsg = await TcgTrackSlashCommand.SubscribeGuildTargetAsync(destinationService, reportService, accountA, userAId, guildId, approvedChannel);
+        var subBMsg = await TcgTrackSlashCommand.SubscribeGuildTargetAsync(destinationService, reportService, accountB, userBId, guildId, approvedChannel);
+        Assert.Contains($"<#{approvedChannelId}>", subAMsg);
+        Assert.Contains($"<#{approvedChannelId}>", subBMsg);
+
+        var activeA = await destinationService.GetActiveDestinationsForAccountAsync(accountA.Id);
+        var activeB = await destinationService.GetActiveDestinationsForAccountAsync(accountB.Id);
+        Assert.Single(activeA);
+        Assert.Equal(MatchTrackingDestinationType.Channel, activeA[0].DestinationType);
+        Assert.Single(activeB);
+        Assert.Equal(MatchTrackingDestinationType.Channel, activeB[0].DestinationType);
+
+        // User A unsubscribing removes only User A's subscription in the shared channel
+        var unsubAMsg = await TcgTrackSlashCommand.UnsubscribeGuildTargetAsync(destinationService, reportService, accountA, userAId, guildId, approvedChannel);
+        Assert.Contains("Successfully unsubscribed", unsubAMsg);
+        Assert.Empty(await destinationService.GetActiveDestinationsForAccountAsync(accountA.Id));
+        Assert.Single(await destinationService.GetActiveDestinationsForAccountAsync(accountB.Id));
+
+        // Thread routing still works and rejects non-owners
+        var deniedThreadMsg = await TcgTrackSlashCommand.SubscribeGuildTargetAsync(destinationService, reportService, accountB, userBId, guildId, ownedThread);
+        Assert.Contains("Only the owner or an existing subscriber", deniedThreadMsg);
+
+        var okThreadMsg = await TcgTrackSlashCommand.SubscribeGuildTargetAsync(destinationService, reportService, accountA, userAId, guildId, ownedThread);
+        Assert.Contains($"<#{approvedThreadId}>", okThreadMsg);
+        var activeThreadA = await destinationService.GetActiveDestinationsForAccountAsync(accountA.Id);
+        Assert.Single(activeThreadA);
+        Assert.Equal(MatchTrackingDestinationType.Thread, activeThreadA[0].DestinationType);
     }
 }

@@ -2,7 +2,7 @@
 
 # Quản trị Server (`/server`)
 
-Cấu hình các tính năng cấp server cho **Fischl TCG Bot** (`gitcg-netcord`), bao gồm kênh tự động giải mã deck code, kênh cha được phép tạo thread nhận báo cáo/thông báo trận đấu và liên kết mời (invite URL) công khai của server.
+Cấu hình các tính năng cấp server cho **Fischl TCG Bot** (`gitcg-netcord`), bao gồm kênh tự động giải mã deck code, kênh cha được phép tạo thread nhận báo cáo/thông báo trận đấu, kênh nhận thông báo trận đấu trực tiếp và liên kết mời (invite URL) công khai của server.
 
 > **Điều kiện & Quyền hạn:**
 > - Toàn bộ lệnh `/server` **chỉ hoạt động bên trong Server Discord** (không dùng trong DM).
@@ -21,6 +21,7 @@ Hiển thị bảng tổng hợp riêng tư (ephemeral) gồm:
 - **Server Invite URL** đang cấu hình (và thời điểm cập nhật gần nhất)
 - Danh sách **Card Code Channels** đã đăng ký (kèm kiểu ảnh)
 - Danh sách **Daily Report Channels** đã duyệt (kèm ngày thêm)
+- Danh sách **Match Tracking Channels** đã duyệt (kèm ngày thêm)
 - Gợi ý nhanh các lệnh quản trị thường dùng
 
 ---
@@ -59,7 +60,7 @@ Khi người chơi chạy `/card-snapshot report list` trong DM, bot có thể g
 
 ## 4. Quản lý Kênh Cha cho Thread Báo cáo & Theo dõi Trận (`/server report-channel`)
 
-Để tránh làm loãng kênh chat chung, người chơi không thể đăng ký `/card-snapshot report` hay `/tcg-track` trực tiếp vào kênh thường. Thay vào đó, quản trị viên duyệt một hoặc nhiều **kênh cha (parent channels)**, rồi thành viên sẽ tạo hoặc mở **Discord Thread** bên dưới các kênh đó để đăng ký nhận thông báo.
+Để giữ các kênh báo cáo gọn gàng, việc đăng ký `/card-snapshot report` và đăng ký theo Thread của `/tcg-track` sử dụng **Discord Thread** tạo bên dưới các **kênh cha (parent channels)** do quản trị viên duyệt.
 
 | Lệnh con | Tham số | Mô tả |
 | :--- | :--- | :--- |
@@ -71,8 +72,22 @@ Khi người chơi chạy `/card-snapshot report list` trong DM, bot có thể g
 
 ---
 
+## 5. Quản lý Kênh Nhận Thông báo Trận Trực tiếp (`/server match-channel`)
+
+Nếu bạn muốn thành viên nhận thông báo trận `/tcg-track` trực tiếp vào một kênh chung trong server (ví dụ `#match-feed`) mà không cần tạo Thread, hãy duyệt một hoặc nhiều kênh văn bản / thông báo chuẩn:
+
+| Lệnh con | Tham số | Mô tả |
+| :--- | :--- | :--- |
+| `/server match-channel add` | `[channel:<#kênh>]` | Duyệt một kênh text hoặc announcement chuẩn để thành viên dùng trực tiếp với `/tcg-track subscribe` (mặc định là kênh hiện tại; không nhận thread, forum, voice hoặc category). |
+| `/server match-channel remove` | `[channel:<#kênh>]` | Hủy duyệt kênh theo dõi trận trực tiếp (mặc định là kênh hiện tại) và tự động vô hiệu hóa các đăng ký đang trỏ tới kênh đó. |
+| `/server match-channel list` | — | Liệt kê tất cả kênh nhận thông báo trận trực tiếp đang được duyệt trong server. |
+
+> **Mẹo:** Đảm bảo bot có quyền **View Channel**, **Send Messages** và **Embed Links** tại kênh đã duyệt. Thành viên vẫn có thể đăng ký từ kênh khác bằng `/tcg-track subscribe channel:<#match-feed>` ngay cả khi kênh feed tắt quyền gửi tin nhắn của thành viên.
+
+---
+
 ## Trang liên quan
 
 - [Tra cứu Bộ bài & Lá bài](Deck-and-Card-Lookup-vi) — Cách tính năng tự nhận diện deck code hoạt động với thành viên
 - [Thống kê Thẻ & Báo cáo hằng ngày](Card-Stats-and-Reports-vi) — Cách thành viên đăng ký báo cáo hằng ngày trong Thread với `/card-snapshot report subscribe`
-- [Theo dõi Trận đấu TCG](TCG-Match-Tracking-vi) — Cách thành viên đăng ký thông báo trận đấu trong Thread với `/tcg-track subscribe`
+- [Theo dõi Trận đấu TCG](TCG-Match-Tracking-vi) — Cách thành viên đăng ký nhận thông báo trận đấu trong kênh được duyệt hoặc Thread với `/tcg-track subscribe`

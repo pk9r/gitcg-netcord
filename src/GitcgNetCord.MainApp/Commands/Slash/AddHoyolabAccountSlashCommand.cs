@@ -1,5 +1,6 @@
-﻿using GitcgNetCord.MainApp.Commands.Interactions;
-using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.MainApp.Commands.Interactions;
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
 using HoyolabHttpClient;
 using HoyolabHttpClient.Responses.GameRecordCard;

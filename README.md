@@ -26,7 +26,7 @@ Discord Bot & .NET Aspire application for **Genshin Impact Genius Invokation TCG
 
 ## 2. ⚙️ Core Libraries & APIs
 
-- [.NET 11 & .NET Aspire 17.0](https://learn.microsoft.com/dotnet/aspire/): Distributed app orchestration, health checks, and OpenTelemetry defaults.
+- [.NET 11 & .NET Aspire 17.0.1](https://learn.microsoft.com/dotnet/aspire/): Distributed app orchestration, health checks, and OpenTelemetry defaults.
 - [NetCord](https://github.com/NetCordDev/NetCord): Discord gateway & slash/component interaction framework.
 - [SkiaSharp](https://github.com/mono/SkiaSharp): Native cross-platform deck & card image rendering (`SkiaSharp.NativeAssets.Linux.NoDependencies`).
 - [Entity Framework Core (Npgsql)](https://www.npgsql.org/efcore/) & [Redis](https://redis.io/): PostgreSQL persistence and Redis `HybridCache` distributed caching.
@@ -52,7 +52,7 @@ This repository is released under the [MIT License](LICENSE).
 ### Prerequisites
 
 - [.NET 11 SDK](https://dotnet.microsoft.com/download) (`11.0.x`)
-- Container runtime (Docker / Podman) for local PostgreSQL (`postgres:17.6`) and Redis orchestrated by `.NET Aspire`
+- Container runtime (Docker / Podman) for local PostgreSQL (Aspire default `postgres:18.3`) and Redis orchestrated by `.NET Aspire`
 - [EF Core CLI](https://learn.microsoft.com/ef/core/cli/dotnet) (`dotnet-ef`) for schema migrations
 
 ### Running Locally with .NET Aspire
@@ -76,7 +76,7 @@ This repository is released under the [MIT License](LICENSE).
    | `OPENBAO_MOUNT` | `VAULT_MOUNT` | `secret` |
    | `OPENBAO_PATH` | `VAULT_PATH` | `bot` |
 
-   In `src/AppHost/AppHost.cs`, you can also set `AppBuilderOptions:UseRemotePostgres` or `AppBuilderOptions:UseRemoteRedis` to `true` (with matching connection strings `gitcgnetcorddb` / `redis`) instead of local Aspire-managed containers.
+   In `src/AppHost/AppHost.cs`, you can also set `AppBuilderOptions:UseRemotePostgres` or `AppBuilderOptions:UseRemoteRedis` to `true` (with matching connection strings `gitcgnetcorddb` / `redis`) instead of local Aspire-managed containers. Note that Aspire 17 uses PostgreSQL `18.3` by default (mounting `/var/lib/postgresql` rather than the pre-18 `/var/lib/postgresql/data` layout), so existing local PostgreSQL 17 dev volumes must be recreated or migrated if switching from an older local volume.
 
 2. Start the AppHost:
 

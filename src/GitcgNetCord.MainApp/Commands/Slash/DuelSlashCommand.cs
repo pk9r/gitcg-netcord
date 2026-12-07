@@ -1,3 +1,4 @@
+using GitcgNetCord.Core.Enums;
 using GitcgNetCord.MainApp.Enums;
 using NetCord;
 using NetCord.Rest;

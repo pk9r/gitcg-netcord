@@ -1,3 +1,5 @@
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
