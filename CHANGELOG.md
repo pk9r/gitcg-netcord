@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-08
+
+*(Accompanied by the coordinated standalone MatchTracker release **`tracker-v1.1.0`**.)*
+
+### Upgrade & Migration Notes
+
+- **Database Migration (`20261207161114_UseGameUidForTrackedMatches`)**: Replaces `HoyolabAccountId` and `DiscordUserId` on `TrackedMatches` with `GameUid` and `Region` (indexed by `(GameUid, MatchTimeUtc)` and `(GameUid, IsStatsIncluded, MatchTimeUtc)`), backfilling existing rows from `HoyolabAccounts` (`GameRoleId`, `Region`, including soft-deleted accounts) and cleaning up any orphaned rows without a resolvable `GameUid`. Because both `GitcgNetCord.MainApp` and `GitcgNetCord.MatchTracker` read and write `TrackedMatches`, apply the migration and upgrade both containers together to `release-v3.1.0` and `tracker-v1.1.0`:
+  ```powershell
+  dotnet ef database update --project src/GitcgNetCord.MainApp --startup-project src/GitcgNetCord.MainApp
+  ```
+  *(For dedicated Docker/database servers without the .NET SDK, generate an idempotent SQL script via `dotnet ef migrations script --idempotent` and apply with `psql`.)*
+
+### Changed
+
+- **UID-Keyed `TrackedMatches` Persistence & Deduplication (`store-tracked-matches-by-game-uid`)**:
+  - Decoupled `TrackedMatches` storage from Discord user IDs and `HoyolabAccountId` UUIDs by storing `GameUid` and `Region` directly on `TrackedMatch` (`AppDbContext`, `TrackedMatchService`, `MatchTrackingProcessor`, `UserDashboardService`, `TcgTrackSlashCommand`, `DashboardComponentInteraction`, `MatchTypeAutocompleteProvider`). Re-linking a HoYoLAB account or switching Discord accounts preserves all previously tracked matches and statistics for that game UID.
+  - Added position-aware deduplication (`occurrenceIndex`) in `TrackedMatchService.RecordMatchAsync` and `MatchTrackingProcessor` so multiple Discord users polling the same game UID share a single `TrackedMatch` record per match while still preserving consecutive identical matches played within the same minute and delivering notifications to every subscriber's destinations.
+  - Updated `[Exclude from Stats]` / `[Restore to Stats]` authorization (`TrackedMatchService.ToggleStatsInclusionAsync`, `TcgTrackToggleComponentInteraction`) to allow any Discord user with an active (non-deleted) `HoyolabAccount` linked to the match's `GameUid`, rendering updated embeds directly from `TrackedMatch.GameUid` and `TrackedMatch.Region`.
+  - Updated bilingual player wiki guides (`docs/wiki/TCG-Match-Tracking.md`, `docs/wiki/TCG-Match-Tracking-vi.md`).
+
 ## [3.0.0] - 2026-12-07
 
 *(Accompanied by the inaugural standalone MatchTracker release **`tracker-v1.0.0`**.)*
@@ -235,7 +255,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial `1.0.0` release (merged `dev` via PR #5).
 
-[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.0.0...dev
+[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.1.0...dev
+[3.1.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.0.0...release-v3.1.0
 [3.0.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.3.0...release-v3.0.0
 [2.3.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.2.0...release-v2.3.0
 [2.2.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.1.1...release-v2.2.0

@@ -45,7 +45,7 @@ Match notifications can be delivered to **Direct Messages (DMs)**, **approved di
 | `/tcg-track unsubscribe` | `[account:<UID>]` `[channel:<#channel\|#thread>]` | DM, Server Channel, or Server Thread | Removes notifications for your UID from the current DM or the targeted server channel/thread (for threads, the same thread permission rules apply). |
 | `/tcg-track destinations` | — | Server, Thread, or DM | Ephemeral summary listing all your active Direct Message, Server Channel, and Server Thread match notification destinations. |
 
-> **Automatic Cleanup:** If a DM, channel, or thread becomes inaccessible (`Forbidden` or `NotFound`), if an admin removes an approved direct channel via `/server match-channel remove`, or if you remove the HoYoLAB account via `/hoyolab remove`, the bot automatically disables affected destinations while preserving past `TrackedMatches` history.
+> **Automatic Cleanup:** If a DM, channel, or thread becomes inaccessible (`Forbidden` or `NotFound`), if an admin removes an approved direct channel via `/server match-channel remove`, or if you remove the HoYoLAB account via `/hoyolab remove`, the bot automatically disables affected destinations while preserving past `TrackedMatches` history. Because tracked matches are stored by in-game UID rather than your Discord user ID, re-linking the same UID (even on a different Discord account) keeps all previously recorded match history and stats intact.
 
 ---
 
@@ -60,7 +60,7 @@ Not every TCG mode belongs in competitive win-rate statistics (for example, casu
 - **Behavior for whitelisted modes:**
   - Sends a Discord notification embed (`Victory` / `Defeat`, both character lineups, match mode, server timestamp, and UID).
   - Counts toward `/tcg-track stats` by default (`Included in tracked statistics`).
-  - Includes an interactive **Exclude from Stats** button underneath the embed so the owning user can exclude an unwanted match (for instance, a casual `Teammate Invitation` game) at any time, turning the button into **Restore to Stats** to re-include it later.
+  - Includes an interactive **Exclude from Stats** button underneath the embed so any Discord user currently linked to that UID can exclude an unwanted match (for instance, a casual `Teammate Invitation` game) at any time, turning the button into **Restore to Stats** to re-include it later.
 - **Behavior for non-whitelisted modes:**
   - Still delivers the Discord notification embed (`Excluded from statistics (mode not tracked)`) so you see every new match, without counting it toward `/tcg-track stats` (and without a toggle button).
 
