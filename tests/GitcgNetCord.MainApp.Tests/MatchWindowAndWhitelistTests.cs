@@ -1,4 +1,6 @@
+using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.MainApp.Configuration;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
 using HoyolabHttpClient.Responses.GcgBasicInfo;
 using Microsoft.Extensions.Options;

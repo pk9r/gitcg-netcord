@@ -1,6 +1,8 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.Drawing;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
+using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using NetCord.Gateway;
 using NetCord.Hosting.Gateway;

@@ -14,24 +14,39 @@ Tất cả lệnh dành cho người chơi đều dùng được trong **cả Se
 
 | Ngữ cảnh | Lệnh hỗ trợ | Ghi chú |
 | :--- | :--- | :--- |
-| **Kênh Server Discord** | `/ping`, `/deck`, `/tcg-card`, `/tcg`, `/card`, `/hoyolab *`, `/card-snapshot save\|list\|daily\|delete`, `/tcg-track enable\|disable\|destinations\|stats\|history` | Kênh được admin bật nhận diện code sẽ tự động giải mã deck code khi bạn gửi tin nhắn (`/server *` yêu cầu quyền `ManageGuild`) |
+| **Kênh Server Discord** | `/dashboard`, `/ping`, `/deck`, `/tcg-card`, `/tcg`, `/card`, `/hoyolab *`, `/card-snapshot save\|list\|daily\|delete`, `/tcg-track enable\|disable\|subscribe\|unsubscribe\|destinations\|stats\|history` | Tự động giải mã deck code và đăng ký trực tiếp `/tcg-track subscribe` yêu cầu kênh đã được admin server cấu hình (`/server *` cần quyền `ManageGuild`) |
 | **Thread trong Server** | Toàn bộ lệnh trên + `/card-snapshot report subscribe\|unsubscribe\|list`, `/tcg-track subscribe\|unsubscribe` | Đăng ký báo cáo và thông báo trận theo Thread yêu cầu kênh cha đã được admin server duyệt |
 | **Tin nhắn riêng (DM)** | Toàn bộ lệnh người chơi + `/card-snapshot report subscribe\|unsubscribe\|list`, `/tcg-track subscribe\|unsubscribe` | Hãy bật **"Allow direct messages from server members"** trong cài đặt riêng tư Discord để nhận báo cáo và thông báo trận qua DM |
 
 ---
 
-## 2. Kiểm tra nhanh (`/ping`)
+## 2. Bắt đầu nhanh với `/dashboard` (Khuyên dùng)
+
+Chạy `/dashboard` ở bất kỳ đâu (kênh server, thread hoặc DM) để mở **bảng điều khiển tương tác riêng tư (ephemeral)** tổng hợp toàn bộ trạng thái và điều hướng nhanh các tính năng tại một chỗ:
+
+- **Overview**: Hiển thị UID HoYoLAB đang active, trạng thái daily snapshot & báo cáo, trạng thái theo dõi trận đấu và các nút mở nhanh Card Stats, Match Stats, Recent Replays.
+- **Accounts**: Chuyển tài khoản active bằng menu chọn, liên kết tài khoản mới, cập nhật UID/token hoặc xóa tài khoản.
+- **Snapshots & Reports**: Bật/tắt chụp snapshot tự động lúc 04:00 sáng, lưu hoặc xóa mốc custom, và cấu hình nhận báo cáo qua DM hoặc thread server.
+- **Match Tracking**: Bật/tắt theo dõi trận đấu, đăng ký/hủy kênh nhận thông báo, và xem thống kê hoặc lịch sử trận đã track.
+- **Lookup & Play**: Mở modal giải mã nhanh deck code và danh sách phím tắt bấm trực tiếp tới `/deck`, `/tcg-card`, `/duel`, `/tcg`.
+
+> Các kết quả mở từ `/dashboard` (`Card Stats`, `Match Stats`, `Match History`, `Recent Replays`, `Quick Decode Deck`) sẽ gửi dưới dạng tin nhắn riêng tư bên dưới, kèm nút **Share to Channel** khi dùng trong server nếu bạn muốn chia sẻ công khai.
+
+---
+
+## 3. Kiểm tra nhanh (`/ping`)
 
 Dùng `/ping` bất cứ lúc nào để kiểm tra bot có đang trực tuyến và phản hồi bình thường hay không. Bot sẽ trả lời `Pong!`.
 
 ---
 
-## 3. Phân biệt lệnh dùng ngay và lệnh cần liên kết HoYoLAB
+## 4. Phân biệt lệnh dùng ngay và lệnh cần liên kết HoYoLAB
 
 ### Dùng ngay (Không cần tài khoản HoYoLAB)
 
 | Lệnh | Công dụng | Chi tiết |
 | :--- | :--- | :--- |
+| `/dashboard` | Mở bảng điều khiển tổng hợp trạng thái và điều hướng tính năng | — |
 | `/deck` | Vẽ ảnh bộ bài từ mã chia sẻ (sharing code) | [Tra cứu Bộ bài & Lá bài](Deck-and-Card-Lookup-vi) |
 | `/tcg-card` | Tra cứu chi phí xúc xắc và mô tả lá bài hành động | [Tra cứu Bộ bài & Lá bài](Deck-and-Card-Lookup-vi) |
 | `/tcg uid:<UID>` | Xem lịch sử trận đấu TCG gần đây theo UID công khai | [Quản lý Tài khoản HoYoLAB](HoYoLAB-Account-Management-vi) |

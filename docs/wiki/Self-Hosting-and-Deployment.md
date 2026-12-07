@@ -29,20 +29,24 @@ This guide covers deploying **gitcg-netcord** (**Fischl TCG Bot**) on a **Bot Se
 
 ---
 
-## 2. Docker Image & Runtime Overview
+## 2. Docker Images & Runtime Overview
 
-Pre-built images are published by [`.github/workflows/docker-release.yml`](https://github.com/pk9r/gitcg-netcord/blob/main/.github/workflows/docker-release.yml) to GitHub Container Registry:
+Starting in `v3.0.0`, the deployment consists of two container images sharing the same PostgreSQL database, Redis cache, and Discord bot token (while bot updates no longer interrupt periodic match polling):
 
-| Property | Value |
-| :--- | :--- |
-| **Registry Image** | `ghcr.io/pk9r/gitcg-netcord` |
-| **Tags** | `release-v<major>.<minor>.<patch>` (recommended to pin) or `latest` (stable non-prerelease releases) |
-| **Architecture** | `linux/amd64` |
-| **Base Runtime** | `mcr.microsoft.com/dotnet/aspnet:11.0-alpine` |
-| **Container User** | Non-root (`$APP_UID`) |
-| **Exposed Ports** | `8080` (HTTP), `8081` (HTTPS) |
+1. **Bot (`GitcgNetCord.MainApp`)** — published by [`.github/workflows/docker-release.yml`](https://github.com/pk9r/gitcg-netcord/blob/main/.github/workflows/docker-release.yml) for slash commands, `/dashboard`, interactions, SkiaSharp image rendering, and daily/version snapshots.
+2. **MatchTracker (`GitcgNetCord.MatchTracker`)** — published by [`.github/workflows/tracker-release.yml`](https://github.com/pk9r/gitcg-netcord/blob/main/.github/workflows/tracker-release.yml) as a lightweight Gateway-free REST worker for periodic HoYoLAB match-tracking polling and notifications (`/tcg-track`). *(Optional only if you do not enable `/tcg-track` polling.)*
 
-Native SkiaSharp rendering assets (`SkiaSharp.NativeAssets.Linux.NoDependencies`) are bundled in the image, so no extra system graphics packages are required.
+| Property | Bot (`MainApp`) | MatchTracker (`MatchTracker`) |
+| :--- | :--- | :--- |
+| **Registry Image** | `ghcr.io/pk9r/gitcg-netcord` | `ghcr.io/pk9r/gitcg-netcord-tracker` |
+| **Tags** | `release-v<major>.<minor>.<patch>` (recommended to pin) or `latest` | `tracker-v<major>.<minor>.<patch>` (recommended to pin) or `latest` |
+| **Architecture** | `linux/amd64` | `linux/amd64` |
+| **Base Runtime** | `mcr.microsoft.com/dotnet/aspnet:11.0-alpine` | `mcr.microsoft.com/dotnet/aspnet:11.0-alpine` |
+| **Container User** | Non-root (`$APP_UID`) | Non-root (`$APP_UID`) |
+| **Exposed Ports** | `8080` (HTTP), `8081` (HTTPS) | `8080` (HTTP), `8081` (HTTPS) |
+| **Discord Connection** | Gateway WebSocket + REST | REST only (no Gateway WebSocket) |
+
+Native SkiaSharp rendering assets (`SkiaSharp.NativeAssets.Linux.NoDependencies`) are bundled in the `MainApp` image, so no extra system graphics packages are required.
 
 ---
 
@@ -64,11 +68,11 @@ Configuration is loaded using standard ASP.NET Core configuration providers (env
 | :--- | :--- |
 | `ASPNETCORE_ENVIRONMENT` | Standard ASP.NET Core environment name (defaults to `Production` in container images). |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional OpenTelemetry OTLP collector endpoint for metrics, logs, and traces. |
-| `Discord__OperatorUserIds__0` *(and `__1`, ...)* | Optional Discord user IDs (or comma-separated string) authorized to run operator commands like `/update-emojis` in addition to the Discord application owner and accepted team members. |
-| `Discord__DevRoleId` | Optional guild role ID authorized to run operator commands inside a guild (defaults to `1236343128336629780`). |
-| `MatchTracking__PollingIntervalMinutes` | Interval in minutes between HoYoLAB match-tracking polling cycles (`1`–`1440`, default `5`). |
-| `MatchTracking__AccountThrottleMs` | Delay in milliseconds between consecutive tracked accounts during a poll cycle (`0`–`60000`, default `1500`). |
-| `MatchTracking__WhitelistedMatchTypes__0` *(and `__1`, `__2`, ...)* | Optional override for statistics-eligible `MatchType` values (defaults to `Matching Mode`, `Arena of Champions`, `Teammate Invitation`). |
+| `Discord__OperatorUserIds__0` *(and `__1`, ...)* | Optional Discord user IDs (or comma-separated string) authorized to run operator commands like `/update-emojis` in addition to the Discord application owner and accepted team members (`bot` only). |
+| `Discord__DevRoleId` | Optional guild role ID authorized to run operator commands inside a guild (`bot` only, defaults to `1236343128336629780`). |
+| `MatchTracking__PollingIntervalMinutes` | Interval in minutes between HoYoLAB match-tracking polling cycles (`1`–`1440`, default `5`, used by `match-tracker`). |
+| `MatchTracking__AccountThrottleMs` | Delay in milliseconds between consecutive tracked accounts during a poll cycle (`0`–`60000`, default `1500`, used by `match-tracker`). |
+| `MatchTracking__WhitelistedMatchTypes__0` *(and `__1`, `__2`, ...)* | Optional override for statistics-eligible `MatchType` values (defaults to `Matching Mode`, `Arena of Champions`, `Teammate Invitation`; keep identical across `bot` and `match-tracker` if customized). |
 
 *(Note: Auto-decoding card-code channels are persisted in PostgreSQL and managed dynamically per server via `/server cardcode add|remove|list`; `CardCodeModuleOptions:CardCodeChannels` is obsolete and unused.)*
 
@@ -98,24 +102,33 @@ At startup (`AddOpenBaoConfiguration()`), the bot reads secrets from OpenBao **b
 
 ## 4. Example Docker Compose (Bot Server)
 
-On your **Bot Server**, create a `docker-compose.yml` running only the `bot` service and pointing it to your separate Database & Redis server (adjust the pinned image tag, `<db-server-ip>`, credentials, and optional OpenBao variables as needed):
+On your **Bot Server**, create a `docker-compose.yml` running both `bot` and `match-tracker` services and pointing them to your separate Database & Redis server (adjust the pinned image tags, `<db-server-ip>`, credentials, and optional OpenBao variables as needed):
 
 ```yaml
+x-shared-env: &shared-env
+  ASPNETCORE_ENVIRONMENT: Production
+  Discord__Token: "<your-discord-bot-token>"
+  ConnectionStrings__gitcgnetcorddb: "Host=<db-server-ip>;Port=5432;Database=gitcgnetcord;Username=gitcgnetcord;Password=<pg-password>;Ssl Mode=Require"
+  ConnectionStrings__redis: "<db-server-ip>:6379,password=<redis-password>,abortConnect=false"
+  # Optional OpenBao KV v2 (omit Discord__Token / ConnectionStrings__* above if stored in OpenBao):
+  # OPENBAO_ADDR: "https://openbao.example.com"
+  # OPENBAO_ROLE_ID: "<role-id>"
+  # OPENBAO_SECRET_ID: "<secret-id>"
+  # OPENBAO_MOUNT: "secret"
+  # OPENBAO_PATH: "bot"
+
 services:
   bot:
     image: ghcr.io/pk9r/gitcg-netcord:latest
     restart: unless-stopped
     environment:
-      ASPNETCORE_ENVIRONMENT: Production
-      Discord__Token: "<your-discord-bot-token>"
-      ConnectionStrings__gitcgnetcorddb: "Host=<db-server-ip>;Port=5432;Database=gitcgnetcord;Username=gitcgnetcord;Password=<pg-password>;Ssl Mode=Require"
-      ConnectionStrings__redis: "<db-server-ip>:6379,password=<redis-password>,abortConnect=false"
-      # Optional OpenBao KV v2 (omit Discord__Token / ConnectionStrings__* above if stored in OpenBao):
-      # OPENBAO_ADDR: "https://openbao.example.com"
-      # OPENBAO_ROLE_ID: "<role-id>"
-      # OPENBAO_SECRET_ID: "<secret-id>"
-      # OPENBAO_MOUNT: "secret"
-      # OPENBAO_PATH: "bot"
+      <<: *shared-env
+
+  match-tracker:
+    image: ghcr.io/pk9r/gitcg-netcord-tracker:latest
+    restart: unless-stopped
+    environment:
+      <<: *shared-env
 ```
 
 *(Running everything on a single host instead? Combine the `postgres` and `redis` services from [Database & Redis Setup](Database-and-Redis-Setup#option-a-docker-compose-on-the-database-server) into the same Compose file using `Host=postgres` and `redis:6379`, and remove host port bindings for `5432`/`6379`.)*
@@ -123,10 +136,10 @@ services:
 ### Startup Sequence
 
 1. Confirm PostgreSQL and Redis are running on the Database Server and that EF Core migrations have been applied via SQL script ([Database & Redis Setup — Schema Migrations](Database-and-Redis-Setup#4-database-schema-migrations)).
-2. Start the bot container on the Bot Server and inspect logs:
+2. Start the containers on the Bot Server and inspect logs:
    ```bash
    docker compose up -d
-   docker compose logs -f bot
+   docker compose logs -f bot match-tracker
    ```
 3. Once the bot is `READY`, run `/update-emojis` in Discord (as the bot application owner, an accepted team member, or a configured operator) to upload character and system icons as Discord Application Emojis.
 
@@ -143,7 +156,7 @@ services:
 - **Do NOT expose ports `8080` or `8081` to the public internet.**
   The web host maps `/health`, `/alive`, and `POST /api/reports/daily/trigger` (`DailyReportEndpoints.cs`) without built-in authentication. Leave container ports unpublished in `docker-compose.yml` (the Discord bot connects outbound over WebSocket/HTTPS and needs no inbound public ports), or restrict access strictly to `127.0.0.1` / a private network behind an authenticating reverse proxy.
 - **Built-in Docker `HEALTHCHECK` (`/health` and `/alive`).**
-  In `ServiceDefaults/Extensions.cs`, `MapDefaultEndpoints()` exposes `/health` (readiness) and `/alive` (liveness) across all environments with a 5-second request timeout and no response caching. The Docker image defines a `HEALTHCHECK` probing `http://127.0.0.1:8080/health` every 30s (`--start-period=45s --retries=3`), so `docker ps` reports `healthy` once the Discord Gateway is `READY` and PostgreSQL/Redis pass, and transitions to `unhealthy` if the Discord Gateway disconnects or a dependency fails. With `restart: unless-stopped`, Docker updates the container status without killing the process; if you attach an external auto-restart watchdog (`autoheal`, Swarm, or Kubernetes `livenessProbe`), probe `/alive` for process liveness instead of `/health`. If you override the HTTP port via `ASPNETCORE_HTTP_PORTS`, override `healthcheck` in `docker-compose.yml` to match.
+  In `ServiceDefaults/Extensions.cs`, `MapDefaultEndpoints()` exposes `/health` (readiness) and `/alive` (liveness) across all environments with a 5-second request timeout and no response caching. Both Docker images define a `HEALTHCHECK` probing `http://127.0.0.1:8080/health` every 30s (`--start-period=45s --retries=3`): `bot` reports `healthy` once the Discord Gateway is `READY` and PostgreSQL/Redis pass (transitioning to `unhealthy` if the Gateway disconnects or a dependency fails), while `match-tracker` reports `healthy` based on process readiness and PostgreSQL/Redis connectivity. With `restart: unless-stopped`, Docker updates the container status without killing the process; if you attach an external auto-restart watchdog (`autoheal`, Swarm, or Kubernetes `livenessProbe`), probe `/alive` for process liveness instead of `/health`. If you override the HTTP port via `ASPNETCORE_HTTP_PORTS`, override `healthcheck` in `docker-compose.yml` to match.
 - **HTTP-only internal serving (no HTTPS redirection).**
   `Program.cs` does not call `UseHttpsRedirection()` or `UseHsts()`, so internal probes and endpoints serve plain HTTP directly without redirect warnings. If you expose any HTTP endpoints beyond the host, terminate TLS and enforce HSTS at a reverse proxy.
 
@@ -153,8 +166,8 @@ services:
 
 1. Review [`CHANGELOG.md`](https://github.com/pk9r/gitcg-netcord/blob/main/CHANGELOG.md) and the GitHub Release notes for breaking changes or configuration updates.
 2. **On the Database Server**, back up PostgreSQL and apply any new SQL migrations from the matching release tag/commit (see [Database & Redis Setup](Database-and-Redis-Setup#4-database-schema-migrations)).
-3. **On the Bot Server**, pull the target image tag (e.g., `release-v2.1.0` or `latest`) and recreate the container:
+3. **On the Bot Server**, pull the target image tag(s) (e.g., `release-v3.0.0` / `tracker-v1.0.0` or `latest`) and recreate the updated service(s):
    ```bash
-   docker compose pull bot
-   docker compose up -d bot
+   docker compose pull bot match-tracker
+   docker compose up -d bot match-tracker
    ```

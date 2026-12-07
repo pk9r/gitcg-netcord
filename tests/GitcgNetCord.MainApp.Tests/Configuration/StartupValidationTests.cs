@@ -1,3 +1,4 @@
+using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.MainApp.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

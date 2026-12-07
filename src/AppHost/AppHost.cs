@@ -6,6 +6,10 @@ var main = builder
     .AddDotnetProject("main", "../GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj")
     .WithHttpHealthCheck("/health");
 
+var matchTracker = builder
+    .AddDotnetProject("match-tracker", "../GitcgNetCord.MatchTracker/GitcgNetCord.MatchTracker.csproj")
+    .WithHttpHealthCheck("/health");
+
 var useRemoteRedis = builder.Configuration
     .GetValue<bool>("AppBuilderOptions:UseRemoteRedis");
 if (useRemoteRedis)
@@ -19,6 +23,7 @@ if (useRemoteRedis)
             .AddConnectionString("redis");
 
         main.WithReference(redisConnectionString);
+        matchTracker.WithReference(redisConnectionString);
     }
 }
 else
@@ -28,6 +33,7 @@ else
         .WithDataVolume();
     
     main.WithReference(redis).WaitFor(redis);
+    matchTracker.WithReference(redis).WaitFor(redis);
 }
 
 var useRemotePostgres = builder.Configuration
@@ -45,6 +51,7 @@ if (useRemotePostgres)
             .AddConnectionString(postgresResourceName);
 
         main.WithReference(gitcgnetcorddbConnectionString);
+        matchTracker.WithReference(gitcgnetcorddbConnectionString);
     }
 }
 else
@@ -57,7 +64,7 @@ else
     var postgres = builder.AddPostgres(
         name: "postgresql",
         password: postgresPassword
-    ).WithImageTag("17.6");
+    );
 
     postgres
         .WithDataVolume()
@@ -67,6 +74,7 @@ else
         .AddDatabase(postgresResourceName, "gitcgnetcord");
 
     main.WithReference(gitcgnetcorddb).WaitFor(gitcgnetcorddb);
+    matchTracker.WithReference(gitcgnetcorddb).WaitFor(gitcgnetcorddb);
 }
 
 builder.Build().Run();

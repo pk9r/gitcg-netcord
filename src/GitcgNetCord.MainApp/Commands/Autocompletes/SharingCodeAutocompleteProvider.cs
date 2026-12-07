@@ -1,5 +1,7 @@
-﻿using System.Text;
+using System.Text;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using HoyolabHttpClient;
 using HoyolabHttpClient.Models;

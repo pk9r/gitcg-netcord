@@ -1,4 +1,6 @@
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
+using GitcgNetCord.Core.Models;
 using GitcgNetCord.MainApp.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;

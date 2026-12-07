@@ -1,9 +1,12 @@
 using System.Drawing;
 using System.Text;
 using GitcgNetCord.MainApp.Commands.Autocompletes;
-using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
 using HoyolabHttpClient;
 using NetCord;
@@ -45,17 +48,53 @@ public static class CardSnapshotSlashCommand
         }
 
         var cleanName = name.Trim();
-        if (cleanName.Length is < 1 or > 50)
+        var saveResult = await SaveCustomSnapshotCoreAsync(
+            hoyolab,
+            cardSnapshotService,
+            hoyolabAccount,
+            context.User.Id,
+            cleanName
+        );
+
+        if (!saveResult.Success)
         {
             await context.Interaction.ModifyResponseAsync(msg =>
             {
                 msg.AddEmbeds(new EmbedProperties()
                     .WithTitle("Error")
-                    .WithDescription("Snapshot name must be between 1 and 50 characters.")
+                    .WithDescription(saveResult.ErrorMessage!)
                     .WithColor(System.Drawing.Color.Red.ToNetCordColor())
                 );
             });
             return;
+        }
+
+        await context.Interaction.ModifyResponseAsync(msg =>
+        {
+            msg.AddEmbeds(new EmbedProperties()
+                .WithTitle("Snapshot Saved Successfully!")
+                .WithColor(System.Drawing.Color.Green.ToNetCordColor())
+                .AddFields(
+                    new EmbedFieldProperties().WithName("Snapshot Name").WithValue(cleanName).WithInline(),
+                    new EmbedFieldProperties().WithName("Total Games").WithValue(saveResult.TotalGames.ToString()).WithInline(),
+                    new EmbedFieldProperties().WithName("Total Wins").WithValue(saveResult.TotalWins.ToString()).WithInline()
+                )
+            );
+        });
+    }
+
+    internal static async Task<(bool Success, int TotalGames, int TotalWins, string? ErrorMessage)> SaveCustomSnapshotCoreAsync(
+        HoyolabHttpClientService hoyolab,
+        CardSnapshotService cardSnapshotService,
+        HoyolabAccount hoyolabAccount,
+        ulong discordUserId,
+        string name
+    )
+    {
+        var cleanName = name.Trim();
+        if (cleanName.Length is < 1 or > 50)
+        {
+            return (false, 0, 0, "Snapshot name must be between 1 and 50 characters.");
         }
 
         var authorize = new HoyolabAuthorize(
@@ -74,15 +113,7 @@ public static class CardSnapshotSlashCommand
         }
         catch (Exception ex)
         {
-            await context.Interaction.ModifyResponseAsync(msg =>
-            {
-                msg.AddEmbeds(new EmbedProperties()
-                    .WithTitle("Error")
-                    .WithDescription($"Failed to retrieve Hoyolab data: {ex.Message}")
-                    .WithColor(System.Drawing.Color.Red.ToNetCordColor())
-                );
-            });
-            return;
+            return (false, 0, 0, $"Failed to retrieve Hoyolab data: {ex.Message}");
         }
 
         var cardData = data.CardList.ToDictionary(
@@ -99,7 +130,7 @@ public static class CardSnapshotSlashCommand
 
         await cardSnapshotService.SaveSnapshotAsync(
             hoyolabAccountId: hoyolabAccount.Id,
-            discordUserId: context.User.Id,
+            discordUserId: discordUserId,
             name: cleanName,
             type: SnapshotType.UserCustom,
             totalGames: totalGames,
@@ -107,18 +138,17 @@ public static class CardSnapshotSlashCommand
             cardData: cardData
         );
 
-        await context.Interaction.ModifyResponseAsync(msg =>
-        {
-            msg.AddEmbeds(new EmbedProperties()
-                .WithTitle("Snapshot Saved Successfully!")
-                .WithColor(System.Drawing.Color.Green.ToNetCordColor())
-                .AddFields(
-                    new EmbedFieldProperties().WithName("Snapshot Name").WithValue(cleanName).WithInline(),
-                    new EmbedFieldProperties().WithName("Total Games").WithValue(totalGames.ToString()).WithInline(),
-                    new EmbedFieldProperties().WithName("Total Wins").WithValue(totalWins.ToString()).WithInline()
-                )
-            );
-        });
+        return (true, totalGames, totalWins, null);
+    }
+
+    internal static async Task SetDailySnapshotEnabledCoreAsync(
+        AppDbContext dbContext,
+        HoyolabAccount hoyolabAccount,
+        bool enabled
+    )
+    {
+        hoyolabAccount.IsDailySnapshotEnabled = enabled;
+        await dbContext.SaveChangesAsync();
     }
 
     public static async Task DailyAsync(
@@ -149,8 +179,7 @@ public static class CardSnapshotSlashCommand
             return;
         }
 
-        hoyolabAccount.IsDailySnapshotEnabled = enabled;
-        await dbContext.SaveChangesAsync();
+        await SetDailySnapshotEnabledCoreAsync(dbContext, hoyolabAccount, enabled);
 
         var statusText = enabled
             ? "Automatic daily snapshot capture at 04:00 AM (game server reset time) is now **enabled**."
@@ -277,44 +306,19 @@ public static class CardSnapshotSlashCommand
         }
 
         var cleanName = name.Trim();
-        var snapshot = await cardSnapshotService.GetSnapshotByNameAsync(hoyolabAccount.Id, cleanName);
+        var deleteResult = await DeleteCustomSnapshotCoreAsync(
+            cardSnapshotService,
+            hoyolabAccount.Id,
+            cleanName
+        );
 
-        if (snapshot == null)
+        if (!deleteResult.Success)
         {
             await context.Interaction.ModifyResponseAsync(msg =>
             {
                 msg.AddEmbeds(new EmbedProperties()
                     .WithTitle("Error")
-                    .WithDescription($"No snapshot found with name '{cleanName}'.")
-                    .WithColor(System.Drawing.Color.Red.ToNetCordColor())
-                );
-            });
-            return;
-        }
-
-        if (snapshot.SnapshotType != SnapshotType.UserCustom)
-        {
-            var typeLabel = snapshot.SnapshotType == SnapshotType.Daily ? "Daily Snapshot" : "Game Version";
-            await context.Interaction.ModifyResponseAsync(msg =>
-            {
-                msg.AddEmbeds(new EmbedProperties()
-                    .WithTitle("Error")
-                    .WithDescription($"Only custom snapshots can be deleted. You cannot delete system snapshots ({typeLabel}).")
-                    .WithColor(System.Drawing.Color.Red.ToNetCordColor())
-                );
-            });
-            return;
-        }
-
-        var deleted = await cardSnapshotService.DeleteSnapshotAsync(hoyolabAccount.Id, cleanName);
-
-        if (!deleted)
-        {
-            await context.Interaction.ModifyResponseAsync(msg =>
-            {
-                msg.AddEmbeds(new EmbedProperties()
-                    .WithTitle("Error")
-                    .WithDescription($"Failed to delete snapshot '{cleanName}'.")
+                    .WithDescription(deleteResult.ErrorMessage!)
                     .WithColor(System.Drawing.Color.Red.ToNetCordColor())
                 );
             });
@@ -329,6 +333,32 @@ public static class CardSnapshotSlashCommand
                 .WithColor(System.Drawing.Color.Green.ToNetCordColor())
             );
         });
+    }
+
+    internal static async Task<(bool Success, string? ErrorMessage)> DeleteCustomSnapshotCoreAsync(
+        CardSnapshotService cardSnapshotService,
+        Guid hoyolabAccountId,
+        string name
+    )
+    {
+        var cleanName = name.Trim();
+        var snapshot = await cardSnapshotService.GetSnapshotByNameAsync(hoyolabAccountId, cleanName);
+
+        if (snapshot == null)
+        {
+            return (false, $"No snapshot found with name '{cleanName}'.");
+        }
+
+        if (snapshot.SnapshotType != SnapshotType.UserCustom)
+        {
+            var typeLabel = snapshot.SnapshotType == SnapshotType.Daily ? "Daily Snapshot" : "Game Version";
+            return (false, $"Only custom snapshots can be deleted. You cannot delete system snapshots ({typeLabel}).");
+        }
+
+        var deleted = await cardSnapshotService.DeleteSnapshotAsync(hoyolabAccountId, cleanName);
+        return deleted
+            ? (true, null)
+            : (false, $"Failed to delete snapshot '{cleanName}'.");
     }
 
     // --- Channel Admin Subcommands ---

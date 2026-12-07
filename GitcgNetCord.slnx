@@ -7,7 +7,9 @@
     <File Path=".dockerignore" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/GitcgNetCord.Core/GitcgNetCord.Core.csproj" />
     <Project Path="src/GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj" />
+    <Project Path="src/GitcgNetCord.MatchTracker/GitcgNetCord.MatchTracker.csproj" />
     <Project Path="src/GitcgPainter/GitcgPainter.csproj">
       <Build Project="false" />
     </Project>

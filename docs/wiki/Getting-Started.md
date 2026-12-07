@@ -14,24 +14,39 @@ All player commands work in **both Discord servers and Direct Messages (DMs)** w
 
 | Context | Supported Commands | Notes |
 | :--- | :--- | :--- |
-| **Discord Server Channels** | `/ping`, `/deck`, `/tcg-card`, `/tcg`, `/card`, `/hoyolab *`, `/card-snapshot save\|list\|daily\|delete`, `/tcg-track enable\|disable\|destinations\|stats\|history` | Auto deck-code detection also runs in channels configured by server admins (`/server *` requires `ManageGuild`) |
+| **Discord Server Channels** | `/dashboard`, `/ping`, `/deck`, `/tcg-card`, `/tcg`, `/card`, `/hoyolab *`, `/card-snapshot save\|list\|daily\|delete`, `/tcg-track enable\|disable\|subscribe\|unsubscribe\|destinations\|stats\|history` | Auto deck-code detection and direct `/tcg-track subscribe` require channels configured by server admins (`/server *` requires `ManageGuild`) |
 | **Server Threads** | All commands above + `/card-snapshot report subscribe\|unsubscribe\|list`, `/tcg-track subscribe\|unsubscribe` | Thread reports and match notifications require the parent channel to be approved by a server admin |
 | **Direct Messages (DMs)** | All player commands + `/card-snapshot report subscribe\|unsubscribe\|list`, `/tcg-track subscribe\|unsubscribe` | Make sure **"Allow direct messages from server members"** is enabled in Discord Privacy Settings to receive DM reports and match alerts |
 
 ---
 
-## 2. Quick Health Check (`/ping`)
+## 2. Start with `/dashboard` (Recommended)
+
+Run `/dashboard` anywhere (server channel, thread, or DM) to open an **ephemeral interactive hub** showing your complete bot status and quick actions in one place:
+
+- **Overview**: Active HoYoLAB UID, daily snapshot & report status, match-tracking status, and one-click triggers for Card Stats, Match Stats, and Recent Replays.
+- **Accounts**: Switch your active UID from a dropdown, link a new account, update credentials, or remove an account.
+- **Snapshots & Reports**: Toggle daily 04:00 AM capture, save or delete custom milestones, and configure DM or server-thread report delivery.
+- **Match Tracking**: Toggle match polling, subscribe/unsubscribe destinations, and inspect tracked match stats or recent history.
+- **Lookup & Play**: Quick deck-code decoder modal and clickable command shortcuts for `/deck`, `/tcg-card`, `/duel`, and `/tcg`.
+
+> Results opened from `/dashboard` (`Card Stats`, `Match Stats`, `Match History`, `Recent Replays`, `Quick Decode Deck`) appear as private follow-up messages with an optional **Share to Channel** button when inside a server.
+
+---
+
+## 3. Quick Health Check (`/ping`)
 
 Use `/ping` anytime to verify that the bot is online and responding. It replies with `Pong!`.
 
 ---
 
-## 3. Commands You Can Use Immediately vs. Account Required
+## 4. Commands You Can Use Immediately vs. Account Required
 
 ### Ready to Use (No HoYoLAB Account Needed)
 
 | Command | Purpose | Details |
 | :--- | :--- | :--- |
+| `/dashboard` | Open your unified player status & feature navigation hub | — |
 | `/deck` | Render a deck image from a sharing code | [Deck & Card Lookup](Deck-and-Card-Lookup) |
 | `/tcg-card` | Look up an action card's cost and effect | [Deck & Card Lookup](Deck-and-Card-Lookup) |
 | `/tcg uid:<UID>` | View recent Genius Invokation TCG match replays for a public UID | [HoYoLAB Account Management](HoYoLAB-Account-Management) |

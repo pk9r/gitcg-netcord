@@ -102,5 +102,30 @@ public static class ServerModule
                 );
             }
         );
+
+        serverGroup.AddSubCommandGroup(
+            name: "match-channel",
+            description: "Manage approved channels for direct TCG match-tracking subscriptions.",
+            builder: matchGroup =>
+            {
+                matchGroup.AddSubCommand(
+                    name: "add",
+                    description: "Register an approved text channel for direct match-tracking subscriptions.",
+                    handler: ServerSlashCommand.MatchChannelAddAsync
+                );
+
+                matchGroup.AddSubCommand(
+                    name: "remove",
+                    description: "Unregister a direct match-tracking channel and disable its subscriptions.",
+                    handler: ServerSlashCommand.MatchChannelRemoveAsync
+                );
+
+                matchGroup.AddSubCommand(
+                    name: "list",
+                    description: "List approved direct match-tracking channels in this server.",
+                    handler: ServerSlashCommand.MatchChannelListAsync
+                );
+            }
+        );
     }
 }

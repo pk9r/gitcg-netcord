@@ -15,6 +15,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\GitcgNetCord.Core\GitcgNetCord.Core.csproj" />
     <ProjectReference Include="..\..\src\GitcgNetCord.MainApp\GitcgNetCord.MainApp.csproj" />
+    <ProjectReference Include="..\..\src\GitcgNetCord.MatchTracker\GitcgNetCord.MatchTracker.csproj" />
   </ItemGroup>
 </Project>

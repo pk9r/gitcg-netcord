@@ -1,7 +1,10 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using GitcgNetCord.MainApp.Commands.Autocompletes;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
+using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using HoyolabHttpClient;
 using NetCord.Rest;
@@ -91,17 +94,20 @@ public static class TcgSlashCommand
 
         server = GetServerValue(server, uid);
 
-        var greenColor = Color.Green.ToNetCordColor();
-        var redColor = Color.Red.ToNetCordColor();
+        var appEmojis = await context.Client.Rest
+            .GetApplicationEmojisAsync(context.Client.Id);
+        var emojis = appEmojis.ToSafeEmojiDictionary();
 
-        HoyolabHttpClient.Responses.GcgBasicInfo.Data info;
+        var replayResult = await BuildReplaysEmbedsAsync(
+            gcgBasicInfoService,
+            cardRoleService,
+            emojis,
+            server,
+            uid,
+            authorize
+        );
 
-        try
-        {
-            info = await gcgBasicInfoService
-                .GetGcgBasicInfoAsync(server, uid, authorize);
-        }
-        catch (Exception e)
+        if (!replayResult.Success)
         {
             await context.Interaction.ModifyResponseAsync(message =>
             {
@@ -109,50 +115,71 @@ public static class TcgSlashCommand
                     .WithTitle("Error")
                     .WithDescription(
                         $"""
-                         {e.Message}
+                         {replayResult.ErrorMessage}
                          If the UID is your own, use the command {accountCommand} to set up your Hoyolab account.
                          """)
-                    .WithColor(redColor)
+                    .WithColor(Color.Red.ToNetCordColor())
                 );
             });
-            
+
             return;
         }
 
-        var appEmojis = await context.Client.Rest
-            .GetApplicationEmojisAsync(context.Client.Id);
-        var emojis = appEmojis.ToSafeEmojiDictionary();
+        await context.Interaction.ModifyResponseAsync(message =>
+        {
+            message.AddEmbeds(replayResult.Embeds);
+        });
+    }
+
+    internal static async Task<(bool Success, IReadOnlyList<EmbedProperties> Embeds, string? ErrorMessage)> BuildReplaysEmbedsAsync(
+        HoyolabGcgBasicInfoService gcgBasicInfoService,
+        HoyolabCardRoleService cardRoleService,
+        IReadOnlyDictionary<string, NetCord.ApplicationEmoji> emojis,
+        string server,
+        string uid,
+        HoyolabAuthorize? authorize
+    )
+    {
+        var greenColor = Color.Green.ToNetCordColor();
+        var redColor = Color.Red.ToNetCordColor();
+
+        HoyolabHttpClient.Responses.GcgBasicInfo.Data info;
+        try
+        {
+            info = await gcgBasicInfoService
+                .GetGcgBasicInfoAsync(server, uid, authorize);
+        }
+        catch (Exception e)
+        {
+            return (false, [], e.Message);
+        }
 
         var cardRoles = await cardRoleService.GetCardRolesAsync();
 
-        await context.Interaction.ModifyResponseAsync(message =>
-        {
-            message.AddEmbeds(
-                info.Replays.Select(x => new EmbedProperties()
-                    .WithColor(x.IsWin ? greenColor : redColor)
-                    .WithTitle(x.MatchType)
-                    .AddFields(
-                        new EmbedFieldProperties()
-                            .WithName(
-                                $"{GetRoleEmojis(x.Self.Linups)} - " +
-                                $"{DisplayName(x.Self.Name, x.IsWin)}"),
-                        new EmbedFieldProperties()
-                            .WithName($"{DisplayResult(x.IsWin)}"),
-                        new EmbedFieldProperties()
-                            .WithName(
-                                $"{GetRoleEmojis(x.Opposite.Linups)} - " +
-                                $"{DisplayName(x.Opposite.Name, !x.IsWin)}")
-                    )
-                    .WithFooter(new EmbedFooterProperties()
-                        .WithText(
-                            $"{x.MatchTime.Year}/{x.MatchTime.Month:00}/{x.MatchTime.Day:00} " +
-                            $"{x.MatchTime.Hour:00}:{x.MatchTime.Minute:00}"
-                        )
-                    )
-                ));
-        });
+        var embeds = info.Replays.Select(x => new EmbedProperties()
+            .WithColor(x.IsWin ? greenColor : redColor)
+            .WithTitle(x.MatchType)
+            .AddFields(
+                new EmbedFieldProperties()
+                    .WithName(
+                        $"{GetRoleEmojis(x.Self.Linups)} - " +
+                        $"{x.Self.Name}"),
+                new EmbedFieldProperties()
+                    .WithName(x.IsWin ? "Victory" : "Defeat"),
+                new EmbedFieldProperties()
+                    .WithName(
+                        $"{GetRoleEmojis(x.Opposite.Linups)} - " +
+                        $"{x.Opposite.Name}")
+            )
+            .WithFooter(new EmbedFooterProperties()
+                .WithText(
+                    $"{x.MatchTime.Year}/{x.MatchTime.Month:00}/{x.MatchTime.Day:00} " +
+                    $"{x.MatchTime.Hour:00}:{x.MatchTime.Minute:00}"
+                )
+            )
+        ).ToList();
 
-        return;
+        return (true, embeds, null);
 
         string GetRoleEmojis(IEnumerable<string> s)
         {
@@ -164,16 +191,6 @@ public static class TcgSlashCommand
                 separator: " ",
                 values: ids.Select(id => emojis.GetEmojiOrFallback(id))
             );
-        }
-
-        string DisplayName(string name, bool isWin)
-        {
-            return $"{name}";
-        }
-
-        string DisplayResult(bool isWin)
-        {
-            return isWin ? "Victory" : "Defeat";
         }
     }
 

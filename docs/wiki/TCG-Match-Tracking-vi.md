@@ -20,7 +20,7 @@ Tự động theo dõi danh sách trận đấu Thất Thánh Triệu Hồi trê
 
 - `account` *(tùy chọn)*: UID HoYoLAB đã liên kết (có gợi ý autocomplete). Mặc định dùng tài khoản đang active.
 - **Khởi tạo mốc ban đầu (silent baseline):** Khi kích hoạt, bot lấy danh sách trận gần đây hiện có làm mốc nền trong im lặng để tránh gửi thông báo lặp cho các trận cũ.
-- **Tự động đăng ký DM mặc định:** Nếu tài khoản chưa có nơi nhận thông báo nào đang hoạt động, bot tự động đăng ký nhận qua **Tin nhắn riêng (DM)**. Nếu DM của bạn đang bị chặn, bot sẽ nhắc bạn bật **"Allow direct messages from server members"** hoặc đăng ký trong một Server Thread đã được duyệt.
+- **Tự động đăng ký DM mặc định:** Nếu tài khoản chưa có nơi nhận thông báo nào đang hoạt động, bot tự động đăng ký nhận qua **Tin nhắn riêng (DM)**. Nếu DM của bạn đang bị chặn, bot sẽ nhắc bạn bật **"Allow direct messages from server members"** hoặc đăng ký vào một kênh/thread đã được duyệt trong server.
 
 ### Tắt theo dõi (`/tcg-track disable`)
 
@@ -35,17 +35,17 @@ Tự động theo dõi danh sách trận đấu Thất Thánh Triệu Hồi trê
 
 ## 2. Quản lý Nơi nhận Thông báo (`/tcg-track subscribe`, `/tcg-track unsubscribe`, `/tcg-track destinations`)
 
-Thông báo trận mới có thể được gửi tới **Tin nhắn riêng (DM)** và/hoặc **Discord Server Thread đã được duyệt**.
+Thông báo trận mới có thể được gửi tới **Tin nhắn riêng (DM)**, **Kênh Server được duyệt trực tiếp**, và/hoặc **Discord Server Thread đã được duyệt**.
 
 > **Bước bắt buộc trước:** Hãy chạy `/tcg-track enable` cho tài khoản HoYoLAB mục tiêu trước khi đăng ký nơi nhận.
 
 | Lệnh con | Tham số | Nơi sử dụng | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| `/tcg-track subscribe` | `[account:<UID>]` | DM hoặc Server Thread hợp lệ | Đăng ký nhận thông báo trận vào DM hoặc Thread hiện tại. Trong Server Thread, kênh cha phải được admin duyệt qua `/server report-channel add`, và chỉ **chủ Thread** hoặc **người đã đăng ký trong Thread đó** (bao gồm người đang nhận báo cáo hằng ngày trong Thread do bot tạo) mới có quyền thao tác. |
-| `/tcg-track unsubscribe` | `[account:<UID>]` | DM hoặc Server Thread | Hủy nhận thông báo của UID đó tại DM hoặc Thread hiện tại (áp dụng cùng quy tắc quyền hạn trong Thread). |
-| `/tcg-track destinations` | — | Server, Thread, hoặc DM | Hiển thị riêng tư (ephemeral) tất cả các điểm nhận DM và Server Thread đang hoạt động của bạn. |
+| `/tcg-track subscribe` | `[account:<UID>]` `[channel:<#kênh\|#thread>]` | DM, Kênh Server được duyệt, hoặc Server Thread hợp lệ | Đăng ký nhận thông báo trận vào DM hiện tại, hoặc kênh/thread được chọn (mặc định là kênh hiện tại). Kênh thường phải được admin duyệt qua `/server match-channel add` (bạn có thể chọn `channel` từ kênh khác trong cùng server nếu kênh feed khóa chat). Với Server Thread, kênh cha phải được duyệt qua `/server report-channel add`, và chỉ **chủ Thread** hoặc **người đã đăng ký trong Thread đó** (bao gồm người đang nhận báo cáo hằng ngày trong Thread do bot tạo) mới có quyền thao tác. |
+| `/tcg-track unsubscribe` | `[account:<UID>]` `[channel:<#kênh\|#thread>]` | DM, Kênh Server, hoặc Server Thread | Hủy nhận thông báo cho UID của bạn tại DM hiện tại hoặc kênh/thread mục tiêu (với Thread vẫn áp dụng quy tắc quyền hạn). |
+| `/tcg-track destinations` | — | Server, Thread, hoặc DM | Hiển thị riêng tư (ephemeral) tất cả các điểm nhận theo nhóm Direct Messages, Server Channels và Server Threads đang hoạt động của bạn. |
 
-> **Tự động dọn dẹp:** Nếu DM hoặc Thread không còn truy cập được (`Forbidden` hoặc `NotFound`), hoặc bạn gỡ tài khoản qua `/hoyolab remove`, bot tự động tắt theo dõi và vô hiệu hóa nơi nhận tương ứng nhưng vẫn giữ nguyên lịch sử trận đã lưu.
+> **Tự động dọn dẹp:** Nếu DM, kênh hoặc Thread không còn truy cập được (`Forbidden` hoặc `NotFound`), khi admin gỡ kênh qua `/server match-channel remove`, hoặc khi bạn gỡ tài khoản qua `/hoyolab remove`, bot tự động vô hiệu hóa nơi nhận tương ứng nhưng vẫn giữ nguyên lịch sử trận đã lưu.
 
 ---
 
@@ -109,4 +109,4 @@ Mỗi dòng hiển thị chế độ đấu, nhãn trạng thái (`[Included]`, 
 
 - [Quản lý Tài khoản HoYoLAB](HoYoLAB-Account-Management-vi) — Liên kết, chuyển đổi hoặc gỡ tài khoản HoYoLAB an toàn
 - [Thống kê Thẻ & Báo cáo hằng ngày](Card-Stats-and-Reports-vi) — Thống kê tổng hợp theo phiên bản hoặc mốc snapshot qua `/card` và `/card-snapshot`
-- [Quản trị Server](Server-Administration-vi) — Cách admin duyệt kênh cha (`/server report-channel add`) cho thông báo trong Thread
+- [Quản trị Server](Server-Administration-vi) — Cách admin duyệt kênh nhận trực tiếp (`/server match-channel add`) và kênh cha Thread (`/server report-channel add`)

@@ -1,5 +1,6 @@
-﻿using GitcgNetCord.MainApp.Commands.Interactions;
+using GitcgNetCord.MainApp.Commands.Interactions;
 using GitcgNetCord.MainApp.Commands.Slash;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
 using NetCord;
 using NetCord.Hosting.Services.ApplicationCommands;
@@ -65,13 +66,13 @@ public static class HoyolabGcgModule
 
         tcgTrackGroup.AddSubCommand(
             name: "subscribe",
-            description: "Subscribe this thread or Direct Messages to match notifications.",
+            description: "Subscribe an approved channel, thread, or Direct Messages to match notifications.",
             handler: TcgTrackSlashCommand.SubscribeAsync
         );
 
         tcgTrackGroup.AddSubCommand(
             name: "unsubscribe",
-            description: "Unsubscribe this thread or Direct Messages from match notifications.",
+            description: "Unsubscribe a channel, thread, or Direct Messages from match notifications.",
             handler: TcgTrackSlashCommand.UnsubscribeAsync
         );
 

@@ -1,6 +1,11 @@
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Enums;
 using GitcgNetCord.MainApp.Enums;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
+using GitcgNetCord.MainApp.Commands.Slash;
 using GitcgNetCord.MainApp.Modules;
 using GitcgNetCord.MainApp.Modules.Feats;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +14,8 @@ using Microsoft.Extensions.Hosting;
 using NetCord;
 using NetCord.Hosting.Services.ApplicationCommands;
 using NetCord.Hosting.Services.ComponentInteractions;
+using NetCord.JsonModels;
+using NetCord.Rest;
 using NetCord.Services.ApplicationCommands;
 using NetCord.Services.ComponentInteractions;
 using Xunit;
@@ -161,5 +168,66 @@ public class ServerAdminCommandsTests
         // Verify gone
         var emptyList = await reportService.GetReportChannelsByGuildAsync(guildId);
         Assert.Empty(emptyList);
+    }
+
+    [Fact]
+    public void ResolveDirectMatchChannelTarget_AllowsTextAndAnnouncementChannelsAndRejectsThreadsForumsDmsAndOtherGuilds()
+    {
+        var restClient = new RestClient();
+        const ulong guildId = 777001;
+        const ulong otherGuildId = 777002;
+
+        var textChannel = new TextGuildChannel(new JsonChannel { Id = 1001, Type = ChannelType.TextGuildChannel }, guildId, restClient);
+        var announcementChannel = new AnnouncementGuildChannel(new JsonChannel { Id = 1002, Type = ChannelType.AnnouncementGuildChannel }, guildId, restClient);
+        var threadChannel = new PublicGuildThread(new JsonChannel { Id = 1003, GuildId = guildId, ParentId = 1001, Type = ChannelType.PublicGuildThread }, restClient);
+        var forumChannel = new ForumGuildChannel(new JsonChannel { Id = 1004, Type = ChannelType.ForumGuildChannel }, guildId, restClient);
+        var dmChannel = new DMChannel(new JsonChannel { Id = 1005, Type = ChannelType.DMChannel }, restClient);
+        var foreignTextChannel = new TextGuildChannel(new JsonChannel { Id = 1006, Type = ChannelType.TextGuildChannel }, otherGuildId, restClient);
+
+        var (okTextId, okTextErr) = ServerSlashCommand.ResolveDirectMatchChannelTarget(textChannel, guildId);
+        Assert.Equal(1001UL, okTextId);
+        Assert.Null(okTextErr);
+
+        var (okAnnId, okAnnErr) = ServerSlashCommand.ResolveDirectMatchChannelTarget(announcementChannel, guildId);
+        Assert.Equal(1002UL, okAnnId);
+        Assert.Null(okAnnErr);
+
+        var (_, threadErr) = ServerSlashCommand.ResolveDirectMatchChannelTarget(threadChannel, guildId);
+        Assert.NotNull(threadErr);
+
+        var (_, forumErr) = ServerSlashCommand.ResolveDirectMatchChannelTarget(forumChannel, guildId);
+        Assert.NotNull(forumErr);
+
+        var (_, dmErr) = ServerSlashCommand.ResolveDirectMatchChannelTarget(dmChannel, guildId);
+        Assert.NotNull(dmErr);
+
+        var (_, foreignErr) = ServerSlashCommand.ResolveDirectMatchChannelTarget(foreignTextChannel, guildId);
+        Assert.NotNull(foreignErr);
+    }
+
+    [Fact]
+    public void BuildOverviewEmbed_IncludesMatchTrackingChannelsAndQuickHint()
+    {
+        var populatedEmbed = ServerSlashCommand.BuildOverviewEmbed(
+            new DiscordGuildConfig { GuildId = 1, InviteUrl = "https://discord.gg/test" },
+            [new DiscordCardCodeChannel { Id = 11, GuildId = 1 }],
+            [new DiscordDailyReportChannel { Id = 22, GuildId = 1 }],
+            [new DiscordMatchTrackingChannel { Id = 33, GuildId = 1 }]
+        );
+
+        var matchField = populatedEmbed.Fields!.First(f => f.Name?.Contains("Match Tracking Channels (1)") == true);
+        Assert.Contains("<#33>", matchField.Value);
+        var quickField = populatedEmbed.Fields!.First(f => f.Name?.Contains("Quick Admin Commands") == true);
+        Assert.Contains("/server match-channel add [channel]", quickField.Value);
+
+        var emptyEmbed = ServerSlashCommand.BuildOverviewEmbed(null, [], [], []);
+        var emptyMatchField = emptyEmbed.Fields!.First(f => f.Name?.Contains("Match Tracking Channels (0)") == true);
+        Assert.Contains("None registered", emptyMatchField.Value);
+
+        var listEmbed = ServerSlashCommand.BuildMatchChannelsListEmbed([
+            new DiscordMatchTrackingChannel { Id = 33, GuildId = 1 }
+        ]);
+        Assert.Equal("Approved Direct Match-Tracking Channels", listEmbed.Title);
+        Assert.Contains("<#33>", listEmbed.Description);
     }
 }

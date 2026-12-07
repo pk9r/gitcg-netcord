@@ -1,5 +1,9 @@
-using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.Core.Infrastructure;
+using SharedUtils;
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Models;
 using GitcgNetCord.MainApp.Models;
 using HoyolabHttpClient;
 using Microsoft.EntityFrameworkCore;
@@ -66,7 +70,7 @@ public class DailySnapshotProcessor(
                 continue;
             }
 
-            var offset = GetServerUtcOffset(account.Region);
+            var offset = ServerTimeUtils.GetServerUtcOffset(account.Region);
             var localServerTime = nowUtc.ToOffset(offset);
             var localGameDate = (localServerTime - TimeSpan.FromHours(4)).Date;
             var localGameDateOnly = DateOnly.FromDateTime(localGameDate);
@@ -233,13 +237,6 @@ public class DailySnapshotProcessor(
         );
     }
 
-    public static TimeSpan GetServerUtcOffset(string region)
-    {
-        return region.ToLowerInvariant() switch
-        {
-            "os_euro" or "os_europe" => TimeSpan.FromHours(1),
-            "os_usa" or "os_america" => TimeSpan.FromHours(-5),
-            _ => TimeSpan.FromHours(8) // os_asia, os_cht, or default
-        };
-    }
+    public static TimeSpan GetServerUtcOffset(string region) =>
+        ServerTimeUtils.GetServerUtcOffset(region);
 }

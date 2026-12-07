@@ -1,4 +1,5 @@
-﻿using GitcgNetCord.MainApp.Commands.Slash;
+using GitcgNetCord.MainApp.Commands.Slash;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
 using HoyolabHttpClient;
 using Microsoft.Extensions.Caching.Hybrid;

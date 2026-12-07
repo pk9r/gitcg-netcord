@@ -1,10 +1,15 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.MainApp.Configuration;
-using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Entities.Repositories;
+using GitcgNetCord.Core.Enums;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
+using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using HoyolabHttpClient;
 using HoyolabHttpClient.Configuration;
@@ -14,6 +19,7 @@ using HoyolabHttpClient.Responses.GcgBasicInfo;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NetCord.Rest;
@@ -266,5 +272,102 @@ public class MatchTrackingProcessorAndDeliveryTests
         Assert.Equal(0, delivered);
         var updatedDest = await dbContext.MatchTrackingDestinations.FirstAsync(x => x.Id == dest.Id);
         Assert.False(updatedDest.IsEnabled);
+    }
+
+    private sealed class RecordingLogger<T> : ILogger<T>
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Warning;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter
+        )
+        {
+            if (logLevel == LogLevel.Warning)
+                Warnings.Add(formatter(state, exception));
+        }
+    }
+
+    [Fact]
+    public async Task DeliverMatchNotificationAsync_InaccessibleChannelDestination_LogsChannelTypeAndDisables()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var account = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = 1001,
+            HoyolabUserId = "1",
+            Token = "tok",
+            GameRoleId = "800000001",
+            Region = "os_asia",
+            IsMatchTrackingEnabled = true
+        };
+        var channelDest = new MatchTrackingDestination
+        {
+            DestinationId = 6666,
+            GuildId = 7777,
+            DiscordUserId = 1001,
+            HoyolabAccountId = account.Id,
+            DestinationType = MatchTrackingDestinationType.Channel,
+            IsEnabled = true
+        };
+        var threadDest = new MatchTrackingDestination
+        {
+            DestinationId = 6667,
+            GuildId = 7777,
+            DiscordUserId = 1001,
+            HoyolabAccountId = account.Id,
+            DestinationType = MatchTrackingDestinationType.Thread,
+            IsEnabled = true
+        };
+        var match = new TrackedMatch
+        {
+            Id = Guid.NewGuid(),
+            HoyolabAccountId = account.Id,
+            DiscordUserId = 1001,
+            GameId = "10",
+            MatchType = "Arena of Champions",
+            MatchTimeUtc = DateTimeOffset.UtcNow,
+            IsWin = true,
+            SelfName = "Me",
+            OppositeName = "Opp",
+            SelfLineupCardIds = [1101, 1201, 1301],
+            OppositeLineupCardIds = [1101, 1201, 1301],
+            IsWhitelistedMode = true,
+            IsStatsIncluded = true
+        };
+        dbContext.DiscordUsers.Add(new DiscordUser { Id = 1001 });
+        dbContext.HoyolabAccounts.Add(account);
+        dbContext.MatchTrackingDestinations.AddRange(channelDest, threadDest);
+        dbContext.TrackedMatches.Add(match);
+        await dbContext.SaveChangesAsync();
+
+        Assert.Equal("DM", MatchNotificationDeliveryService.GetDestinationLogType(
+            new MatchTrackingDestination { GuildId = 0, DestinationType = MatchTrackingDestinationType.DirectMessage }));
+        Assert.Equal("channel", MatchNotificationDeliveryService.GetDestinationLogType(channelDest));
+        Assert.Equal("thread", MatchNotificationDeliveryService.GetDestinationLogType(threadDest));
+
+        var destService = new MatchTrackingDestinationService(dbContext);
+        var sender = new StubMatchNotificationSender((id, _) =>
+            id == channelDest.DestinationId
+                ? throw new RestException(HttpStatusCode.Forbidden, "Forbidden")
+                : Task.CompletedTask);
+        var logger = new RecordingLogger<MatchNotificationDeliveryService>();
+        var delivery = new MatchNotificationDeliveryService(destService, sender, logger);
+
+        var delivered = await delivery.DeliverMatchNotificationAsync(account, match);
+
+        Assert.Equal(1, delivered);
+        Assert.Single(sender.SentMessages);
+        Assert.Equal(threadDest.DestinationId, sender.SentMessages[0].ChannelId);
+        Assert.Contains(logger.Warnings, w => w.Contains("Match tracking channel 6666 is inaccessible"));
+        Assert.False((await dbContext.MatchTrackingDestinations.FirstAsync(x => x.Id == channelDest.Id)).IsEnabled);
+        Assert.True((await dbContext.MatchTrackingDestinations.FirstAsync(x => x.Id == threadDest.Id)).IsEnabled);
     }
 }

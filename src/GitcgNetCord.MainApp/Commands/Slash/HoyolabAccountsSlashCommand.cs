@@ -1,6 +1,8 @@
-﻿using GitcgNetCord.MainApp.Commands.Autocompletes;
+using GitcgNetCord.MainApp.Commands.Autocompletes;
 using GitcgNetCord.MainApp.Commands.Interactions;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
 using HoyolabHttpClient;
 using NetCord;
@@ -44,34 +46,43 @@ public static class HoyolabAccountsSlashCommand
             InteractionCallback.DeferredMessage(flags: MessageFlags.Ephemeral)
         );
 
-        var uid = account.Trim();
-        var accounts = await hoyolabAccountService.GetHoyolabAccountsAsync(context.User.Id);
+        var result = await SwitchActiveAccountCoreAsync(
+            activeHoyolabAccountService,
+            hoyolabAccountService,
+            context.User.Id,
+            account
+        );
 
-        if (!accounts.Any())
+        await context.Interaction.ModifyResponseAsync(m =>
         {
-            await context.Interaction.ModifyResponseAsync(m =>
-            {
-                m.Content = "You do not have any linked HoYoLAB accounts. Please link an account first.";
-            });
-            return;
+            m.Content = result.Message;
+        });
+    }
+
+    internal static async Task<(bool Success, GitcgNetCord.Core.Entities.HoyolabAccount? Account, string Message)> SwitchActiveAccountCoreAsync(
+        ActiveHoyolabAccountService activeHoyolabAccountService,
+        HoyolabAccountService hoyolabAccountService,
+        ulong discordUserId,
+        string accountUid
+    )
+    {
+        var uid = accountUid.Trim();
+        var accounts = (await hoyolabAccountService.GetHoyolabAccountsAsync(discordUserId)).ToList();
+
+        if (accounts.Count == 0)
+        {
+            return (false, null, "You do not have any linked HoYoLAB accounts. Please link an account first.");
         }
 
         var target = accounts.FirstOrDefault(x => x.GameRoleId == uid);
         if (target == null)
         {
-            await context.Interaction.ModifyResponseAsync(m =>
-            {
-                m.Content = $"HoYoLAB account with UID '{uid}' was not found or does not belong to you.";
-            });
-            return;
+            return (false, null, $"HoYoLAB account with UID '{uid}' was not found or does not belong to you.");
         }
 
-        await activeHoyolabAccountService.UpdateActiveHoyolabAccountAsync(context.User.Id, uid);
+        await activeHoyolabAccountService.UpdateActiveHoyolabAccountAsync(discordUserId, uid);
 
-        await context.Interaction.ModifyResponseAsync(m =>
-        {
-            m.Content = $"Successfully switched active HoYoLAB account to: `{target.GameRoleId}` ({target.Region}).";
-        });
+        return (true, target, $"Successfully switched active HoYoLAB account to: `{target.GameRoleId}` ({target.Region}).");
     }
 
     public static async Task ExecuteAsync(

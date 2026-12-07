@@ -1,10 +1,16 @@
+using SharedUtils;
 using System.Globalization;
 using System.Text;
 using GitcgNetCord.MainApp.Commands.Autocompletes;
-using GitcgNetCord.MainApp.Entities;
+using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Entities.Repositories;
+using GitcgNetCord.Core.Enums;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
+using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using NetCord;
 using NetCord.Gateway;
@@ -46,6 +52,69 @@ public static class TcgTrackSlashCommand
             return;
         }
 
+        var enableResult = await EnableTrackingCoreAsync(
+            trackingProcessor,
+            destinationService,
+            context.Client.Rest,
+            targetAccount,
+            context.User.Id
+        );
+
+        if (!enableResult.Success)
+        {
+            await ModifyErrorEmbedAsync(context, enableResult.ErrorMessage!);
+            return;
+        }
+
+        if (enableResult.DmBlockedWarning)
+        {
+            await context.Interaction.ModifyResponseAsync(m =>
+            {
+                m.AddEmbeds(new EmbedProperties()
+                    .WithTitle("Match Tracking Enabled (Destination Needed)")
+                    .WithColor(Color.Orange.ToNetCordColor())
+                    .WithDescription(
+                        $"Periodic TCG match tracking is now **enabled** for UID `{targetAccount.GameRoleId}` ({enableResult.BaselineCount} current match(es) seeded as baseline).\n\n" +
+                        "However, I could not open a Direct Message channel with you. Please enable **Allow direct messages from server members** in your Discord privacy settings, or run `/tcg-track subscribe` targeting an approved server channel or thread."
+                    )
+                );
+            });
+            return;
+        }
+
+        var destSummary = string.Join(", ", enableResult.ActiveDestinations.Select(d => d.GuildId == 0 ? "Direct Messages" : $"<#{d.DestinationId}>"));
+        await context.Interaction.ModifyResponseAsync(m =>
+        {
+            m.AddEmbeds(new EmbedProperties()
+                .WithTitle("TCG Match Tracking Enabled")
+                .WithColor(Color.Green.ToNetCordColor())
+                .WithDescription(
+                    $"Periodic TCG match tracking is now **enabled** for UID `{targetAccount.GameRoleId}` ({targetAccount.Region}).\n" +
+                    $"Seeded **{enableResult.BaselineCount}** existing match(es) silently as baseline."
+                )
+                .AddFields(
+                    new EmbedFieldProperties().WithName("Notification Destinations").WithValue(destSummary)
+                )
+            );
+        });
+    }
+
+    internal sealed record EnableTrackingResult(
+        bool Success,
+        int BaselineCount,
+        IReadOnlyList<MatchTrackingDestination> ActiveDestinations,
+        bool DmBlockedWarning,
+        string? ErrorMessage
+    );
+
+    internal static async Task<EnableTrackingResult> EnableTrackingCoreAsync(
+        MatchTrackingProcessor trackingProcessor,
+        MatchTrackingDestinationService destinationService,
+        RestClient rest,
+        HoyolabAccount targetAccount,
+        ulong discordUserId
+    )
+    {
         IReadOnlyList<string> baseline;
         try
         {
@@ -53,8 +122,7 @@ public static class TcgTrackSlashCommand
         }
         catch (Exception ex)
         {
-            await ModifyErrorEmbedAsync(context, $"Failed to initialize match tracking from HoYoLAB: {ex.Message}");
-            return;
+            return new EnableTrackingResult(false, 0, [], false, $"Failed to initialize match tracking from HoYoLAB: {ex.Message}");
         }
 
         var activeDestinations = await destinationService.GetActiveDestinationsForAccountAsync(targetAccount.Id);
@@ -64,8 +132,8 @@ public static class TcgTrackSlashCommand
         {
             try
             {
-                var dmChannel = await context.Client.Rest.GetDMChannelAsync(context.User.Id);
-                await destinationService.SubscribeDmAsync(dmChannel.Id, context.User.Id, targetAccount.Id);
+                var dmChannel = await rest.GetDMChannelAsync(discordUserId);
+                await destinationService.SubscribeDmAsync(dmChannel.Id, discordUserId, targetAccount.Id);
                 activeDestinations = await destinationService.GetActiveDestinationsForAccountAsync(targetAccount.Id);
             }
             catch (RestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
@@ -74,37 +142,16 @@ public static class TcgTrackSlashCommand
             }
         }
 
-        if (dmBlockedWarning)
-        {
-            await context.Interaction.ModifyResponseAsync(m =>
-            {
-                m.AddEmbeds(new EmbedProperties()
-                    .WithTitle("Match Tracking Enabled (Destination Needed)")
-                    .WithColor(Color.Orange.ToNetCordColor())
-                    .WithDescription(
-                        $"Periodic TCG match tracking is now **enabled** for UID `{targetAccount.GameRoleId}` ({baseline.Count} current match(es) seeded as baseline).\n\n" +
-                        "However, I could not open a Direct Message channel with you. Please enable **Allow direct messages from server members** in your Discord privacy settings, or run `/tcg-track subscribe` inside an approved server thread."
-                    )
-                );
-            });
-            return;
-        }
+        return new EnableTrackingResult(true, baseline.Count, activeDestinations, dmBlockedWarning, null);
+    }
 
-        var destSummary = string.Join(", ", activeDestinations.Select(d => d.GuildId == 0 ? "Direct Messages" : $"<#{d.DestinationId}>"));
-        await context.Interaction.ModifyResponseAsync(m =>
-        {
-            m.AddEmbeds(new EmbedProperties()
-                .WithTitle("TCG Match Tracking Enabled")
-                .WithColor(Color.Green.ToNetCordColor())
-                .WithDescription(
-                    $"Periodic TCG match tracking is now **enabled** for UID `{targetAccount.GameRoleId}` ({targetAccount.Region}).\n" +
-                    $"Seeded **{baseline.Count}** existing match(es) silently as baseline."
-                )
-                .AddFields(
-                    new EmbedFieldProperties().WithName("Notification Destinations").WithValue(destSummary)
-                )
-            );
-        });
+    internal static async Task DisableTrackingCoreAsync(
+        AppDbContext dbContext,
+        HoyolabAccount targetAccount
+    )
+    {
+        targetAccount.IsMatchTrackingEnabled = false;
+        await dbContext.SaveChangesAsync();
     }
 
     public static async Task DisableAsync(
@@ -133,8 +180,7 @@ public static class TcgTrackSlashCommand
             return;
         }
 
-        targetAccount.IsMatchTrackingEnabled = false;
-        await dbContext.SaveChangesAsync();
+        await DisableTrackingCoreAsync(dbContext, targetAccount);
 
         await context.Interaction.ModifyResponseAsync(m =>
         {
@@ -156,7 +202,19 @@ public static class TcgTrackSlashCommand
             Description = "Hoyolab account UID (defaults to active account).",
             AutocompleteProviderType = typeof(HoyolabAccountAutocompleteProvider)
         )]
-        string? account = null
+        string? account = null,
+        [SlashCommandParameter(
+            Description = "Target server channel or thread (defaults to current channel/DM).",
+            AllowedChannelTypes =
+            [
+                ChannelType.TextGuildChannel,
+                ChannelType.AnnouncementGuildChannel,
+                ChannelType.PublicGuildThread,
+                ChannelType.PrivateGuildThread,
+                ChannelType.AnnouncementGuildThread
+            ]
+        )]
+        Channel? channel = null
     )
     {
         await context.Interaction.SendResponseAsync(
@@ -182,61 +240,17 @@ public static class TcgTrackSlashCommand
             return;
         }
 
-        if (context.Channel is GuildThread thread)
+        var dmChannelId = await TryResolveDmChannelIdAsync(context, channel, isSubscribe: true);
+        if (dmChannelId.ErrorMessage != null)
         {
-            var canManage = await CanManageThreadSubscriptionAsync(destinationService, reportService, thread, context.User.Id);
-            if (!canManage)
-            {
-                await context.Interaction.ModifyResponseAsync(m =>
-                {
-                    m.Content = ThreadPermissionDeniedMessage;
-                });
-                return;
-            }
-
-            var isApproved = await destinationService.IsApprovedParentChannelAsync(thread.ParentId);
-            if (!isApproved)
-            {
-                await context.Interaction.ModifyResponseAsync(m =>
-                {
-                    m.Content = "This thread's parent channel is not registered as an approved report channel. Server match tracking requires a thread under an approved report channel (or use Direct Messages).";
-                });
-                return;
-            }
-
-            await destinationService.SubscribeThreadAsync(
-                threadId: thread.Id,
-                guildId: thread.GuildId,
-                discordUserId: context.User.Id,
-                hoyolabAccountId: targetAccount.Id
-            );
-
-            await context.Interaction.ModifyResponseAsync(m =>
-            {
-                m.Content = $"Successfully subscribed match notifications for UID `{targetAccount.GameRoleId}` ({targetAccount.Region}) to this thread.";
-            });
+            await context.Interaction.ModifyResponseAsync(m => m.Content = dmChannelId.ErrorMessage);
             return;
         }
 
-        if (context.Channel is DMChannel || context.Interaction.GuildId == null)
+        if (dmChannelId.ChannelId is { } resolvedDmId)
         {
-            ulong dmChannelId;
-            try
-            {
-                var dm = await context.Client.Rest.GetDMChannelAsync(context.User.Id);
-                dmChannelId = dm.Id;
-            }
-            catch (RestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
-            {
-                await context.Interaction.ModifyResponseAsync(m =>
-                {
-                    m.Content = "Cannot send Direct Messages to you. Please enable 'Allow direct messages from server members' in your Discord privacy settings and try again.";
-                });
-                return;
-            }
-
             await destinationService.SubscribeDmAsync(
-                dmChannelId: dmChannelId,
+                dmChannelId: resolvedDmId,
                 discordUserId: context.User.Id,
                 hoyolabAccountId: targetAccount.Id
             );
@@ -248,10 +262,16 @@ public static class TcgTrackSlashCommand
             return;
         }
 
-        await context.Interaction.ModifyResponseAsync(m =>
-        {
-            m.Content = "Server match tracking requires a Discord Thread under an approved report channel. Run this command inside an approved thread or in Direct Messages.";
-        });
+        var responseMessage = await SubscribeGuildTargetAsync(
+            destinationService,
+            reportService,
+            targetAccount,
+            context.User.Id,
+            context.Interaction.GuildId!.Value,
+            channel ?? context.Channel
+        );
+
+        await context.Interaction.ModifyResponseAsync(m => m.Content = responseMessage);
     }
 
     public static async Task UnsubscribeAsync(
@@ -264,7 +284,19 @@ public static class TcgTrackSlashCommand
             Description = "Hoyolab account UID (defaults to active account).",
             AutocompleteProviderType = typeof(HoyolabAccountAutocompleteProvider)
         )]
-        string? account = null
+        string? account = null,
+        [SlashCommandParameter(
+            Description = "Target server channel or thread (defaults to current channel/DM).",
+            AllowedChannelTypes =
+            [
+                ChannelType.TextGuildChannel,
+                ChannelType.AnnouncementGuildChannel,
+                ChannelType.PublicGuildThread,
+                ChannelType.PrivateGuildThread,
+                ChannelType.AnnouncementGuildThread
+            ]
+        )]
+        Channel? channel = null
     )
     {
         await context.Interaction.SendResponseAsync(
@@ -281,42 +313,16 @@ public static class TcgTrackSlashCommand
             return;
         }
 
-        if (context.Channel is GuildThread thread)
+        var dmChannelId = await TryResolveDmChannelIdAsync(context, channel, isSubscribe: false);
+        if (dmChannelId.ErrorMessage != null)
         {
-            var canManage = await CanManageThreadSubscriptionAsync(destinationService, reportService, thread, context.User.Id);
-            if (!canManage)
-            {
-                await context.Interaction.ModifyResponseAsync(m =>
-                {
-                    m.Content = ThreadPermissionDeniedMessage;
-                });
-                return;
-            }
-
-            var removed = await destinationService.UnsubscribeDestinationAsync(thread.Id, targetAccount.Id);
-            await context.Interaction.ModifyResponseAsync(m =>
-            {
-                m.Content = removed
-                    ? $"Successfully unsubscribed match notifications for UID `{targetAccount.GameRoleId}` from this thread."
-                    : $"Account (UID: `{targetAccount.GameRoleId}`) is not subscribed to match notifications in this thread.";
-            });
+            await context.Interaction.ModifyResponseAsync(m => m.Content = dmChannelId.ErrorMessage);
             return;
         }
 
-        if (context.Channel is DMChannel || context.Interaction.GuildId == null)
+        if (dmChannelId.ChannelId is { } resolvedDmId)
         {
-            var dmChannelId = context.Channel.Id;
-            try
-            {
-                var dm = await context.Client.Rest.GetDMChannelAsync(context.User.Id);
-                dmChannelId = dm.Id;
-            }
-            catch
-            {
-                // Fallback to current DM context channel ID
-            }
-
-            var removed = await destinationService.UnsubscribeDestinationAsync(dmChannelId, targetAccount.Id);
+            var removed = await destinationService.UnsubscribeDestinationAsync(resolvedDmId, targetAccount.Id);
             await context.Interaction.ModifyResponseAsync(m =>
             {
                 m.Content = removed
@@ -326,10 +332,142 @@ public static class TcgTrackSlashCommand
             return;
         }
 
-        await context.Interaction.ModifyResponseAsync(m =>
+        var responseMessage = await UnsubscribeGuildTargetAsync(
+            destinationService,
+            reportService,
+            targetAccount,
+            context.User.Id,
+            context.Interaction.GuildId!.Value,
+            channel ?? context.Channel
+        );
+
+        await context.Interaction.ModifyResponseAsync(m => m.Content = responseMessage);
+    }
+
+    internal static string? ValidateExplicitChannelInDmContext(bool isDmContext, Channel? explicitChannel)
+        => isDmContext && explicitChannel != null
+            ? "Specifying a target channel is only supported inside a server."
+            : null;
+
+    private static async Task<(ulong? ChannelId, string? ErrorMessage)> TryResolveDmChannelIdAsync(
+        ApplicationCommandContext context,
+        Channel? explicitChannel,
+        bool isSubscribe
+    )
+    {
+        var isDmContext = context.Channel is DMChannel || context.Interaction.GuildId == null;
+        if (!isDmContext)
+            return (null, null);
+
+        if (ValidateExplicitChannelInDmContext(isDmContext, explicitChannel) is { } dmError)
+            return (null, dmError);
+
+        try
         {
-            m.Content = "This command must be executed inside a Discord Thread or in Direct Messages.";
-        });
+            var dm = await context.Client.Rest.GetDMChannelAsync(context.User.Id);
+            return (dm.Id, null);
+        }
+        catch (RestException ex) when (isSubscribe && ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        {
+            return (
+                null,
+                "Cannot send Direct Messages to you. Please enable 'Allow direct messages from server members' in your Discord privacy settings and try again."
+            );
+        }
+        catch when (!isSubscribe)
+        {
+            return (context.Channel.Id, null);
+        }
+    }
+
+    internal static async Task<string> SubscribeGuildTargetAsync(
+        MatchTrackingDestinationService destinationService,
+        DiscordDailyReportService reportService,
+        HoyolabAccount targetAccount,
+        ulong discordUserId,
+        ulong guildId,
+        Channel targetChannel
+    )
+    {
+        if (targetChannel is IGuildChannel guildChannel && guildChannel.GuildId != guildId)
+            return "The selected channel does not belong to this server.";
+
+        if (targetChannel is GuildThread thread)
+        {
+            var canManage = await CanManageThreadSubscriptionAsync(destinationService, reportService, thread, discordUserId);
+            if (!canManage)
+                return ThreadPermissionDeniedMessage;
+
+            var isApprovedParent = await destinationService.IsApprovedParentChannelAsync(thread.ParentId);
+            if (!isApprovedParent)
+            {
+                return "This thread's parent channel is not registered as an approved report channel. Server match tracking requires an approved match-tracking channel, a thread under an approved report channel, or Direct Messages.";
+            }
+
+            await destinationService.SubscribeThreadAsync(
+                threadId: thread.Id,
+                guildId: thread.GuildId,
+                discordUserId: discordUserId,
+                hoyolabAccountId: targetAccount.Id
+            );
+
+            return $"Successfully subscribed match notifications for UID `{targetAccount.GameRoleId}` ({targetAccount.Region}) to thread <#{thread.Id}>.";
+        }
+
+        if (targetChannel is TextGuildChannel)
+        {
+            var isApprovedChannel = await destinationService.IsApprovedMatchChannelAsync(targetChannel.Id, guildId);
+            if (!isApprovedChannel)
+            {
+                return "This channel is not registered as an approved match-tracking channel. Server match tracking requires an approved match-tracking channel (via `/server match-channel add`), a thread under an approved report channel, or Direct Messages.";
+            }
+
+            await destinationService.SubscribeChannelAsync(
+                channelId: targetChannel.Id,
+                guildId: guildId,
+                discordUserId: discordUserId,
+                hoyolabAccountId: targetAccount.Id
+            );
+
+            return $"Successfully subscribed match notifications for UID `{targetAccount.GameRoleId}` ({targetAccount.Region}) to <#{targetChannel.Id}>.";
+        }
+
+        return "Server match tracking requires an approved match-tracking channel, a thread under an approved report channel, or Direct Messages.";
+    }
+
+    internal static async Task<string> UnsubscribeGuildTargetAsync(
+        MatchTrackingDestinationService destinationService,
+        DiscordDailyReportService reportService,
+        HoyolabAccount targetAccount,
+        ulong discordUserId,
+        ulong guildId,
+        Channel targetChannel
+    )
+    {
+        if (targetChannel is IGuildChannel guildChannel && guildChannel.GuildId != guildId)
+            return "The selected channel does not belong to this server.";
+
+        if (targetChannel is GuildThread thread)
+        {
+            var canManage = await CanManageThreadSubscriptionAsync(destinationService, reportService, thread, discordUserId);
+            if (!canManage)
+                return ThreadPermissionDeniedMessage;
+
+            var removed = await destinationService.UnsubscribeDestinationAsync(thread.Id, targetAccount.Id);
+            return removed
+                ? $"Successfully unsubscribed match notifications for UID `{targetAccount.GameRoleId}` from thread <#{thread.Id}>."
+                : $"Account (UID: `{targetAccount.GameRoleId}`) is not subscribed to match notifications in thread <#{thread.Id}>.";
+        }
+
+        if (targetChannel is TextGuildChannel)
+        {
+            var removed = await destinationService.UnsubscribeDestinationAsync(targetChannel.Id, targetAccount.Id);
+            return removed
+                ? $"Successfully unsubscribed match notifications for UID `{targetAccount.GameRoleId}` from <#{targetChannel.Id}>."
+                : $"Account (UID: `{targetAccount.GameRoleId}`) is not currently subscribed to match notifications in <#{targetChannel.Id}>.";
+        }
+
+        return "This command must target a Discord channel, thread, or Direct Messages.";
     }
 
     public static async Task DestinationsAsync(
@@ -525,12 +663,17 @@ public static class TcgTrackSlashCommand
                 .WithDescription(
                     "You do not have any active match-tracking destinations configured.\n\n" +
                     "• Run `/tcg-track enable` to activate tracking and auto-configure Direct Messages.\n" +
-                    "• Run `/tcg-track subscribe` in Direct Messages or inside an approved server thread."
+                    "• Run `/tcg-track subscribe` in Direct Messages, an approved server channel, or an approved server thread."
                 );
         }
 
         var dmDests = destinations.Where(d => d.GuildId == 0).ToList();
-        var threadDests = destinations.Where(d => d.GuildId != 0).ToList();
+        var channelDests = destinations
+            .Where(d => d.GuildId != 0 && d.DestinationType == MatchTrackingDestinationType.Channel)
+            .ToList();
+        var threadDests = destinations
+            .Where(d => d.GuildId != 0 && d.DestinationType != MatchTrackingDestinationType.Channel)
+            .ToList();
         var sb = new StringBuilder();
 
         if (dmDests.Count > 0)
@@ -546,27 +689,39 @@ public static class TcgTrackSlashCommand
             sb.AppendLine();
         }
 
-        if (threadDests.Count > 0)
-        {
-            sb.AppendLine("🧵 **Server Threads**");
-            foreach (var d in threadDests)
-            {
-                var info = d.HoyolabAccount != null
-                    ? $"UID: `{d.HoyolabAccount.GameRoleId}`"
-                    : "Unknown Account";
-                var guildName = gatewayClient != null &&
-                                gatewayClient.Cache.Guilds.TryGetValue(d.GuildId, out var g) &&
-                                !string.IsNullOrWhiteSpace(g.Name)
-                    ? g.Name
-                    : $"Server {d.GuildId}";
-                sb.AppendLine($"• {info} in **{guildName}**: <#{d.DestinationId}>");
-            }
-        }
+        AppendGuildDestinationsSection(sb, "📢 **Server Channels**", channelDests, gatewayClient);
+        AppendGuildDestinationsSection(sb, "🧵 **Server Threads**", threadDests, gatewayClient);
 
         return new EmbedProperties()
             .WithTitle("Match Tracking Destinations")
             .WithColor(Color.Purple.ToNetCordColor())
             .WithDescription(sb.ToString().TrimEnd());
+    }
+
+    private static void AppendGuildDestinationsSection(
+        StringBuilder sb,
+        string header,
+        IReadOnlyList<MatchTrackingDestination> destinations,
+        GatewayClient? gatewayClient
+    )
+    {
+        if (destinations.Count == 0)
+            return;
+
+        sb.AppendLine(header);
+        foreach (var d in destinations)
+        {
+            var info = d.HoyolabAccount != null
+                ? $"UID: `{d.HoyolabAccount.GameRoleId}`"
+                : "Unknown Account";
+            var guildName = gatewayClient != null &&
+                            gatewayClient.Cache.Guilds.TryGetValue(d.GuildId, out var g) &&
+                            !string.IsNullOrWhiteSpace(g.Name)
+                ? g.Name
+                : $"Server {d.GuildId}";
+            sb.AppendLine($"• {info} in **{guildName}**: <#{d.DestinationId}>");
+        }
+        sb.AppendLine();
     }
 
     internal static EmbedProperties[] BuildStatsEmbeds(
@@ -906,7 +1061,7 @@ public static class TcgTrackSlashCommand
             return embed;
         }
 
-        var offset = DailySnapshotProcessor.GetServerUtcOffset(account.Region);
+        var offset = ServerTimeUtils.GetServerUtcOffset(account.Region);
         var sb = new StringBuilder();
         foreach (var match in matches)
         {
@@ -933,7 +1088,7 @@ public static class TcgTrackSlashCommand
     internal static string FormatWinRate(float winRate) =>
         winRate.ToString("0.00%", CultureInfo.InvariantCulture);
 
-    private static async Task<Dictionary<int, string>> TryGetRoleNamesMapAsync(HoyolabCardRoleService cardRoleService)
+    internal static async Task<Dictionary<int, string>> TryGetRoleNamesMapAsync(HoyolabCardRoleService cardRoleService)
     {
         try
         {

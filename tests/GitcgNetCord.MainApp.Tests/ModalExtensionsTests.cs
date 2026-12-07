@@ -1,3 +1,4 @@
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
 using NetCord;
 using NetCord.JsonModels;

@@ -1,3 +1,4 @@
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
 using Xunit;
 

@@ -20,7 +20,7 @@ Automatically monitor your HoYoLAB Genius Invokation TCG match list, receive rea
 
 - `account` *(optional)*: Linked HoYoLAB UID (autocomplete). Defaults to your active account.
 - **Silent baseline seeding:** On activation, the bot fetches your current recent matches and stores them silently as a baseline so older matches do not trigger spam notifications.
-- **Automatic DM fallback:** If the account does not yet have any active notification destinations, the bot automatically subscribes your **Direct Messages**. If Discord DMs are blocked, it prompts you to enable **"Allow direct messages from server members"** or subscribe inside an approved server thread.
+- **Automatic DM fallback:** If the account does not yet have any active notification destinations, the bot automatically subscribes your **Direct Messages**. If Discord DMs are blocked, it prompts you to enable **"Allow direct messages from server members"** or subscribe to an approved server channel or thread.
 
 ### Disable Tracking (`/tcg-track disable`)
 
@@ -35,17 +35,17 @@ Automatically monitor your HoYoLAB Genius Invokation TCG match list, receive rea
 
 ## 2. Manage Notification Destinations (`/tcg-track subscribe`, `/tcg-track unsubscribe`, `/tcg-track destinations`)
 
-Match notifications can be delivered to **Direct Messages (DMs)** and/or **approved Discord Server Threads**.
+Match notifications can be delivered to **Direct Messages (DMs)**, **approved direct server channels**, and/or **approved Discord Server Threads**.
 
 > **Required First Step:** Run `/tcg-track enable` on the target HoYoLAB account before subscribing destinations.
 
 | Subcommand | Parameters | Where to Run | Notes |
 | :--- | :--- | :--- | :--- |
-| `/tcg-track subscribe` | `[account:<UID>]` | DM or approved Server Thread | Subscribes the current DM or Thread to match notifications. In a server thread, the parent channel must be approved by a server admin via `/server report-channel add`, and only the **thread owner** or an **existing subscriber** in that thread (including an active daily-report subscriber in a bot-created daily report thread) can manage subscriptions. |
-| `/tcg-track unsubscribe` | `[account:<UID>]` | DM or Server Thread | Removes notifications for that UID from the current DM or Thread (same thread permission rules apply). |
-| `/tcg-track destinations` | — | Server, Thread, or DM | Ephemeral summary listing all your active DM and Server Thread match notification destinations. |
+| `/tcg-track subscribe` | `[account:<UID>]` `[channel:<#channel\|#thread>]` | DM, approved Server Channel, or approved Server Thread | Subscribes the current DM, or the targeted server channel/thread (defaults to the current channel) to match notifications. Direct server channels must be approved via `/server match-channel add` (allowing you to subscribe from another channel in the same server if chat is restricted in the feed channel). For server threads, the parent channel must be approved via `/server report-channel add`, and only the **thread owner** or an **existing subscriber** in that thread (including an active daily-report subscriber in a bot-created daily report thread) can manage subscriptions. |
+| `/tcg-track unsubscribe` | `[account:<UID>]` `[channel:<#channel\|#thread>]` | DM, Server Channel, or Server Thread | Removes notifications for your UID from the current DM or the targeted server channel/thread (for threads, the same thread permission rules apply). |
+| `/tcg-track destinations` | — | Server, Thread, or DM | Ephemeral summary listing all your active Direct Message, Server Channel, and Server Thread match notification destinations. |
 
-> **Automatic Cleanup:** If a DM or thread becomes inaccessible (`Forbidden` or `NotFound`), or if you remove the HoYoLAB account via `/hoyolab remove`, the bot automatically disables affected destinations and stops polling while preserving past `TrackedMatches` history.
+> **Automatic Cleanup:** If a DM, channel, or thread becomes inaccessible (`Forbidden` or `NotFound`), if an admin removes an approved direct channel via `/server match-channel remove`, or if you remove the HoYoLAB account via `/hoyolab remove`, the bot automatically disables affected destinations while preserving past `TrackedMatches` history.
 
 ---
 
@@ -109,4 +109,4 @@ Each row displays the match mode, inclusion badge (`[Included]`, `[Skipped]`, or
 
 - [HoYoLAB Account Management](HoYoLAB-Account-Management) — Link, switch, or safely remove HoYoLAB accounts
 - [Card Stats & Daily Reports](Card-Stats-and-Reports) — Aggregate card usage/win-rate stats via `/card` and `/card-snapshot`
-- [Server Administration](Server-Administration) — How admins approve parent channels (`/server report-channel add`) for thread notifications
+- [Server Administration](Server-Administration) — How admins approve direct match channels (`/server match-channel add`) and report parent channels (`/server report-channel add`)

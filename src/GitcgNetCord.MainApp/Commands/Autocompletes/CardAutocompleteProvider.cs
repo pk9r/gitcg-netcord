@@ -1,4 +1,5 @@
-﻿using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
+using GitcgNetCord.Core.Infrastructure.HoyolabServices;
+using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using NetCord;
 using NetCord.Rest;
 using NetCord.Services.ApplicationCommands;

@@ -1,0 +1,157 @@
+name: Build and Push MatchTracker Docker Image on Release Tag
+
+on:
+  push:
+    tags:
+      - 'tracker-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tracker release tag to build and publish (e.g. tracker-v1.0.0)'
+        required: true
+        type: string
+
+concurrency:
+  group: tracker-release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+  build-and-push:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.resolve-tag.outputs.tag }}
+      version: ${{ steps.resolve-tag.outputs.version }}
+      is_prerelease: ${{ steps.resolve-tag.outputs.is_prerelease }}
+      digest: ${{ steps.build-push.outputs.digest }}
+      image_ref: ${{ steps.resolve-tag.outputs.image_ref }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - name: Resolve release tag and version
+        id: resolve-tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+
+          if ! echo "$TAG" | grep -Eq '^tracker-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Tag '$TAG' must match 'tracker-v<major>.<minor>.<patch>[-prerelease]'."
+            exit 1
+          fi
+
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Git tag '$TAG' does not exist."
+            exit 1
+          fi
+
+          VERSION="${TAG#tracker-v}"
+          IS_PRERELEASE="false"
+          case "$VERSION" in
+            *-*) IS_PRERELEASE="true" ;;
+          esac
+
+          IMAGE_NAME="ghcr.io/$(echo "$REPO" | tr '[:upper:]' '[:lower:]')-tracker"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRERELEASE" >> "$GITHUB_OUTPUT"
+          echo "image_name=$IMAGE_NAME" >> "$GITHUB_OUTPUT"
+          echo "image_ref=$IMAGE_NAME:$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.resolve-tag.outputs.image_name }}
+          tags: |
+            type=raw,value=${{ steps.resolve-tag.outputs.tag }}
+            type=raw,value=latest,enable=${{ steps.resolve-tag.outputs.is_prerelease == 'false' }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.resolve-tag.outputs.version }}
+
+      - name: Build and push Docker image
+        id: build-push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: src/GitcgNetCord.MatchTracker/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.resolve-tag.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  github-release:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build-and-push.outputs.tag }}
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build-and-push.outputs.tag }}
+          VERSION: ${{ needs.build-and-push.outputs.version }}
+          IS_PRERELEASE: ${{ needs.build-and-push.outputs.is_prerelease }}
+          IMAGE_REF: ${{ needs.build-and-push.outputs.image_ref }}
+          DIGEST: ${{ needs.build-and-push.outputs.digest }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release '$TAG' already exists; skipping release creation."
+            exit 0
+          fi
+
+          IMAGE_NOTES=$(printf '### MatchTracker Docker Image\n- Pull: `docker pull %s`\n- Digest: `%s`\n' "$IMAGE_REF" "$DIGEST")
+          PRERELEASE_FLAG=""
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            PRERELEASE_FLAG="--prerelease"
+          fi
+
+          gh release create "$TAG" \
+            --title "MatchTracker Release v${VERSION}" \
+            --verify-tag \
+            --notes "$IMAGE_NOTES" \
+            --generate-notes \
+            $PRERELEASE_FLAG

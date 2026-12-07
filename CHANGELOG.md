@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-07
+
+*(Accompanied by the inaugural standalone MatchTracker release **`tracker-v1.0.0`**.)*
+
+### Breaking Changes
+
+- **Match-Tracking Worker Extracted to Standalone `GitcgNetCord.MatchTracker` Service**:
+  - Removed `MatchTrackingWorker` registration from `GitcgNetCord.MainApp` and moved periodic HoYoLAB match-polling and direct Discord REST notification delivery into a dedicated worker service (`src/GitcgNetCord.MatchTracker`), sharing domain entities, `AppDbContext`, repositories, and HoYoLAB/match-tracking services via the new `src/GitcgNetCord.Core` library.
+  - Self-hosted deployments using `/tcg-track` periodic notifications MUST deploy the new `ghcr.io/pk9r/gitcg-netcord-tracker` container (`tracker-v1.0.0` / `:latest`) alongside `ghcr.io/pk9r/gitcg-netcord:release-v3.0.0`, sharing PostgreSQL, Redis, and `Discord:Token` / OpenBao configuration.
+- **Aspire `17.0.1` & EF Core `11.0.0` Infrastructure Alignment**:
+  - Upgraded `Aspire.Npgsql.EntityFrameworkCore.PostgreSQL` from `13.6.5` to `17.0.1` (`Npgsql.EntityFrameworkCore.PostgreSQL` `11.0.0` / EF Core 11) and `Microsoft.EntityFrameworkCore.*` packages from `10.0.14` to `11.0.0`.
+  - Removed the `.WithImageTag("17.6")` pin from `builder.AddPostgres(...)` in `src/AppHost/AppHost.cs` so local Aspire orchestration uses Aspire 17's default PostgreSQL `18.3` image (`/var/lib/postgresql` volume layout; existing local PostgreSQL 17 dev volumes must be recreated or migrated).
+
+### Upgrade & Migration Notes
+
+- **Database Migration (`20261207120820_AddDirectMatchTrackingChannels`)**: Adds the `DiscordMatchTrackingChannels` table and the `DestinationType` column on `MatchTrackingDestinations` (backfilling existing rows to `DirectMessage` when `GuildId = 0` or `Thread` otherwise). Application startup never runs migrations automatically; apply before starting `v3.0.0` / `tracker-v1.0.0`:
+  ```powershell
+  dotnet ef database update --project src/GitcgNetCord.MainApp --startup-project src/GitcgNetCord.MainApp
+  ```
+  *(For dedicated Docker/database servers without the .NET SDK, generate an idempotent SQL script via `dotnet ef migrations script --idempotent` and apply with `psql`.)*
+- **Dual-Service Self-Hosting**: See [`docs/wiki/Self-Hosting-and-Deployment.md`](docs/wiki/Self-Hosting-and-Deployment.md) for the updated Docker Compose setup running both `bot` (`release-v3.0.0`) and `match-tracker` (`tracker-v1.0.0`).
+
+### Added
+
+- **Interactive User Dashboard (`/dashboard`)**:
+  - Added `/dashboard` (`DashboardModule`, `DashboardSlashCommand`, `DashboardComponentInteraction`, `UserDashboardService`, `UserDashboardComponentBuilder`) available in guilds, bot DMs, and user DMs, rendering an ephemeral Discord Components V2 hub across five switchable views: **Overview**, **Accounts**, **Snapshots & Reports**, **Match Tracking**, and **Lookup & Play**.
+  - On-demand launches (`Card Stats`, `Match Stats`, `Match History`, `Live Replays`, `Quick Decode Deck`) deliver ephemeral follow-up messages with an optional `Share to Channel` button in guilds, reusing shared helpers extracted from existing slash commands while keeping all existing commands backward-compatible.
+- **Standalone MatchTracker Service (`GitcgNetCord.MatchTracker` — `tracker-v1.0.0`)**:
+  - Added `src/GitcgNetCord.Core` and `src/GitcgNetCord.MatchTracker` (Gateway-free `NetCord.Rest.RestClient` notification delivery, `/health` and `/alive` probes, OpenBao bootstrapping, and `SharedUtils.ServerTimeUtils`).
+  - Wired `match-tracker` into `src/AppHost/AppHost.cs` with `.WithHttpHealthCheck("/health")`, added `src/GitcgNetCord.MatchTracker/Dockerfile`, and added `.github/workflows/tracker-release.yml` triggered on `tracker-v*` tags (`ghcr.io/pk9r/gitcg-netcord-tracker`).
+- **Direct Match-Tracking Guild Channels (`/server match-channel`)**:
+  - Added `/server match-channel add`, `remove`, and `list` (`ManageGuild` / `Administrator`) to designate regular text channels for direct match notifications; removing a channel automatically disables (`IsEnabled = false`) active subscriptions targeting it.
+  - Extended `/tcg-track subscribe` and `/tcg-track unsubscribe` with an optional `channel` parameter and differentiated DM, Thread, and Direct Channel destinations in `/tcg-track destinations` and `/tcg-track enable` notices.
+
+### Changed
+
+- **Package & Observability Alignment**: Upgraded Aspire packages to `17.0.1`, `Microsoft.Extensions.Http.Resilience` / `ServiceDiscovery` to `11.0.1`, and `OpenTelemetry.*` packages to `1.21.0` (`Directory.Packages.props`).
+- **Server Overview & Documentation**: Updated `/server overview show` to display registered direct match-tracking channels, updated bilingual `Getting-Started*.md`, `Server-Administration*.md`, and `TCG-Match-Tracking*.md` wiki guides, and updated `README.md` and `docs/wiki/Self-Hosting-and-Deployment.md` for `/dashboard`, `/server match-channel`, and dual-container `MainApp` + `MatchTracker` deployment.
+
 ## [2.3.0] - 2026-12-07
 
 ### Added
@@ -196,7 +235,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial `1.0.0` release (merged `dev` via PR #5).
 
-[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.3.0...dev
+[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.0.0...dev
+[3.0.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.3.0...release-v3.0.0
 [2.3.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.2.0...release-v2.3.0
 [2.2.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.1.1...release-v2.2.0
 [2.1.1]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.1.0...release-v2.1.1
