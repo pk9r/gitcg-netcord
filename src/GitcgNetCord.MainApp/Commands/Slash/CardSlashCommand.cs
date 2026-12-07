@@ -1,13 +1,19 @@
 using System.Collections.Immutable;
-using System.Drawing;
 using System.Globalization;
 using System.Text;
+using Color = System.Drawing.Color;
 using GitcgNetCord.MainApp.Commands.Autocompletes;
 using GitcgNetCord.MainApp.Entities;
 using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.MainApp.Enums;
 using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.MainApp.Infrastructure;
+using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
+using GitcgNetCord.MainApp.Models;
+using GitcgSharp.Shared.ImageCreators.CardStats.Abstractions;
 using HoyolabHttpClient;
+using HoyolabHttpClient.Models;
+using NetCord;
 using NetCord.Rest;
 using NetCord.Services.ApplicationCommands;
 
@@ -15,6 +21,9 @@ namespace GitcgNetCord.MainApp.Commands.Slash;
 
 public static class CardSlashCommand
 {
+    internal const int MaxImageWinRateCount = 15;
+    internal const int MaxImageUseCount = 20;
+
     public static async Task ExecuteAsync(
         HoyolabHttpClientService hoyolab,
         IServiceProvider serviceProvider,
@@ -57,7 +66,13 @@ public static class CardSlashCommand
                 Description = "Number of top use counts to display. Default: 10."
             )
         ]
-        int topUseCount = 10
+        int topUseCount = 10,
+        [
+            SlashCommandParameter(
+                Description = "Output format. Default: `img-dashboard`."
+            )
+        ]
+        CardStatsOutputFormat format = CardStatsOutputFormat.ImageDashboard
     )
     {
         var activeHoyolabAccountService = serviceProvider
@@ -221,13 +236,19 @@ public static class CardSlashCommand
             }
         }
 
+        var (effectiveWinRateCount, effectiveUseCount) = ResolveEffectiveCounts(
+            format,
+            topWinRateCount,
+            topUseCount
+        );
+
         var result = calculator.Calculate(
             allCardsMetadata: data.CardList,
             startSnapshot: startSnapshot?.CardData,
             endSnapshot: endSnapshot?.CardData,
             minUseCount: minUseCount,
-            topWinRateCount: topWinRateCount,
-            topUseCount: topUseCount
+            topWinRateCount: effectiveWinRateCount,
+            topUseCount: effectiveUseCount
         );
 
         if (result.TotalGames == 0)
@@ -244,6 +265,101 @@ public static class CardSlashCommand
                     )
                 );
             });
+            return;
+        }
+
+        if (format != CardStatsOutputFormat.Embed)
+        {
+            var creatorCollection = serviceProvider.GetRequiredService<CardStatsImageCreatorCollection>();
+            var cardRoleService = serviceProvider.GetService<HoyolabCardRoleService>();
+
+            IReadOnlyDictionary<int, string>? characterAvatarUrls = null;
+            if (cardRoleService != null)
+            {
+                try
+                {
+                    var rolesData = await cardRoleService.GetCardRolesAsync();
+                    var map = new Dictionary<int, string>(rolesData.Roles.Count);
+                    foreach (var role in rolesData.Roles)
+                    {
+                        if (!string.IsNullOrWhiteSpace(role.Basic.IconSmall))
+                        {
+                            map[role.Basic.ItemId] = HoyolabSharedUtils.NormalizeIconUrl(role.Basic.IconSmall);
+                        }
+                    }
+                    characterAvatarUrls = map;
+                }
+                catch
+                {
+                    // Fall back to cardList metadata URLs if card roles metadata cannot be retrieved
+                }
+            }
+
+            IReadOnlyList<SnapshotTrendPoint> trendPoints = [];
+            var isIntervalTrend = false;
+            if (format == CardStatsOutputFormat.ImageCharts)
+            {
+                var snapshots = await cardSnapshotService.GetSnapshotsInRangeAsync(
+                    hoyolabAccount.Id,
+                    startSnapshot?.CreatedAt,
+                    endSnapshot?.CreatedAt
+                );
+
+                var (liveTotalGames, liveTotalWins) = ComputeLiveTotals(data.CardList);
+                (trendPoints, isIntervalTrend) = BuildSnapshotTrendSeries(
+                    snapshots,
+                    startSnapshot,
+                    endSnapshot,
+                    liveTotalGames,
+                    liveTotalWins,
+                    DateTimeOffset.UtcNow
+                );
+            }
+
+            var renderData = BuildRenderData(
+                nickname: data.Stats.Nickname,
+                uid: uid,
+                periodDescription: periodDescription,
+                result: result,
+                cardsMetadata: data.CardList,
+                snapshotTrend: trendPoints,
+                characterAvatarUrls: characterAvatarUrls,
+                isIntervalTrend: isIntervalTrend
+            );
+
+            ICardStatsImageCreator creator = format switch
+            {
+                CardStatsOutputFormat.ImageCharts => creatorCollection.Charts,
+                _ => creatorCollection.Dashboard
+            };
+
+            await using var imageStream = await creator.CreateImageAsync(renderData);
+
+            const string cardStatsFileName = "card-stats.png";
+            const string cardStatsUrl = $"attachment://{cardStatsFileName}";
+
+            await context.Interaction.ModifyResponseAsync(message => message
+                .WithFlags(MessageFlags.IsComponentsV2)
+                .AddAttachments(new AttachmentProperties(
+                    fileName: cardStatsFileName,
+                    stream: imageStream
+                ))
+                .AddComponents([
+                    new ComponentContainerProperties()
+                        .WithAccentColor(Color.Purple.ToNetCordColor())
+                        .AddComponents(
+                            new TextDisplayProperties(
+                                $"## {data.Stats.Nickname} — Card Statistics"
+                            ),
+                            new MediaGalleryProperties().AddItems(
+                                new MediaGalleryItemProperties(
+                                    new ComponentMediaProperties(cardStatsUrl)
+                                )
+                            )
+                        )
+                ])
+            );
+
             return;
         }
 
@@ -368,4 +484,224 @@ public static class CardSlashCommand
 
     public static string FormatWinRate(float winRate) =>
         winRate.ToString("0.00%", CultureInfo.InvariantCulture);
+
+    internal static (int WinRateCount, int UseCount) ResolveEffectiveCounts(
+        CardStatsOutputFormat format,
+        int topWinRateCount,
+        int topUseCount
+    )
+    {
+        if (format == CardStatsOutputFormat.Embed)
+        {
+            return (topWinRateCount, topUseCount);
+        }
+
+        return (
+            Math.Clamp(topWinRateCount, 1, MaxImageWinRateCount),
+            Math.Clamp(topUseCount, 1, MaxImageUseCount)
+        );
+    }
+
+    internal static (int TotalGames, int TotalWins) ComputeLiveTotals(
+        IReadOnlyCollection<Card> cardsMetadata
+    )
+    {
+        var charCards = cardsMetadata.Where(x => x.CardType == "CardTypeCharacter");
+        var totalUse = 0;
+        var totalProf = 0;
+        foreach (var card in charCards)
+        {
+            totalUse += card.UseCount;
+            totalProf += card.Proficiency;
+        }
+
+        return (totalUse / 3, totalProf / 3);
+    }
+
+    internal static string SelectCardImageUrl(
+        Card card,
+        IReadOnlyDictionary<int, string>? characterAvatarUrls = null
+    )
+    {
+        var isCharacter = string.Equals(card.CardType, "CardTypeCharacter", StringComparison.Ordinal);
+        if (isCharacter)
+        {
+            if (characterAvatarUrls != null &&
+                characterAvatarUrls.TryGetValue(card.Id, out var avatarUrl) &&
+                !string.IsNullOrWhiteSpace(avatarUrl))
+            {
+                return avatarUrl;
+            }
+
+            return FirstNonWhiteSpace(card.LargeIcon, card.Icon, card.Image);
+        }
+
+        return FirstNonWhiteSpace(card.Image, card.LargeIcon, card.Icon);
+    }
+
+    private static string FirstNonWhiteSpace(string? first, string? second, string? third)
+    {
+        if (!string.IsNullOrWhiteSpace(first)) return first;
+        if (!string.IsNullOrWhiteSpace(second)) return second;
+        if (!string.IsNullOrWhiteSpace(third)) return third;
+        return string.Empty;
+    }
+
+    internal static CardStatsRenderData BuildRenderData(
+        string nickname,
+        string uid,
+        string periodDescription,
+        PeriodicStatsResult result,
+        IReadOnlyCollection<Card> cardsMetadata,
+        IReadOnlyList<SnapshotTrendPoint> snapshotTrend,
+        IReadOnlyDictionary<int, string>? characterAvatarUrls = null,
+        bool isIntervalTrend = false
+    )
+    {
+        var iconById = new Dictionary<int, string>(cardsMetadata.Count);
+        foreach (var card in cardsMetadata)
+        {
+            iconById[card.Id] = SelectCardImageUrl(card, characterAvatarUrls);
+        }
+
+        IReadOnlyList<CardStatRenderItem> MapList(IReadOnlyList<CardDeltaStat> source)
+        {
+            var mapped = new List<CardStatRenderItem>(source.Count);
+            foreach (var item in source)
+            {
+                iconById.TryGetValue(item.Id, out var iconUrl);
+                mapped.Add(new CardStatRenderItem(
+                    Id: item.Id,
+                    Name: item.Name,
+                    CardType: item.CardType,
+                    IconUrl: iconUrl ?? string.Empty,
+                    UseCount: item.UseCount,
+                    Proficiency: item.Proficiency,
+                    WinRate: item.WinRate
+                ));
+            }
+            return mapped;
+        }
+
+        return new CardStatsRenderData(
+            Nickname: nickname,
+            Uid: uid,
+            PeriodDescription: periodDescription,
+            TotalGames: result.TotalGames,
+            TotalWins: result.TotalWins,
+            OverallWinRate: result.OverallWinRate,
+            MinUseCountThreshold: result.MinUseCountThreshold,
+            IsPercentThreshold: result.IsPercentThreshold,
+            MinUseCountInput: result.MinUseCountInput,
+            BestWinRateCharacters: MapList(result.BestWinRateCharacters),
+            LowestWinRateCharacters: MapList(result.LowestWinRateCharacters),
+            TopUseCharacters: MapList(result.TopUseCharacters),
+            TopUseActions: MapList(result.TopUseActions),
+            UsedCharacters: MapList(result.UsedCharacters),
+            SnapshotTrend: snapshotTrend,
+            IsIntervalTrend: isIntervalTrend
+        );
+    }
+
+    internal static (IReadOnlyList<SnapshotTrendPoint> Points, bool IsInterval) BuildSnapshotTrendSeries(
+        IReadOnlyList<CardSnapshotSummaryItem> snapshots,
+        CardSnapshot? startSnapshot,
+        CardSnapshot? endSnapshot,
+        int liveTotalGames,
+        int liveTotalWins,
+        DateTimeOffset now
+    )
+    {
+        // Build ordered raw timeline points (snapshots in range + live Present if open-ended)
+        var rawTimeline = new List<(string Label, DateTimeOffset Timestamp, int TotalGames, int TotalWins)>(snapshots.Count + 1);
+        foreach (var snap in snapshots)
+        {
+            rawTimeline.Add((FormatSnapshotLabel(snap.Name), snap.CreatedAt, snap.TotalGames, snap.TotalWins));
+        }
+
+        if (endSnapshot == null && (snapshots.Count == 0 || snapshots[^1].TotalGames != liveTotalGames))
+        {
+            rawTimeline.Add(("Present", now, liveTotalGames, liveTotalWins));
+        }
+
+        // 1) Try interval-by-interval win rates across consecutive points with new matches
+        var intervalPoints = new List<SnapshotTrendPoint>(rawTimeline.Count);
+        int? prevGames = startSnapshot?.TotalGames;
+        int? prevWins = startSnapshot?.TotalWins;
+
+        foreach (var entry in rawTimeline)
+        {
+            if (prevGames is null || prevWins is null)
+            {
+                prevGames = entry.TotalGames;
+                prevWins = entry.TotalWins;
+                continue;
+            }
+
+            var intervalGames = entry.TotalGames - prevGames.Value;
+            var intervalWins = Math.Max(0, entry.TotalWins - prevWins.Value);
+            if (intervalGames <= 0)
+                continue;
+
+            intervalPoints.Add(new SnapshotTrendPoint(
+                Label: entry.Label,
+                Timestamp: entry.Timestamp,
+                TotalGames: intervalGames,
+                TotalWins: intervalWins,
+                WinRate: Math.Clamp((float)intervalWins / intervalGames, 0f, 1f)
+            ));
+
+            prevGames = entry.TotalGames;
+            prevWins = entry.TotalWins;
+        }
+
+        if (intervalPoints.Count >= 2)
+        {
+            return (intervalPoints, true);
+        }
+
+        // 2) Fallback: cumulative deltas from period start when fewer than 2 interval steps exist
+        var baseGames = startSnapshot?.TotalGames ?? 0;
+        var baseWins = startSnapshot?.TotalWins ?? 0;
+        var cumulativePoints = new List<SnapshotTrendPoint>(rawTimeline.Count);
+
+        foreach (var entry in rawTimeline)
+        {
+            var deltaGames = entry.TotalGames - baseGames;
+            var deltaWins = Math.Max(0, entry.TotalWins - baseWins);
+            if (deltaGames <= 0)
+                continue;
+
+            cumulativePoints.Add(new SnapshotTrendPoint(
+                Label: entry.Label,
+                Timestamp: entry.Timestamp,
+                TotalGames: deltaGames,
+                TotalWins: deltaWins,
+                WinRate: Math.Clamp((float)deltaWins / deltaGames, 0f, 1f)
+            ));
+        }
+
+        return (cumulativePoints, false);
+    }
+
+    internal static IReadOnlyList<SnapshotTrendPoint> BuildSnapshotTrendPoints(
+        IReadOnlyList<CardSnapshotSummaryItem> snapshots,
+        CardSnapshot? startSnapshot,
+        CardSnapshot? endSnapshot,
+        int liveTotalGames,
+        int liveTotalWins,
+        DateTimeOffset now
+    ) => BuildSnapshotTrendSeries(snapshots, startSnapshot, endSnapshot, liveTotalGames, liveTotalWins, now).Points;
+
+    private static string FormatSnapshotLabel(string snapshotName)
+    {
+        if (snapshotName.StartsWith("daily-", StringComparison.OrdinalIgnoreCase) &&
+            snapshotName.Length == 14 &&
+            DateTime.TryParseExact(snapshotName[6..], "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            return date.ToString("MM-dd", CultureInfo.InvariantCulture);
+        }
+
+        return snapshotName;
+    }
 }

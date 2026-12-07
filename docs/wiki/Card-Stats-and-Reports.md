@@ -15,7 +15,7 @@ Computes total games, overall win rate, best/lowest win-rate characters, and mos
 ### Syntax
 
 ```text
-/card [version:<ver>] [from:<milestone>] [to:<milestone>] [min_use_count:<threshold>] [top_win_rate_count:<n>] [top_use_count:<n>]
+/card [version:<ver>] [from:<milestone>] [to:<milestone>] [min_use_count:<threshold>] [top_win_rate_count:<n>] [top_use_count:<n>] [format:<img-dashboard | img-charts | embed>]
 ```
 
 ### Parameters
@@ -26,8 +26,9 @@ Computes total games, overall win rate, best/lowest win-rate characters, and mos
 | `from` | No | *(none)* | Starting snapshot milestone (game version, custom snapshot, or daily snapshot via autocomplete). Ignored if `version` is specified. |
 | `to` | No | `Present` | Ending snapshot milestone. Defaults to live stats (`Present`; also accepts `current`, `live`, `present`). |
 | `min_use_count` | No | `1%` | Minimum usage threshold for win-rate rankings (`Best win rate` / `Lowest win rate`). Accepts a percentage (e.g. `1%`, `5%`) or an integer game count (e.g. `10`). |
-| `top_win_rate_count` | No | `5` | Number of characters shown in **Best win rate** and **Lowest win rate**. |
-| `top_use_count` | No | `10` | Number of cards shown in **Top use count characters** and **Top use count actions**. |
+| `top_win_rate_count` | No | `5` | Number of characters shown in **Best win rate** and **Lowest win rate** (clamped to `1–15` in image formats). |
+| `top_use_count` | No | `10` | Number of cards shown in **Top use count characters** and **Top use count actions** (clamped to `1–20` in image formats). |
+| `format` | No | `img-dashboard` | Output style: `img-dashboard` (PNG summary with overall win-rate donut, card icons, and horizontal bar charts), `img-charts` (PNG analytics with Meta Matrix scatter plot and snapshot trend line), or `embed` (classic 3-embed text summary). |
 
 - If `version`, `from`, and `to` are all omitted, `/card` reports your **All-time** statistics.
 

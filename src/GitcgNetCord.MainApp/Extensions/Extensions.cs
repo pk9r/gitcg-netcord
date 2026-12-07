@@ -133,6 +133,7 @@ public static class Extensions
 
         services.AddGitcgSkia();
         services.AddTransient<DeckImageCreatorCollection>();
+        services.AddTransient<CardStatsImageCreatorCollection>();
 
         services.AddSingleton<DeckEditorContext>();
         services.AddSingleton<GitcgGatewayHandlerContext>();
