@@ -119,17 +119,17 @@ public class UserDashboardService(AppDbContext dbContext)
 
             totalTrackedMatches = await dbContext.TrackedMatches
                 .AsNoTracking()
-                .CountAsync(x => x.HoyolabAccountId == activeAccount.Id, cancellationToken);
+                .CountAsync(x => x.GameUid == activeAccount.GameRoleId, cancellationToken);
 
             includedTrackedMatches = totalTrackedMatches == 0
                 ? 0
                 : await dbContext.TrackedMatches
                     .AsNoTracking()
-                    .CountAsync(x => x.HoyolabAccountId == activeAccount.Id && x.IsStatsIncluded, cancellationToken);
+                    .CountAsync(x => x.GameUid == activeAccount.GameRoleId && x.IsStatsIncluded, cancellationToken);
 
             lastMatch = await dbContext.TrackedMatches
                 .AsNoTracking()
-                .Where(x => x.HoyolabAccountId == activeAccount.Id)
+                .Where(x => x.GameUid == activeAccount.GameRoleId)
                 .OrderByDescending(x => x.MatchTimeUtc)
                 .Select(x => new DashboardLastMatchInfo(
                     x.MatchTimeUtc,

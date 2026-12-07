@@ -104,18 +104,33 @@ public class MatchTrackingProcessor(
                 account.RecentMatchWindow = detection.UpdatedWindowOldestFirst.ToList();
                 await dbContext.SaveChangesAsync(cancellationToken);
 
-                foreach (var replay in detection.NewMatchesOldestFirst)
+                var currentOldestFirst = data.RecentMatches.Reverse().ToList();
+                var occurrenceByPosition = new int[currentOldestFirst.Count];
+                var signatureCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+                for (var idx = 0; idx < currentOldestFirst.Count; idx++)
+                {
+                    var sig = windowDetector.ComputeSignature(currentOldestFirst[idx]);
+                    signatureCounts.TryGetValue(sig, out var count);
+                    signatureCounts[sig] = count + 1;
+                    occurrenceByPosition[idx] = count + 1;
+                }
+
+                var overlap = currentOldestFirst.Count - detection.NewMatchesOldestFirst.Count;
+                for (var idx = 0; idx < detection.NewMatchesOldestFirst.Count; idx++)
                 {
                     if (cancellationToken.IsCancellationRequested)
                         break;
 
+                    var replay = detection.NewMatchesOldestFirst[idx];
+                    var occurrenceIndex = occurrenceByPosition[overlap + idx];
                     var isWhitelisted = whitelistFilter.IsWhitelisted(replay.MatchType);
                     var tracked = await trackedMatchService.RecordMatchAsync(
                         account,
                         replay,
                         isWhitelisted,
                         iconMap,
-                        cancellationToken
+                        cancellationToken,
+                        occurrenceIndex
                     );
                     newMatches++;
                     delivered += await deliveryService.DeliverMatchNotificationAsync(

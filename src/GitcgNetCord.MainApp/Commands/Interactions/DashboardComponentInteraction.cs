@@ -523,7 +523,7 @@ public static class DashboardComponentInteraction
             return;
         }
 
-        var summary = await trackedMatchService.GetStatsAsync(account.Id);
+        var summary = await trackedMatchService.GetStatsAsync(account.GameRoleId);
         var roleNames = await TcgTrackSlashCommand.TryGetRoleNamesMapAsync(cardRoleService);
         var emojis = await notificationSender.GetApplicationEmojisMapAsync();
 
@@ -560,7 +560,7 @@ public static class DashboardComponentInteraction
             return;
         }
 
-        var matches = await trackedMatchService.GetRecentHistoryAsync(account.Id, 10, null, false);
+        var matches = await trackedMatchService.GetRecentHistoryAsync(account.GameRoleId, 10, null, false);
         var emojis = await notificationSender.GetApplicationEmojisMapAsync();
         var embed = TcgTrackSlashCommand.BuildHistoryEmbed(account, matches, null, false, emojis);
 
@@ -798,7 +798,7 @@ public static class DashboardComponentInteraction
                     break;
 
                 case "mstats":
-                    var summary = await trackedMatchService.GetStatsAsync(account.Id);
+                    var summary = await trackedMatchService.GetStatsAsync(account.GameRoleId);
                     var roleNames = await TcgTrackSlashCommand.TryGetRoleNamesMapAsync(cardRoleService);
                     var mEmojis = await notificationSender.GetApplicationEmojisMapAsync();
                     var statEmbeds = TcgTrackSlashCommand.BuildStatsEmbeds(account, summary, null, null, null, roleNames, mEmojis);
@@ -809,7 +809,7 @@ public static class DashboardComponentInteraction
                     break;
 
                 case "mhist":
-                    var matches = await trackedMatchService.GetRecentHistoryAsync(account.Id, 10, null, false);
+                    var matches = await trackedMatchService.GetRecentHistoryAsync(account.GameRoleId, 10, null, false);
                     var hEmojis = await notificationSender.GetApplicationEmojisMapAsync();
                     var histEmbed = TcgTrackSlashCommand.BuildHistoryEmbed(account, matches, null, false, hEmojis);
                     await context.Client.Rest.SendMessageAsync(context.Channel.Id, new MessageProperties

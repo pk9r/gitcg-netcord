@@ -45,7 +45,7 @@ Thông báo trận mới có thể được gửi tới **Tin nhắn riêng (DM)
 | `/tcg-track unsubscribe` | `[account:<UID>]` `[channel:<#kênh\|#thread>]` | DM, Kênh Server, hoặc Server Thread | Hủy nhận thông báo cho UID của bạn tại DM hiện tại hoặc kênh/thread mục tiêu (với Thread vẫn áp dụng quy tắc quyền hạn). |
 | `/tcg-track destinations` | — | Server, Thread, hoặc DM | Hiển thị riêng tư (ephemeral) tất cả các điểm nhận theo nhóm Direct Messages, Server Channels và Server Threads đang hoạt động của bạn. |
 
-> **Tự động dọn dẹp:** Nếu DM, kênh hoặc Thread không còn truy cập được (`Forbidden` hoặc `NotFound`), khi admin gỡ kênh qua `/server match-channel remove`, hoặc khi bạn gỡ tài khoản qua `/hoyolab remove`, bot tự động vô hiệu hóa nơi nhận tương ứng nhưng vẫn giữ nguyên lịch sử trận đã lưu.
+> **Tự động dọn dẹp:** Nếu DM, kênh hoặc Thread không còn truy cập được (`Forbidden` hoặc `NotFound`), khi admin gỡ kênh qua `/server match-channel remove`, hoặc khi bạn gỡ tài khoản qua `/hoyolab remove`, bot tự động vô hiệu hóa nơi nhận tương ứng nhưng vẫn giữ nguyên lịch sử trận đã lưu. Vì dữ liệu trận đấu được lưu theo UID game (độc lập với tài khoản Discord), việc liên kết lại cùng UID đó (kể cả trên một tài khoản Discord khác) vẫn giữ nguyên toàn bộ lịch sử và thống kê trước đây.
 
 ---
 
@@ -60,7 +60,7 @@ Không phải chế độ nào cũng phù hợp để tính vào tỉ lệ thắ
 - **Với chế độ thuộc whitelist:**
   - Gửi embed thông báo (`Victory` / `Defeat`, đội hình nhân vật hai bên, chế độ đấu, thời gian server và UID).
   - Mặc định được tính vào `/tcg-track stats` (`Included in tracked statistics`).
-  - Có nút bấm **Exclude from Stats** bên dưới thông báo để chủ tài khoản loại trừ nhanh một trận không mong muốn (ví dụ trận `Teammate Invitation` test bài); sau khi bấm, nút chuyển thành **Restore to Stats** để khôi phục lại bất cứ lúc nào.
+  - Có nút bấm **Exclude from Stats** bên dưới thông báo để người dùng Discord đang liên kết với UID đó có thể loại trừ nhanh một trận không mong muốn (ví dụ trận `Teammate Invitation` test bài); sau khi bấm, nút chuyển thành **Restore to Stats** để khôi phục lại bất cứ lúc nào.
 - **Với chế độ không nằm trong whitelist:**
   - Vẫn gửi embed thông báo (`Excluded from statistics (mode not tracked)`) để bạn theo dõi đủ các trận mới, nhưng không tính vào `/tcg-track stats` (và không kèm nút bật/tắt).
 

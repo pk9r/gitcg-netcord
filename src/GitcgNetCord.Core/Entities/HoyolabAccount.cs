@@ -18,6 +18,5 @@ public class HoyolabAccount
     public DiscordUser DiscordUser { get; set; } = null!;
     public ICollection<CardSnapshot> CardSnapshots { get; set; } = [];
     public ICollection<DiscordDailyReportThread> DailyReportThreads { get; set; } = [];
-    public ICollection<TrackedMatch> TrackedMatches { get; set; } = [];
     public ICollection<MatchTrackingDestination> MatchTrackingDestinations { get; set; } = [];
 }

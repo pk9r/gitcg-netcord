@@ -1,8 +1,5 @@
 using GitcgNetCord.Core.Entities.Repositories;
-using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.Core.Infrastructure;
-using GitcgNetCord.MainApp.Infrastructure;
-using Microsoft.EntityFrameworkCore;
 using NetCord;
 using NetCord.Rest;
 using NetCord.Services.ComponentInteractions;
@@ -13,7 +10,6 @@ public static class TcgTrackToggleComponentInteraction
 {
     public static async Task ToggleAsync(
         TrackedMatchService trackedMatchService,
-        AppDbContext dbContext,
         IMatchNotificationSender notificationSender,
         ButtonInteractionContext context,
         Guid matchId
@@ -61,15 +57,8 @@ public static class TcgTrackToggleComponentInteraction
             InteractionCallback.DeferredModifyMessage
         );
 
-        var account = result.Match.HoyolabAccountId.HasValue
-            ? await dbContext.HoyolabAccounts
-                .AsNoTracking()
-                .IgnoreQueryFilters()
-                .FirstOrDefaultAsync(x => x.Id == result.Match.HoyolabAccountId.Value)
-            : null;
-
-        var uid = account?.GameRoleId ?? "Unknown";
-        var region = account?.Region ?? "os_asia";
+        var uid = string.IsNullOrWhiteSpace(result.Match.GameUid) ? "Unknown" : result.Match.GameUid;
+        var region = string.IsNullOrWhiteSpace(result.Match.Region) ? "os_asia" : result.Match.Region;
         var emojis = await notificationSender.GetApplicationEmojisMapAsync();
 
         var updatedMessage = MatchNotificationDeliveryService.BuildMatchNotificationMessage(

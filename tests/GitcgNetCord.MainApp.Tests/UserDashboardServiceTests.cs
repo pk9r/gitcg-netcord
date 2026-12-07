@@ -183,8 +183,8 @@ public class UserDashboardServiceTests
             new TrackedMatch
             {
                 Id = Guid.NewGuid(),
-                HoyolabAccountId = acc1.Id,
-                DiscordUserId = userId,
+                GameUid = acc1.GameRoleId,
+                Region = acc1.Region,
                 MatchType = "Matching Mode",
                 MatchTimeUtc = now.AddHours(-3),
                 IsWin = false,
@@ -193,8 +193,8 @@ public class UserDashboardServiceTests
             new TrackedMatch
             {
                 Id = Guid.NewGuid(),
-                HoyolabAccountId = acc1.Id,
-                DiscordUserId = userId,
+                GameUid = acc1.GameRoleId,
+                Region = acc1.Region,
                 MatchType = "Arena of Champions",
                 MatchTimeUtc = now.AddMinutes(-15),
                 IsWin = true,

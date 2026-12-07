@@ -160,6 +160,8 @@ public class AppDbContext : DbContext
 
         builder.Entity<TrackedMatch>(config =>
         {
+            config.Property(x => x.GameUid).HasMaxLength(10);
+            config.Property(x => x.Region).HasMaxLength(10);
             config.Property(x => x.GameId).HasMaxLength(32);
             config.Property(x => x.MatchType).HasMaxLength(100);
             config.Property(x => x.SelfName).HasMaxLength(100);
@@ -185,15 +187,8 @@ public class AppDbContext : DbContext
                 .Metadata
                 .SetValueComparer(intListComparer);
 
-            config.HasIndex(x => new { x.HoyolabAccountId, x.MatchTimeUtc });
-            config.HasIndex(x => new { x.HoyolabAccountId, x.IsStatsIncluded, x.MatchTimeUtc });
-            config.HasIndex(x => x.DiscordUserId);
-
-            config.HasOne(x => x.HoyolabAccount)
-                .WithMany(x => x.TrackedMatches)
-                .HasForeignKey(x => x.HoyolabAccountId)
-                .IsRequired(false)
-                .OnDelete(DeleteBehavior.SetNull);
+            config.HasIndex(x => new { x.GameUid, x.MatchTimeUtc });
+            config.HasIndex(x => new { x.GameUid, x.IsStatsIncluded, x.MatchTimeUtc });
         });
 
         builder.Entity<MatchTrackingDestination>(config =>

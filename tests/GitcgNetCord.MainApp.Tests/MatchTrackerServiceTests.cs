@@ -271,8 +271,8 @@ public class MatchTrackerServiceTests
         var match = new TrackedMatch
         {
             Id = Guid.NewGuid(),
-            HoyolabAccountId = account.Id,
-            DiscordUserId = 1001,
+            GameUid = account.GameRoleId,
+            Region = account.Region,
             GameId = "10",
             MatchType = "Matching Mode",
             MatchTimeUtc = DateTimeOffset.UtcNow,
@@ -343,8 +343,8 @@ public class MatchTrackerServiceTests
         var match = new TrackedMatch
         {
             Id = Guid.NewGuid(),
-            HoyolabAccountId = account.Id,
-            DiscordUserId = 1001,
+            GameUid = account.GameRoleId,
+            Region = account.Region,
             GameId = "10",
             MatchType = "Matching Mode",
             MatchTimeUtc = DateTimeOffset.UtcNow,

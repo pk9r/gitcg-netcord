@@ -20,12 +20,21 @@ public class MatchTypeAutocompleteProvider(
         AutocompleteInteractionContext context
     )
     {
-        var trackedModes = await dbContext.TrackedMatches
+        var userGameUids = await dbContext.HoyolabAccounts
             .AsNoTracking()
-            .Where(x => x.DiscordUserId == context.User.Id && x.MatchType != string.Empty)
-            .Select(x => x.MatchType)
+            .Where(x => x.DiscordUserId == context.User.Id && x.GameRoleId != string.Empty)
+            .Select(x => x.GameRoleId)
             .Distinct()
             .ToListAsync();
+
+        var trackedModes = userGameUids.Count == 0
+            ? []
+            : await dbContext.TrackedMatches
+                .AsNoTracking()
+                .Where(x => userGameUids.Contains(x.GameUid) && x.MatchType != string.Empty)
+                .Select(x => x.MatchType)
+                .Distinct()
+                .ToListAsync();
 
         var candidates = options.Value.WhitelistedMatchTypes
             .Concat(trackedModes);

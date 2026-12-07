@@ -69,6 +69,8 @@ public class TrackedMatchAndDestinationTests
             map
         );
 
+        Assert.Equal("865311831", saved.GameUid);
+        Assert.Equal("os_asia", saved.Region);
         Assert.Equal([1101, 1201, 0], saved.SelfLineupCardIds);
         Assert.Equal([1301, 0, 0], saved.OppositeLineupCardIds);
         Assert.True(saved.IsWhitelistedMode);
@@ -137,7 +139,7 @@ public class TrackedMatchAndDestinationTests
 
         await service.ToggleStatsInclusionAsync(skipped.Id, account.DiscordUserId);
 
-        var stats = await service.GetStatsAsync(account.Id);
+        var stats = await service.GetStatsAsync(account.GameRoleId);
 
         Assert.Equal(1, stats.TotalGames);
         Assert.Equal(1, stats.TotalWins);
@@ -221,8 +223,8 @@ public class TrackedMatchAndDestinationTests
         var service = new TrackedMatchService(dbContext);
 
         static TrackedMatch MakeMatch(
-            Guid accountId,
-            ulong userId,
+            string gameUid,
+            string region,
             string mode,
             string oppName,
             bool isWin,
@@ -233,8 +235,8 @@ public class TrackedMatchAndDestinationTests
         ) => new()
         {
             Id = Guid.NewGuid(),
-            HoyolabAccountId = accountId,
-            DiscordUserId = userId,
+            GameUid = gameUid,
+            Region = region,
             GameId = "10",
             MatchType = mode,
             MatchTimeUtc = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero).AddMinutes(minuteOffset),
@@ -250,20 +252,20 @@ public class TrackedMatchAndDestinationTests
 
         dbContext.TrackedMatches.AddRange(
             // Deck A canonical [1101, 1201, 1301] (different slot orders), vs OppDeck [2101, 2201, 2301]
-            MakeMatch(account.Id, account.DiscordUserId, "Arena of Champions", "RivalA", true, 1, [1301, 1101, 1201], [2301, 2101, 2201]),
-            MakeMatch(account.Id, account.DiscordUserId, "Arena of Champions", "RivalA", true, 2, [1101, 1201, 1301], [2101, 2201, 2301]),
-            MakeMatch(account.Id, account.DiscordUserId, "Matching Mode", "RivalB", false, 3, [1201, 1301, 1101], [2201, 2301, 2101]),
+            MakeMatch(account.GameRoleId, account.Region, "Arena of Champions", "RivalA", true, 1, [1301, 1101, 1201], [2301, 2101, 2201]),
+            MakeMatch(account.GameRoleId, account.Region, "Arena of Champions", "RivalA", true, 2, [1101, 1201, 1301], [2101, 2201, 2301]),
+            MakeMatch(account.GameRoleId, account.Region, "Matching Mode", "RivalB", false, 3, [1201, 1301, 1101], [2201, 2301, 2101]),
             // Deck B canonical [1101, 1401, 1501]
-            MakeMatch(account.Id, account.DiscordUserId, "Matching Mode", "RivalA", false, 4, [1101, 1401, 1501], [2401, 2501, 2601]),
-            MakeMatch(account.Id, account.DiscordUserId, "Matching Mode", "SoloOpp", true, 5, [1401, 1501, 1101], [2401, 2501, 2601]),
+            MakeMatch(account.GameRoleId, account.Region, "Matching Mode", "RivalA", false, 4, [1101, 1401, 1501], [2401, 2501, 2601]),
+            MakeMatch(account.GameRoleId, account.Region, "Matching Mode", "SoloOpp", true, 5, [1401, 1501, 1101], [2401, 2501, 2601]),
             // Incomplete lineup containing 0 should not appear in SelfLineupStats but counts for valid characters
-            MakeMatch(account.Id, account.DiscordUserId, "Arena of Champions", "PartialOpp", true, 6, [1601, 1701, 0], [2701, 0, 0]),
+            MakeMatch(account.GameRoleId, account.Region, "Arena of Champions", "PartialOpp", true, 6, [1601, 1701, 0], [2701, 0, 0]),
             // Excluded match must be ignored completely
-            MakeMatch(account.Id, account.DiscordUserId, "Teammate Invitation", "SkippedOpp", false, 7, [1101, 1201, 1301], [2101, 2201, 2301], included: false)
+            MakeMatch(account.GameRoleId, account.Region, "Teammate Invitation", "SkippedOpp", false, 7, [1101, 1201, 1301], [2101, 2201, 2301], included: false)
         );
         await dbContext.SaveChangesAsync();
 
-        var summary = await service.GetStatsAsync(account.Id, minGames: "2");
+        var summary = await service.GetStatsAsync(account.GameRoleId, minGames: "2");
 
         Assert.Equal(6, summary.TotalGames);
         Assert.Equal(4, summary.TotalWins);
@@ -308,7 +310,7 @@ public class TrackedMatchAndDestinationTests
         Assert.Equal(2, opp.Wins);
 
         // Character filter: card 1401 appears only in the 2 Deck B matches
-        var filtered = await service.GetStatsAsync(account.Id, characterCardId: 1401, minGames: "1");
+        var filtered = await service.GetStatsAsync(account.GameRoleId, characterCardId: 1401, minGames: "1");
         Assert.Equal(2, filtered.TotalGames);
         Assert.Equal(1, filtered.TotalWins);
         Assert.Single(filtered.SelfLineupStats!);
@@ -368,5 +370,49 @@ public class TrackedMatchAndDestinationTests
 
         // Removing again returns false
         Assert.False(await destService.RemoveMatchChannelAsync(channelId, guildId));
+    }
+
+    [Fact]
+    public async Task SharedGameUid_DeduplicatesAcrossDiscordUsers_PreservesConsecutiveIdenticalMatches_AndAuthorizesLinkedUsers()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var discordUserService = new DiscordUserService(dbContext);
+        var accountService = new HoyolabAccountService(dbContext, discordUserService);
+        var service = new TrackedMatchService(dbContext);
+
+        var accountUser1 = await accountService.AddHoyolabAccountAsync(1001, "254859363", "tok1", "865311831", "os_asia");
+        var accountUser2 = await accountService.AddHoyolabAccountAsync(2002, "254859363", "tok2", "865311831", "os_asia");
+        var map = new Dictionary<string, int>
+        {
+            ["https://img/1101.png"] = 1101,
+            ["https://img/1201.png"] = 1201,
+            ["https://img/1301.png"] = 1301
+        };
+
+        var replay = CreateReplay("Matching Mode", "OppA", isWin: true, hour: 20, minute: 10);
+
+        // User 1 records match (occurrence 1), User 2 detects the same match (occurrence 1) -> reused
+        var first = await service.RecordMatchAsync(accountUser1, replay, isWhitelisted: true, map, occurrenceIndex: 1);
+        var duplicate = await service.RecordMatchAsync(accountUser2, replay, isWhitelisted: true, map, occurrenceIndex: 1);
+        Assert.Equal(first.Id, duplicate.Id);
+        Assert.Single(await dbContext.TrackedMatches.ToListAsync());
+
+        // Consecutive identical match in the same minute (occurrence 2) -> creates a second row
+        var secondIdentical = await service.RecordMatchAsync(accountUser1, replay, isWhitelisted: true, map, occurrenceIndex: 2);
+        Assert.NotEqual(first.Id, secondIdentical.Id);
+        Assert.Equal(2, (await dbContext.TrackedMatches.ToListAsync()).Count);
+
+        // Both linked Discord users can toggle; unlinked user cannot
+        var user2Toggle = await service.ToggleStatsInclusionAsync(first.Id, requestingDiscordUserId: 2002);
+        Assert.True(user2Toggle.Authorized);
+        Assert.False(user2Toggle.Match!.IsStatsIncluded);
+
+        // Removing user 1's account revokes user 1's toggle authorization but preserves matches for user 2 / UID
+        await accountService.RemoveHoyolabAccountAsync(1001, "865311831");
+        var removedUserToggle = await service.ToggleStatsInclusionAsync(first.Id, requestingDiscordUserId: 1001);
+        Assert.False(removedUserToggle.Authorized);
+
+        var history = await service.GetRecentHistoryAsync("865311831");
+        Assert.Equal(2, history.Count);
     }
 }
