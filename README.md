@@ -17,11 +17,12 @@ Discord Bot & .NET Aspire application for **Genshin Impact Genius Invokation TCG
 
 ### Key Slash Commands
 
+- **Player Dashboard**: `/dashboard` (interactive Components V2 hub for accounts, snapshots, match tracking, and quick lookups)
 - **Deck & Card Lookup**: `/deck`, `/tcg`, `/card`, `/tcg-card`, `/ping`
-- **TCG Match Tracking**: `/tcg-track enable|disable`, `/tcg-track subscribe|unsubscribe|destinations`, `/tcg-track stats|history` (periodic match notifications & match-level stats)
+- **TCG Match Tracking**: `/tcg-track enable|disable`, `/tcg-track subscribe|unsubscribe|destinations`, `/tcg-track stats|history` (periodic match notifications & match-level stats; polling delivered by `GitcgNetCord.MatchTracker`)
 - **HoYoLAB Accounts**: `/hoyolab list`, `/hoyolab add`, `/hoyolab remove`, `/hoyolab switch`
 - **Card Snapshots & Daily Reports**: `/card-snapshot save|list|daily|delete`, `/card-snapshot report subscribe|unsubscribe|list` (supports guild channels/threads and DMs)
-- **Server Administration** (`ManageGuild`): `/server overview show`, `/server invite set|view|remove`, `/server cardcode add|remove|list`, `/server report-channel add|remove|list`
+- **Server Administration** (`ManageGuild`): `/server overview show`, `/server invite set|view|remove`, `/server cardcode add|remove|list`, `/server report-channel add|remove|list`, `/server match-channel add|remove|list`
 - **Bot Operator Maintenance** *(Application Owner / Team / Configured Operators)*: `/update-emojis` (syncs Discord Application Emojis on initial setup and after new Genshin Impact TCG character patches, and invalidates emoji/card-role caches; see [Self-Hosting & Deployment](https://github.com/pk9r/gitcg-netcord/wiki/Self-Hosting-and-Deployment#5-security--operational-notes))
 
 ## 2. ⚙️ Core Libraries & APIs
@@ -36,7 +37,7 @@ Discord Bot & .NET Aspire application for **Genshin Impact Genius Invokation TCG
 
 - [GitHub Wiki](https://github.com/pk9r/gitcg-netcord/wiki): Comprehensive documentation for the project.
 - [Database & Redis Setup](https://github.com/pk9r/gitcg-netcord/wiki/Database-and-Redis-Setup): Preparing PostgreSQL 17.x, Redis, and SQL migrations on a dedicated database server.
-- [Self-Hosting & Deployment Guide](https://github.com/pk9r/gitcg-netcord/wiki/Self-Hosting-and-Deployment): Step-by-step Docker deployment guide using `ghcr.io/pk9r/gitcg-netcord`.
+- [Self-Hosting & Deployment Guide](https://github.com/pk9r/gitcg-netcord/wiki/Self-Hosting-and-Deployment): Step-by-step Docker deployment guide using `ghcr.io/pk9r/gitcg-netcord` (`bot`) and `ghcr.io/pk9r/gitcg-netcord-tracker` (`match-tracker`).
 - [CHANGELOG.md](CHANGELOG.md): Release history, breaking changes, and upgrade notes.
 
 ## 4. 🩹 Support
@@ -135,4 +136,5 @@ Follows a `MAJOR.MINOR.PATCH` versioning scheme:
 - MINOR versions can add new features and may include limited breaking changes that are unlikely to affect most users.
 - PATCH versions contain backwards-compatible bug fixes and improvements.
 
-Pushing a tag matching `release-v<major>.<minor>.<patch>` (or `release-v<major>.<minor>.<patch>-<prerelease>`) from `main` triggers [`.github/workflows/docker-release.yml`](.github/workflows/docker-release.yml), which runs CI tests (`verify`), builds and pushes `ghcr.io/pk9r/gitcg-netcord` (`linux/amd64`, plus `:latest` for non-prereleases), and creates a GitHub Release with generated notes and the image SHA256 digest.
+- Pushing a tag matching `release-v<major>.<minor>.<patch>` (or `release-v<major>.<minor>.<patch>-<prerelease>`) from `main` triggers [`.github/workflows/docker-release.yml`](.github/workflows/docker-release.yml), which runs CI tests (`verify`), builds and pushes `ghcr.io/pk9r/gitcg-netcord` (`linux/amd64`, plus `:latest` for non-prereleases), and creates a GitHub Release with generated notes and the image SHA256 digest.
+- Pushing a tag matching `tracker-v<major>.<minor>.<patch>` (or `tracker-v<major>.<minor>.<patch>-<prerelease>`) from `main` triggers [`.github/workflows/tracker-release.yml`](.github/workflows/tracker-release.yml), which runs CI tests (`verify`), builds and pushes the standalone `GitcgNetCord.MatchTracker` image `ghcr.io/pk9r/gitcg-netcord-tracker` (`linux/amd64`, plus `:latest` for non-prereleases), and creates a `MatchTracker Release` on GitHub.
