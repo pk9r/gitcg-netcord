@@ -15,7 +15,7 @@ Tính toán tổng số trận, tỉ lệ thắng chung, nhân vật tỉ lệ t
 ### Cú pháp
 
 ```text
-/card [version:<phiên_bản>] [from:<mốc_đầu>] [to:<mốc_cuối>] [min_use_count:<ngưỡng>] [top_win_rate_count:<số_lượng>] [top_use_count:<số_lượng>]
+/card [version:<phiên_bản>] [from:<mốc_đầu>] [to:<mốc_cuối>] [min_use_count:<ngưỡng>] [top_win_rate_count:<số_lượng>] [top_use_count:<số_lượng>] [format:<img-dashboard | img-charts | embed>]
 ```
 
 ### Tham số
@@ -26,8 +26,9 @@ Tính toán tổng số trận, tỉ lệ thắng chung, nhân vật tỉ lệ t
 | `from` | Không | *(trống)* | Mốc snapshot bắt đầu (phiên bản game, snapshot tùy chỉnh hoặc snapshot hằng ngày qua autocomplete). Bỏ qua nếu đã chọn `version`. |
 | `to` | Không | `Present` | Mốc snapshot kết thúc. Mặc định lấy dữ liệu trực tiếp hiện tại (`Present`; cũng nhận `current`, `live`, `present`). |
 | `min_use_count` | Không | `1%` | Ngưỡng lượt dùng tối thiểu để xét bảng xếp hạng tỉ lệ thắng (`Best win rate` / `Lowest win rate`). Nhận phần trăm (ví dụ `1%`, `5%`) hoặc số trận nguyên (ví dụ `10`). |
-| `top_win_rate_count` | Không | `5` | Số lượng nhân vật hiển thị ở mục tỉ lệ thắng cao nhất và thấp nhất. |
-| `top_use_count` | Không | `10` | Số lượng thẻ hiển thị ở mục nhân vật dùng nhiều nhất và thẻ hành động dùng nhiều nhất. |
+| `top_win_rate_count` | Không | `5` | Số lượng nhân vật hiển thị ở mục tỉ lệ thắng cao nhất và thấp nhất (giới hạn `1–15` ở chế độ ảnh). |
+| `top_use_count` | Không | `10` | Số lượng thẻ hiển thị ở mục nhân vật dùng nhiều nhất và thẻ hành động dùng nhiều nhất (giới hạn `1–20` ở chế độ ảnh). |
+| `format` | Không | `img-dashboard` | Định dạng trả về: `img-dashboard` (ảnh PNG tổng hợp kèm biểu đồ donut, icon thẻ bài và thanh bar xếp hạng), `img-charts` (ảnh PNG phân tích gồm biểu đồ phân tán Meta Matrix và biểu đồ đường xu hướng theo snapshot), hoặc `embed` (3 embed văn bản truyền thống). |
 
 - Nếu bỏ trống cả `version`, `from` và `to`, `/card` sẽ hiển thị thống kê **All-time** (toàn thời gian).
 

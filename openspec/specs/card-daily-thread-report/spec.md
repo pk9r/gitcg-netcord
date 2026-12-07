@@ -64,7 +64,7 @@ The system SHALL allow the owner of a thread or an authorized subscriber to subs
 - **THEN** the system SHALL register the new subscription alongside existing subscriptions without overwriting previous destinations
 
 ### Requirement: Thread daily report unsubscription and listing
-The system SHALL allow thread owners or the user who subscribed an account to unsubscribe accounts from receiving daily reports in the current thread and list currently subscribed accounts via `/card-snapshot report` subcommands. When listing subscriptions inside a thread via `/card-snapshot report list`, the system SHALL also provide community server suggestions to assist users in finding report destinations. All command descriptions, parameter descriptions, embed titles, fields, notices, and response messages SHALL be rendered completely in English.
+The system SHALL allow thread owners or account subscribers to unsubscribe accounts and list subscriptions via `/card-snapshot report` subcommands, including community server suggestions when listing in a thread. All command text, embed fields, and response messages SHALL be in English.
 
 #### Scenario: Unsubscribe account from thread
 - **GIVEN** a thread has an active account subscription
@@ -102,7 +102,7 @@ The system SHALL allow thread owners or the user who subscribed an account to un
 - **THEN** the system SHALL display the subscription status or thread guidance without rendering empty suggestion fields or empty button action rows
 
 ### Requirement: Automated daily thread report delivery
-The system SHALL automatically compute and post daily card statistics reports into active subscribed Discord destinations (threads and Direct Message channels) upon completing an account's daily snapshot check, including when zero new matches were played and no new snapshot record was persisted. All report embeds, field titles, notices, and summary texts SHALL be rendered completely in English, and win-rate percentages SHALL format deterministically without locale-dependent whitespace between the numeric percentage and `%` (for example, `75.0%`) regardless of host OS culture. The report embed SHALL display a unified Characters Used section showing all characters used during the period with role avatar icons, game count, win rate, and win/loss record. The report embed SHALL display up to the Top 10 most used action cards, and format the Period field to reflect the exact game date or date range.
+The system SHALL automatically compute and post daily card statistics reports (including zero-match days) to active subscribed threads and Direct Message channels after each account's daily snapshot check. All report text SHALL be in English with culture-invariant win-rate percentages (no space before `%`, e.g., `75.0%`), showing used characters with avatars, top 10 action cards, and the covered game-day period.
 
 #### Scenario: Daily report delivery when matches were played
 - **GIVEN** an account has active thread or DM subscriptions and delta games played since the previous snapshot is greater than zero

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-07
+
+### Added
+
+- **SkiaSharp Card Statistics Image Rendering (`/card`)**:
+  - Added `format` parameter (`CardStatsOutputFormat`) to `/card` supporting `img-dashboard` *(default)*, `img-charts`, and `embed`, plus image ranking bounds (`top_win_rate_count` clamped to `1–15`, `top_use_count` clamped to `1–20`) delivered via Discord Components V2 PNG attachments (`CardSlashCommand`, `CardStatsImageCreatorCollection`).
+  - Added `DashboardCardStatsImageCreator` (`GitcgSkia`) rendering a `1200px`-wide summary header, overall win-rate donut gauge, four ranked horizontal bar-chart panels with overall win-rate reference lines, emoji-style circular character head avatars (`Role.Basic.IconSmall` fallback to card icon), rectangular portrait action card art, and threshold footer.
+  - Added `ChartsCardStatsImageCreator` (`GitcgSkia`) rendering a KPI header, Meta Matrix scatter quadrant plot (`UseCount` vs `WinRate` with averaged reference lines and local clustering), and dynamic Y-axis snapshot trend line/area chart backed by `CardSnapshotService.GetSnapshotsInRangeAsync` (per-interval win rates across consecutive snapshots with `>= 2` interval steps, cumulative fallback otherwise, and graceful `< 2` points notice).
+  - Added shared card-statistics rendering contracts (`ICardStatsImageCreator`, `CardStatsRenderData`, `CardStatRenderItem`, `SnapshotTrendPoint`) in `GitcgSharp.Shared` and resilient mipmapped SkiaSharp icon loading/rendering helpers (`CardStatsSkiaHelpers`).
+
+### Changed
+
+- **Default `/card` Response Mode & Documentation**:
+  - Updated `/card` without an explicit `format` argument to return the `img-dashboard` PNG image instead of text embeds; users preferring the classic three-embed text output can pass `format: embed`. *(No new EF Core database migration beyond `v2.1.0`.)*
+  - Updated bilingual English and Vietnamese player wiki documentation (`docs/wiki/Card-Stats-and-Reports.md`, `docs/wiki/Card-Stats-and-Reports-vi.md`) with the new `format` choices and image ranking limits.
+
 ## [2.2.0] - 2026-12-07
 
 ### Added
@@ -180,7 +196,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial `1.0.0` release (merged `dev` via PR #5).
 
-[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.2.0...dev
+[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.3.0...dev
+[2.3.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.2.0...release-v2.3.0
 [2.2.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.1.1...release-v2.2.0
 [2.1.1]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.1.0...release-v2.1.1
 [2.1.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.0.0...release-v2.1.0

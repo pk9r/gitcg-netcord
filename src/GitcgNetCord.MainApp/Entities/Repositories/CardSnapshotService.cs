@@ -3,6 +3,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GitcgNetCord.MainApp.Entities.Repositories;
 
+public record CardSnapshotSummaryItem(
+    string Name,
+    SnapshotType SnapshotType,
+    DateTimeOffset CreatedAt,
+    int TotalGames,
+    int TotalWins
+);
+
 public class CardSnapshotService(AppDbContext dbContext)
 {
     public async Task<CardSnapshot> SaveSnapshotAsync(
@@ -108,5 +116,40 @@ public class CardSnapshotService(AppDbContext dbContext)
             .Where(x => x.HoyolabAccountId == hoyolabAccountId)
             .OrderByDescending(x => x.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<List<CardSnapshotSummaryItem>> GetSnapshotsInRangeAsync(
+        Guid hoyolabAccountId,
+        DateTimeOffset? startCreatedAt,
+        DateTimeOffset? endCreatedAt,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var query = dbContext.CardSnapshots
+            .AsNoTracking()
+            .Where(x => x.HoyolabAccountId == hoyolabAccountId);
+
+        if (startCreatedAt.HasValue)
+        {
+            var start = startCreatedAt.Value;
+            query = query.Where(x => x.CreatedAt >= start);
+        }
+
+        if (endCreatedAt.HasValue)
+        {
+            var end = endCreatedAt.Value;
+            query = query.Where(x => x.CreatedAt <= end);
+        }
+
+        return await query
+            .OrderBy(x => x.CreatedAt)
+            .Select(x => new CardSnapshotSummaryItem(
+                x.Name,
+                x.SnapshotType,
+                x.CreatedAt,
+                x.TotalGames,
+                x.TotalWins
+            ))
+            .ToListAsync(cancellationToken);
     }
 }

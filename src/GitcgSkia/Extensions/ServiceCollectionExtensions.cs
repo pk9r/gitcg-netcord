@@ -1,3 +1,5 @@
+using GitcgSkia.ImageCreators.CardStats.Charts;
+using GitcgSkia.ImageCreators.CardStats.Dashboard;
 using GitcgSkia.ImageCreators.Deck.GameBackground;
 using GitcgSkia.ImageCreators.Deck.Genshincards;
 using GitcgSkia.ImageCreators.Deck.Simplest;
@@ -18,6 +20,8 @@ public static class ServiceCollectionExtensions
             .AddTransient<SimplestDeckImageCreator>()
             .AddTransient<GameBackgroundDeckImageCreator>()
             .AddTransient<GenshincardsDeckImageCreator>()
+            .AddTransient<DashboardCardStatsImageCreator>()
+            .AddTransient<ChartsCardStatsImageCreator>()
             ;
 
         return services;
