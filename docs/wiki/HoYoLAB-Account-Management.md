@@ -8,21 +8,37 @@ Link one or more HoYoLAB / Genshin Impact accounts to unlock `/tcg` (without typ
 
 ## 1. Link a HoYoLAB Account (`/hoyolab add`)
 
-Run `/hoyolab add` (or click **Add account** in `/hoyolab list`) to open an interactive modal dialog requesting:
+Run `/hoyolab add` (or click **Add account** in `/hoyolab list`). Depending on the bot server configuration, you can link your account in one of two ways:
+
+### Option A: Login with Password (Web) *(Recommended for Mobile)*
+
+If the bot host has web login enabled, `/hoyolab add` offers a **Login with Password (Web)** button:
+
+1. Click **Login with Password (Web)** to receive a private, single-use link (expires in 5 minutes).
+2. Open the link in your phone or desktop browser and sign in with your HoYoLAB username/email and password.
+3. Complete the GeeTest verification puzzle and enter the email verification code if HoYoLAB detects a new device.
+4. If your HoYoLAB account has multiple Genshin Impact servers/UIDs, pick the character to link right on the page.
+5. Once linked, return to Discord — the bot updates your prompt (or sends a DM) with the confirmation embed and **Enable Daily Snapshot** button.
+
+> **Google / Apple / Social Logins:** If you sign in to HoYoLAB using Google, Apple, X, or Facebook (and have not set a HoYoverse password), choose **Enter Token Manually** instead.
+
+### Option B: Enter Token Manually
+
+Click **Enter Token Manually** (or fill in the modal directly if web login is not enabled on the server) and provide:
 
 1. **`Hoyolab user ID (ltuid_v2)`** *(up to 10 characters)*
 2. **`Hoyolab token (ltoken_v2)`** *(starts with `v2_...`, up to 255 characters)*
 
-### How to Find `ltuid_v2` and `ltoken_v2`
+#### How to Find `ltuid_v2` and `ltoken_v2`
 
 1. Open [HoYoLAB](https://www.hoyolab.com/) in a desktop browser and log in to your account.
 2. Open Developer Tools (`F12` or `Ctrl+Shift+I` / `Cmd+Option+I`).
 3. Go to **Application** *(Chrome/Edge)* or **Storage** *(Firefox)* → **Cookies** → `https://www.hoyolab.com`.
 4. Copy the values of **`ltuid_v2`** and **`ltoken_v2`** and paste them into the Discord modal.
 
-> **Security & Privacy:** Never paste `ltoken_v2` in a public Discord channel. Discord modals submit privately to the bot and responses to `/hoyolab` commands are ephemeral (visible only to you).
+> **Security & Privacy:** Never paste `ltoken_v2` or passwords in a public Discord channel. In web login mode, your password is sent directly over HTTPS to memory only to exchange for your session token and is never stored or transmitted through Discord. All `/hoyolab` responses are ephemeral (visible only to you).
 
-If your HoYoLAB account has multiple Genshin Impact game records across regions, the bot displays a dropdown menu so you can pick the specific UID/region to link.
+If your HoYoLAB account has multiple Genshin Impact game records across regions, you can pick the specific UID/region to link.
 
 ---
 
@@ -31,7 +47,7 @@ If your HoYoLAB account has multiple Genshin Impact game records across regions,
 ### `/hoyolab list`
 
 Displays an ephemeral embed listing all linked Genshin Impact accounts (`Nickname [Active]`, Adventure Rank level, server region, and UID) along with three action buttons:
-- **Add account** — Opens the linking modal.
+- **Add account** — Starts the HoYoLAB linking flow (choice of web login or manual token modal).
 - **Update active account** — Switches which linked UID is used by default.
 - **Remove account** — Starts the removal confirmation flow.
 

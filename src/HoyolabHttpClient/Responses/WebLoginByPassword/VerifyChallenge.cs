@@ -73,5 +73,6 @@ public sealed record VerifierActionResult(
     string? Message,
     AigisChallengeResult? Challenge,
     IReadOnlyDictionary<string, string> DiagnosticHeaders,
-    string? RawResponseBody
+    string? RawResponseBody,
+    string? MaskedEmail = null
 );

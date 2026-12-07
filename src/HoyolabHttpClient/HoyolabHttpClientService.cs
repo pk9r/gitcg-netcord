@@ -735,8 +735,45 @@ public class HoyolabHttpClientService
             Message: parsed?.Message ?? passportResult.ReasonPhrase,
             Challenge: aigisChallenge,
             DiagnosticHeaders: passportResult.DiagnosticHeaders,
-            RawResponseBody: passportResult.RawBody
+            RawResponseBody: status == WebLoginAttemptStatus.Succeeded ? null : passportResult.RawBody,
+            MaskedEmail: TryExtractMaskedEmail(passportResult.RawBody)
         );
+    }
+
+    private static string? TryExtractMaskedEmail(string? rawBody)
+    {
+        if (string.IsNullOrWhiteSpace(rawBody))
+            return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(rawBody);
+            if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+                return null;
+
+            if (data.TryGetProperty("account_info", out var accountInfo)
+                && accountInfo.ValueKind == JsonValueKind.Object
+                && accountInfo.TryGetProperty("email", out var accountEmail)
+                && accountEmail.ValueKind == JsonValueKind.String)
+            {
+                var value = accountEmail.GetString();
+                if (!string.IsNullOrWhiteSpace(value))
+                    return value;
+            }
+
+            if (data.TryGetProperty("email", out var directEmail) && directEmail.ValueKind == JsonValueKind.String)
+            {
+                var value = directEmail.GetString();
+                if (!string.IsNullOrWhiteSpace(value))
+                    return value;
+            }
+        }
+        catch (JsonException)
+        {
+            // Ignore malformed JSON while extracting optional masked email hint.
+        }
+
+        return null;
     }
 
     private async Task<PassportPostResult<TResponse>> SendPassportPostAsync<TResponse>(

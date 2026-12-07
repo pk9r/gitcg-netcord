@@ -1,4 +1,5 @@
 using GitcgNetCord.MainApp.Commands.Interactions;
+using GitcgNetCord.MainApp.Configuration;
 using GitcgNetCord.Core.Entities;
 using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
@@ -203,5 +204,58 @@ public class HoyolabAddAccountFlowTests
 
         var accounts = (await service.GetHoyolabAccountsAsync(userId)).ToList();
         Assert.Single(accounts);
+    }
+
+    [Fact]
+    public void BuildAddAccountEntryCallback_WhenPublicBaseUrlUnconfigured_ReturnsManualModal()
+    {
+        var callback = AddHoyolabAccountComponentInteraction.BuildAddAccountEntryCallback(
+            new HoyolabWebAuthOptions { PublicBaseUrl = null }
+        );
+
+        Assert.Equal(InteractionCallbackType.Modal, callback.Type);
+    }
+
+    [Fact]
+    public void BuildAddAccountEntryCallback_WhenPublicBaseUrlConfigured_ReturnsChoiceButtons()
+    {
+        var callback = AddHoyolabAccountComponentInteraction.BuildAddAccountEntryCallback(
+            new HoyolabWebAuthOptions { PublicBaseUrl = "https://bot.example.com" }
+        );
+
+        var typed = Assert.IsType<InteractionCallbackProperties<InteractionMessageProperties>>(callback);
+        Assert.Equal(MessageFlags.Ephemeral, typed.Data.Flags);
+        Assert.Contains("Google", typed.Data.Content);
+
+        var row = Assert.Single(typed.Data.Components!.OfType<ActionRowProperties>());
+        var buttons = row.OfType<ButtonProperties>().ToList();
+        Assert.Equal(2, buttons.Count);
+        Assert.Contains(buttons, b => b.CustomId == AddHoyolabAccountComponentInteraction.WebLoginStartCustomId && b.Label == "Login with Password (Web)");
+        Assert.Contains(buttons, b => b.CustomId == AddHoyolabAccountComponentInteraction.ManualTokenModalCustomId && b.Label == "Enter Token Manually");
+    }
+
+    [Fact]
+    public void BuildWebLoginReadyPayload_BuildsLinkButtonAndManualFallback()
+    {
+        var url = AddHoyolabAccountComponentInteraction.BuildWebLoginUrl(
+            new Uri("https://bot.example.com/"),
+            "abc_123"
+        );
+        Assert.Equal("https://bot.example.com/auth/hoyolab?session=abc_123", url);
+
+        var (content, row) = AddHoyolabAccountComponentInteraction.BuildWebLoginReadyPayload(url, 5);
+
+        Assert.Contains("5 minutes", content);
+        Assert.Contains(row.OfType<LinkButtonProperties>(), b => b.Url == url && b.Label == "Open HoYoLAB Login Page");
+        Assert.Contains(row.OfType<ButtonProperties>(), b => b.CustomId == AddHoyolabAccountComponentInteraction.ManualTokenModalCustomId);
+    }
+
+    [Fact]
+    public void BuildRateLimitedPayload_IncludesWaitTimeAndManualFallback()
+    {
+        var (content, row) = AddHoyolabAccountComponentInteraction.BuildRateLimitedPayload(7);
+
+        Assert.Contains("7 minute(s)", content);
+        Assert.Contains(row.OfType<ButtonProperties>(), b => b.CustomId == AddHoyolabAccountComponentInteraction.ManualTokenModalCustomId);
     }
 }

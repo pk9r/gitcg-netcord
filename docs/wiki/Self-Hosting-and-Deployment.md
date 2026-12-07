@@ -73,6 +73,11 @@ Configuration is loaded using standard ASP.NET Core configuration providers (env
 | `MatchTracking__PollingIntervalMinutes` | Interval in minutes between HoYoLAB match-tracking polling cycles (`1`–`1440`, default `5`, used by `match-tracker`). |
 | `MatchTracking__AccountThrottleMs` | Delay in milliseconds between consecutive tracked accounts during a poll cycle (`0`–`60000`, default `1500`, used by `match-tracker`). |
 | `MatchTracking__WhitelistedMatchTypes__0` *(and `__1`, `__2`, ...)* | Optional override for statistics-eligible `MatchType` values (defaults to `Matching Mode`, `Arena of Champions`, `Teammate Invitation`; keep identical across `bot` and `match-tracker` if customized). |
+| `HoyolabWebAuth__PublicBaseUrl` | Optional public HTTPS base URL for `MainApp` (for example `https://bot.example.com`, `bot` only). When set, `/hoyolab add` enables the **Login with Password (Web)** flow (`/auth/hoyolab`) behind your HTTPS reverse proxy; when omitted, `/hoyolab add` opens the manual token modal directly. |
+| `HoyolabWebAuth__SessionTtlMinutes` | Optional lifetime in minutes for single-use web login links (`1`–`60`, default `5`, `bot` only). |
+| `HoyolabWebAuth__MaxLoginAttemptsPerSession` | Optional maximum login/OTP verification attempts per single-use link (`1`–`20`, default `5`, `bot` only). |
+| `HoyolabWebAuth__UserRateLimitMaxAttempts` | Optional per-Discord-user web login attempt limit within the rate-limit window (`1`–`100`, default `10`, `bot` only). |
+| `HoyolabWebAuth__UserRateLimitWindowMinutes` | Optional per-Discord-user rate-limit window in minutes (`1`–`120`, default `10`, `bot` only). |
 
 *(Note: Auto-decoding card-code channels are persisted in PostgreSQL and managed dynamically per server via `/server cardcode add|remove|list`; `CardCodeModuleOptions:CardCodeChannels` is obsolete and unused.)*
 

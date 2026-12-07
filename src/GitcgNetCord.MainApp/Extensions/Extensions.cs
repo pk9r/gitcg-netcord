@@ -101,8 +101,9 @@ public static class Extensions
             .BindConfiguration(DuelAssistantOptions.ConfigurationSectionName);
 
         services
-            .AddOptionsWithValidateOnStart<HoyolabAuthPocOptions>()
-            .BindConfiguration(HoyolabAuthPocOptions.ConfigurationSectionName);
+            .AddOptionsWithValidateOnStart<HoyolabWebAuthOptions>()
+            .BindConfiguration(HoyolabWebAuthOptions.ConfigurationSectionName)
+            .ValidateDataAnnotations();
 
         services.AddScoped<DuelUpdateDeckPlugin>();
         
@@ -114,6 +115,9 @@ public static class Extensions
         services.AddScoped<DailySnapshotProcessor>();
         services.AddScoped<DiscordUserService>();
         services.AddScoped<HoyolabAccountService>();
+        services.AddScoped<HoyolabWebAuthSessionStore>();
+        services.AddScoped<IHoyolabLinkNotifier, DiscordHoyolabLinkNotifier>();
+        services.AddScoped<HoyolabWebAuthCompletionService>();
         services.AddScoped<CardSnapshotService>();
         services.AddScoped<GameVersionService>();
         services.AddScoped<UserDashboardService>();

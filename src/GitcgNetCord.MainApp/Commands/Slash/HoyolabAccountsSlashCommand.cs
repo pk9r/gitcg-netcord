@@ -1,10 +1,12 @@
 using GitcgNetCord.MainApp.Commands.Autocompletes;
 using GitcgNetCord.MainApp.Commands.Interactions;
+using GitcgNetCord.MainApp.Configuration;
 using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
 using HoyolabHttpClient;
+using Microsoft.Extensions.Options;
 using NetCord;
 using NetCord.Rest;
 using NetCord.Services.ApplicationCommands;
@@ -23,11 +25,12 @@ public static class HoyolabAccountsSlashCommand
     }
 
     public static async Task AddAsync(
+        IOptions<HoyolabWebAuthOptions> webAuthOptions,
         ApplicationCommandContext context
     )
     {
         await context.Interaction.SendResponseAsync(
-            InteractionCallback.Modal(AddHoyolabAccountComponentInteraction.CreateModal())
+            AddHoyolabAccountComponentInteraction.BuildAddAccountEntryCallback(webAuthOptions.Value)
         );
     }
 
