@@ -73,6 +73,7 @@ app.MapGet(
 );
 
 app.MapDailyReportEndpoints();
+app.MapHoyolabAuthPocEndpoints();
 
 app.MapDefaultEndpoints();
 

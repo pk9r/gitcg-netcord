@@ -10,7 +10,10 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
+using HoyolabHttpClient.Responses.WebLoginByPassword;
 using Data = HoyolabHttpClient.Responses.GcgBasicInfo.Data;
 
 namespace HoyolabHttpClient;
@@ -30,7 +33,12 @@ public class HoyolabHttpClientService
         -----END PUBLIC KEY-----
         """;
 
+    private const string PassportBaseAddress = "https://sg-public-api.hoyolab.com/";
     private const string WebLoginByPasswordUri = "account/ma-passport/api/webLoginByPassword";
+    private const string GetActionTicketInfoUri = "account/ma-verifier/api/getActionTicketInfo";
+    private const string CreateEmailCaptchaByActionTicketUri = "account/ma-verifier/api/createEmailCaptchaByActionTicket";
+    private const string VerifyActionTicketPartlyUri = "account/ma-verifier/api/verifyActionTicketPartly";
+    private const string VerifyActionTypeComponent = "verify_for_component";
 
     private const string GetGameRecordCardUri = "event/game_record/card/wapi/getGameRecordCard";
 
@@ -85,51 +93,213 @@ public class HoyolabHttpClientService
     //    return rolesGroupByElement;
     //}
 
-    public async Task<Responses.WebLoginByPassword.Result>
-        WebLoginByPasswordAsync(string account, string password)
+    public async Task<Result>
+        WebLoginByPasswordAsync(string account, string password, CancellationToken cancellationToken = default)
     {
-        var httpClient = CreateHttpClient();
-
-        httpClient.DefaultRequestHeaders.Add(
-            name: "x-rpc-app_id",
-            value: "c9oqaq3s3gu8"
-        );
-        httpClient.DefaultRequestHeaders.Add(
-            name: "x-rpc-device_id",
-            value: "0876c024-b7bd-4c9f-9175-c35b8766ccb0"
-        );
-        httpClient.DefaultRequestHeaders.Add(
-            name: "Referer",
-            value: "https://account.hoyolab.com/"
+        var attempt = await WebLoginByPasswordAttemptAsync(
+            new WebLoginByPasswordRequest(account, password),
+            cancellationToken
         );
 
-        var payload = new { account = LoginEncrypt(account), password = LoginEncrypt(password), token_type = 6 };
+        if (attempt.Status != WebLoginAttemptStatus.Succeeded || attempt.Authorize is null || attempt.Data is null)
+        {
+            throw new InvalidOperationException(
+                $"Hoyolab login failed with status '{attempt.Status}' (Retcode: {attempt.Retcode}, Message: {attempt.Message})."
+            );
+        }
 
-        using var response = await httpClient.PostAsJsonAsync(
-            requestUri: WebLoginByPasswordUri,
-            value: payload
+        return new Result(attempt.Authorize, attempt.Data);
+    }
+
+    public async Task<WebLoginAttemptResult> WebLoginByPasswordAttemptAsync(
+        WebLoginByPasswordRequest request,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var payload = new
+        {
+            account = LoginEncrypt(request.Account),
+            password = LoginEncrypt(request.Password),
+            token_type = 6
+        };
+
+        var extraHeaders = new Dictionary<string, string>();
+        if (request.RiskVerifySolution is not null)
+        {
+            extraHeaders["x-rpc-verify"] = request.RiskVerifySolution.ToHeaderValue();
+        }
+        else if (request.AigisSolution is not null)
+        {
+            extraHeaders["x-rpc-aigis"] = request.AigisSolution.ToHeaderValue();
+        }
+
+        using var passportResult = await SendPassportPostAsync<Response>(
+            WebLoginByPasswordUri,
+            payload,
+            request.DeviceId,
+            extraHeaders,
+            cancellationToken
         );
 
-        response.EnsureSuccessStatusCode();
+        var aigisChallenge = AigisChallengeResult.TryParse(passportResult.AigisHeader);
+        var verifyChallenge = RiskVerifyChallenge.TryParse(passportResult.VerifyHeader);
+        var parsed = passportResult.Parsed;
 
-        var value = await response.Content.ReadFromJsonAsync<
-            Responses.WebLoginByPassword.Response
-        >();
+        if (!passportResult.IsSuccessStatusCode || parsed is null)
+        {
+            return new WebLoginAttemptResult(
+                Status: aigisChallenge is not null
+                    ? WebLoginAttemptStatus.CaptchaRequired
+                    : verifyChallenge is not null
+                        ? WebLoginAttemptStatus.VerificationRequired
+                        : WebLoginAttemptStatus.Failed,
+                HttpStatusCode: passportResult.HttpStatusCode,
+                Retcode: parsed?.Retcode,
+                Message: parsed?.Message ?? passportResult.ReasonPhrase,
+                Authorize: null,
+                Data: null,
+                Challenge: aigisChallenge,
+                VerifyChallenge: verifyChallenge,
+                DiagnosticHeaders: passportResult.DiagnosticHeaders,
+                RawResponseBody: passportResult.RawBody
+            );
+        }
 
-        ThrowIfNotSuccess(value);
+        if (parsed.Retcode == 0 && parsed.Data is not null)
+        {
+            var cookies = ExtractResponseCookies(passportResult.Response);
+            var authorize = TryExtractAuthorizeCookies(cookies);
+            if (authorize is null)
+            {
+                return new WebLoginAttemptResult(
+                    Status: WebLoginAttemptStatus.Failed,
+                    HttpStatusCode: passportResult.HttpStatusCode,
+                    Retcode: parsed.Retcode,
+                    Message: "Login succeeded (retcode 0), but ltuid_v2/ltoken_v2 cookies were missing from Set-Cookie.",
+                    Authorize: null,
+                    Data: parsed.Data,
+                    Challenge: null,
+                    VerifyChallenge: null,
+                    DiagnosticHeaders: passportResult.DiagnosticHeaders,
+                    RawResponseBody: null,
+                    Cookies: cookies
+                );
+            }
 
-        var setCookie = response.Headers
-            .GetValues(name: "Set-Cookie")
-            .ToList();
+            return new WebLoginAttemptResult(
+                Status: WebLoginAttemptStatus.Succeeded,
+                HttpStatusCode: passportResult.HttpStatusCode,
+                Retcode: parsed.Retcode,
+                Message: parsed.Message,
+                Authorize: authorize,
+                Data: parsed.Data,
+                Challenge: null,
+                VerifyChallenge: null,
+                DiagnosticHeaders: passportResult.DiagnosticHeaders,
+                RawResponseBody: null,
+                Cookies: cookies
+            );
+        }
 
-        var uid = setCookie.First(x => x.StartsWith("ltuid_v2="));
-        uid = uid[9..uid.IndexOf(';')];
-        var token = setCookie.First(x => x.StartsWith("ltoken_v2="));
-        token = token[10..token.IndexOf(';')];
+        if (verifyChallenge is not null || parsed.Retcode == -3239 || parsed.Retcode == -3205)
+        {
+            return new WebLoginAttemptResult(
+                Status: WebLoginAttemptStatus.VerificationRequired,
+                HttpStatusCode: passportResult.HttpStatusCode,
+                Retcode: parsed.Retcode,
+                Message: parsed.Message,
+                Authorize: null,
+                Data: null,
+                Challenge: null,
+                VerifyChallenge: verifyChallenge,
+                DiagnosticHeaders: passportResult.DiagnosticHeaders,
+                RawResponseBody: passportResult.RawBody
+            );
+        }
 
-        var authorize = new HoyolabAuthorize(uid, token);
+        if (aigisChallenge is not null)
+        {
+            return new WebLoginAttemptResult(
+                Status: WebLoginAttemptStatus.CaptchaRequired,
+                HttpStatusCode: passportResult.HttpStatusCode,
+                Retcode: parsed.Retcode,
+                Message: parsed.Message,
+                Authorize: null,
+                Data: null,
+                Challenge: aigisChallenge,
+                VerifyChallenge: null,
+                DiagnosticHeaders: passportResult.DiagnosticHeaders,
+                RawResponseBody: passportResult.RawBody
+            );
+        }
 
-        return new Responses.WebLoginByPassword.Result(authorize, value.Data!);
+        return new WebLoginAttemptResult(
+            Status: WebLoginAttemptStatus.Failed,
+            HttpStatusCode: passportResult.HttpStatusCode,
+            Retcode: parsed.Retcode,
+            Message: parsed.Message,
+            Authorize: null,
+            Data: null,
+            Challenge: null,
+            VerifyChallenge: null,
+            DiagnosticHeaders: passportResult.DiagnosticHeaders,
+            RawResponseBody: passportResult.RawBody
+        );
+    }
+
+    public Task<VerifierActionResult> GetActionTicketInfoAsync(
+        string actionTicket,
+        string? deviceId = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return ExecuteVerifierPostAsync(
+            GetActionTicketInfoUri,
+            new { action_type = VerifyActionTypeComponent, action_ticket = actionTicket },
+            deviceId,
+            aigisSolution: null,
+            cancellationToken
+        );
+    }
+
+    public Task<VerifierActionResult> CreateEmailCaptchaByActionTicketAsync(
+        string actionTicket,
+        string? deviceId = null,
+        AigisSolution? aigisSolution = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return ExecuteVerifierPostAsync(
+            CreateEmailCaptchaByActionTicketUri,
+            new { action_type = VerifyActionTypeComponent, action_ticket = actionTicket },
+            deviceId,
+            aigisSolution,
+            cancellationToken
+        );
+    }
+
+    public Task<VerifierActionResult> VerifyEmailOtpByActionTicketAsync(
+        string actionTicket,
+        string emailCaptcha,
+        string? deviceId = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return ExecuteVerifierPostAsync(
+            VerifyActionTicketPartlyUri,
+            new
+            {
+                action_type = VerifyActionTypeComponent,
+                action_ticket = actionTicket,
+                verify_method = 2,
+                email_captcha = emailCaptcha.Trim()
+            },
+            deviceId,
+            aigisSolution: null,
+            cancellationToken
+        );
     }
 
 
@@ -260,7 +430,7 @@ public class HoyolabHttpClientService
     }
 
     public async Task<Responses.GameRecordCard.Data>
-        GetGameRecordCardAsync(HoyolabAuthorize authorize)
+        GetGameRecordCardAsync(HoyolabAuthorize authorize, CancellationToken cancellationToken = default)
     {
         var uri = GetGameRecordCardUri;
         uri = QueryHelpers.AddQueryString(uri, "uid", authorize.HoyolabUserId);
@@ -272,12 +442,12 @@ public class HoyolabHttpClientService
             value: GetCookieAuthorize(authorize)
         );
 
-        using var response = await httpClient.GetAsync(uri);
+        using var response = await httpClient.GetAsync(uri, cancellationToken);
 
         response.EnsureSuccessStatusCode();
 
         var result = await response.Content
-            .ReadFromJsonAsync<Responses.GameRecordCard.Response>();
+            .ReadFromJsonAsync<Responses.GameRecordCard.Response>(cancellationToken: cancellationToken);
 
         ThrowIfNotSuccess(result);
 
@@ -525,5 +695,187 @@ public class HoyolabHttpClientService
         httpClient.BaseAddress = _httpClient.BaseAddress;
 
         return httpClient;
+    }
+
+    private async Task<VerifierActionResult> ExecuteVerifierPostAsync(
+        string requestUri,
+        object payload,
+        string? deviceId,
+        AigisSolution? aigisSolution,
+        CancellationToken cancellationToken
+    )
+    {
+        var extraHeaders = aigisSolution is null
+            ? null
+            : new Dictionary<string, string> { ["x-rpc-aigis"] = aigisSolution.ToHeaderValue() };
+
+        using var passportResult = await SendPassportPostAsync<HoyolabResponseBase>(
+            requestUri,
+            payload,
+            deviceId,
+            extraHeaders,
+            cancellationToken
+        );
+
+        var aigisChallenge = AigisChallengeResult.TryParse(passportResult.AigisHeader);
+        var parsed = passportResult.Parsed;
+
+        var status = !passportResult.IsSuccessStatusCode || parsed is null
+            ? (aigisChallenge is not null ? WebLoginAttemptStatus.CaptchaRequired : WebLoginAttemptStatus.Failed)
+            : parsed.Retcode == 0
+                ? WebLoginAttemptStatus.Succeeded
+                : aigisChallenge is not null
+                    ? WebLoginAttemptStatus.CaptchaRequired
+                    : WebLoginAttemptStatus.Failed;
+
+        return new VerifierActionResult(
+            Status: status,
+            HttpStatusCode: passportResult.HttpStatusCode,
+            Retcode: parsed?.Retcode,
+            Message: parsed?.Message ?? passportResult.ReasonPhrase,
+            Challenge: aigisChallenge,
+            DiagnosticHeaders: passportResult.DiagnosticHeaders,
+            RawResponseBody: passportResult.RawBody
+        );
+    }
+
+    private async Task<PassportPostResult<TResponse>> SendPassportPostAsync<TResponse>(
+        string requestUri,
+        object payload,
+        string? deviceId,
+        IReadOnlyDictionary<string, string>? extraHeaders,
+        CancellationToken cancellationToken
+    ) where TResponse : class
+    {
+        var httpClient = CreatePassportHttpClient();
+        var effectiveDeviceId = string.IsNullOrWhiteSpace(deviceId)
+            ? Guid.NewGuid().ToString()
+            : deviceId.Trim();
+
+        httpClient.DefaultRequestHeaders.Add("x-rpc-app_id", "c9oqaq3s3gu8");
+        httpClient.DefaultRequestHeaders.Add("x-rpc-device_id", effectiveDeviceId);
+        httpClient.DefaultRequestHeaders.Add("Referer", "https://account.hoyolab.com/");
+
+        if (extraHeaders is not null)
+        {
+            foreach (var (key, value) in extraHeaders)
+            {
+                httpClient.DefaultRequestHeaders.Add(key, value);
+            }
+        }
+
+        var response = await httpClient.PostAsJsonAsync(
+            requestUri: requestUri,
+            value: payload,
+            cancellationToken: cancellationToken
+        );
+
+        var rawBody = await response.Content.ReadAsStringAsync(cancellationToken);
+        var diagnosticHeaders = ExtractDiagnosticHeaders(response);
+        var aigisHeader = response.Headers.TryGetValues("X-Rpc-Aigis", out var aigisValues)
+            ? aigisValues.FirstOrDefault()
+            : null;
+        var verifyHeader = response.Headers.TryGetValues("X-Rpc-Verify", out var verifyValues)
+            ? verifyValues.FirstOrDefault()
+            : null;
+
+        TResponse? parsed = null;
+        if (!string.IsNullOrWhiteSpace(rawBody))
+        {
+            try
+            {
+                parsed = JsonSerializer.Deserialize<TResponse>(rawBody);
+            }
+            catch (JsonException)
+            {
+                // Non-JSON error body is preserved in RawBody for diagnostics.
+            }
+        }
+
+        return new PassportPostResult<TResponse>(
+            response,
+            (int)response.StatusCode,
+            response.IsSuccessStatusCode,
+            response.ReasonPhrase,
+            parsed,
+            rawBody,
+            aigisHeader,
+            verifyHeader,
+            diagnosticHeaders
+        );
+    }
+
+    private sealed record PassportPostResult<TResponse>(
+        HttpResponseMessage Response,
+        int HttpStatusCode,
+        bool IsSuccessStatusCode,
+        string? ReasonPhrase,
+        TResponse? Parsed,
+        string? RawBody,
+        string? AigisHeader,
+        string? VerifyHeader,
+        IReadOnlyDictionary<string, string> DiagnosticHeaders
+    ) : IDisposable
+    {
+        public void Dispose() => Response.Dispose();
+    }
+
+    private HttpClient CreatePassportHttpClient()
+    {
+        var httpClient = _httpClientFactory
+            .CreateClient("HoyolabHttpClient");
+        httpClient.BaseAddress = new Uri(PassportBaseAddress);
+
+        return httpClient;
+    }
+
+    private static IReadOnlyDictionary<string, string> ExtractResponseCookies(HttpResponseMessage response)
+    {
+        var cookies = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!response.Headers.TryGetValues("Set-Cookie", out var cookieHeaders))
+            return cookies;
+
+        foreach (var header in cookieHeaders)
+        {
+            var valuePart = header.Split(';', 2)[0];
+            var eqIndex = valuePart.IndexOf('=');
+            if (eqIndex <= 0)
+                continue;
+
+            var name = valuePart[..eqIndex].Trim();
+            var value = valuePart[(eqIndex + 1)..];
+            if (!string.IsNullOrEmpty(name))
+            {
+                cookies[name] = value;
+            }
+        }
+
+        return cookies;
+    }
+
+    private static HoyolabAuthorize? TryExtractAuthorizeCookies(IReadOnlyDictionary<string, string> cookies)
+    {
+        cookies.TryGetValue("ltuid_v2", out var uid);
+        cookies.TryGetValue("ltoken_v2", out var token);
+
+        return string.IsNullOrWhiteSpace(uid) || string.IsNullOrWhiteSpace(token)
+            ? null
+            : new HoyolabAuthorize(uid, token);
+    }
+
+    private static IReadOnlyDictionary<string, string> ExtractDiagnosticHeaders(HttpResponseMessage response)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var header in response.Headers)
+        {
+            if (header.Key.StartsWith("X-Rpc-", StringComparison.OrdinalIgnoreCase)
+                || header.Key.Equals("X-Trace-Id", StringComparison.OrdinalIgnoreCase))
+            {
+                result[header.Key] = string.Join(", ", header.Value);
+            }
+        }
+
+        return result;
     }
 }

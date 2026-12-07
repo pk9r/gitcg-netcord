@@ -100,6 +100,10 @@ public static class Extensions
             .AddOptionsWithValidateOnStart<DuelAssistantOptions>()
             .BindConfiguration(DuelAssistantOptions.ConfigurationSectionName);
 
+        services
+            .AddOptionsWithValidateOnStart<HoyolabAuthPocOptions>()
+            .BindConfiguration(HoyolabAuthPocOptions.ConfigurationSectionName);
+
         services.AddScoped<DuelUpdateDeckPlugin>();
         
         services.AddScoped<ActiveHoyolabAccountService>();
