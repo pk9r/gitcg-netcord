@@ -16,7 +16,6 @@ public class HoyolabAccount
     public bool IsDeleted { get; set; } = false;
 
     public DiscordUser DiscordUser { get; set; } = null!;
-    public ICollection<CardSnapshot> CardSnapshots { get; set; } = [];
     public ICollection<DiscordDailyReportThread> DailyReportThreads { get; set; } = [];
     public ICollection<MatchTrackingDestination> MatchTrackingDestinations { get; set; } = [];
 }

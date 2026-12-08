@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261207161114_UseGameUidForTrackedMatches";
+    public override string LastMigrationId => "20261208051914_UseGameUidForCardSnapshots";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -55,16 +55,23 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
-                b.Property<decimal>("DiscordUserId")
+                b.Property<decimal?>("DiscordUserId")
                     .HasColumnType("numeric(20,0)");
 
-                b.Property<Guid?>("HoyolabAccountId")
-                    .HasColumnType("uuid");
+                b.Property<string>("GameUid")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)");
+
+                b.Property<string>("Region")
+                    .IsRequired()
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)");
 
                 b.Property<string>("SnapshotType")
                     .IsRequired()
@@ -78,9 +85,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("DiscordUserId");
+                b.HasIndex("GameUid", "CreatedAt");
 
-                b.HasIndex("HoyolabAccountId", "Name");
+                b.HasIndex("GameUid", "Name");
 
                 b.ToTable("CardSnapshots");
             });
@@ -436,16 +443,6 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Navigation("HoyolabAccount");
             });
 
-        modelBuilder.Entity("GitcgNetCord.Core.Entities.CardSnapshot", b =>
-            {
-                b.HasOne("GitcgNetCord.Core.Entities.HoyolabAccount", "HoyolabAccount")
-                    .WithMany("CardSnapshots")
-                    .HasForeignKey("HoyolabAccountId")
-                    .OnDelete(DeleteBehavior.SetNull);
-
-                b.Navigation("HoyolabAccount");
-            });
-
         modelBuilder.Entity("GitcgNetCord.Core.Entities.DiscordDailyReportThread", b =>
             {
                 b.HasOne("GitcgNetCord.Core.Entities.HoyolabAccount", "HoyolabAccount")
@@ -486,8 +483,6 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("GitcgNetCord.Core.Entities.HoyolabAccount", b =>
             {
-                b.Navigation("CardSnapshots");
-
                 b.Navigation("DailyReportThreads");
 
                 b.Navigation("MatchTrackingDestinations");

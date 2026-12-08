@@ -28,7 +28,7 @@ public class DailyReportDeliveryService(
     ApplicationEmojiCacheService? emojiCacheService = null
 )
 {
-    public async Task<int> DeliverReportsAsync(
+    public virtual async Task<int> DeliverReportsAsync(
         HoyolabAccount account,
         IReadOnlyCollection<Card> allCardsMetadata,
         CardSnapshot currentSnapshot,
@@ -39,7 +39,7 @@ public class DailyReportDeliveryService(
         var subscriptions = await reportService.GetActiveSubscriptionsForAccountAsync(account.Id, cancellationToken);
         if (subscriptions.Count == 0) return 0;
 
-        var previousSnapshot = await GetPreviousSnapshotAsync(account.Id, currentSnapshot, cancellationToken);
+        var previousSnapshot = await GetPreviousSnapshotAsync(account.GameRoleId, currentSnapshot, cancellationToken);
 
         var result = calculator.Calculate(
             allCardsMetadata: allCardsMetadata,
@@ -109,14 +109,17 @@ public class DailyReportDeliveryService(
     }
 
     public Task<CardSnapshot?> GetPreviousSnapshotAsync(
-        Guid hoyolabAccountId,
+        string gameUid,
         CardSnapshot currentSnapshot,
         CancellationToken cancellationToken = default
     )
     {
         return dbContext.CardSnapshots
             .AsNoTracking()
-            .Where(x => x.HoyolabAccountId == hoyolabAccountId && x.Id != currentSnapshot.Id && x.CreatedAt < currentSnapshot.CreatedAt)
+            .Where(x => x.GameUid == gameUid &&
+                        x.SnapshotType != SnapshotType.UserCustom &&
+                        x.Id != currentSnapshot.Id &&
+                        x.CreatedAt < currentSnapshot.CreatedAt)
             .OrderByDescending(x => x.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
     }

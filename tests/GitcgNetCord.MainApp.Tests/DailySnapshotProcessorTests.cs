@@ -3,10 +3,10 @@ using System.Text;
 using System.Text.Json;
 using GitcgNetCord.Core.Entities;
 using GitcgNetCord.Core.Entities.Repositories;
-using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.Core.Infrastructure;
-using GitcgNetCord.MainApp.Infrastructure;
 using GitcgNetCord.Core.Models;
+using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.MainApp.Infrastructure;
 using GitcgNetCord.MainApp.Models;
 using HoyolabHttpClient;
 using HoyolabHttpClient.Configuration;
@@ -42,6 +42,31 @@ public class DailySnapshotProcessorTests
     private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private sealed class SpyDailyReportDeliveryService(
+        AppDbContext dbContext
+    ) : DailyReportDeliveryService(
+        dbContext,
+        new DiscordDailyReportService(dbContext),
+        new CardStatsCalculator(),
+        null!,
+        NullLogger<DailyReportDeliveryService>.Instance
+    )
+    {
+        public List<(Guid AccountId, string GameUid, string SnapshotName)> Deliveries { get; } = [];
+
+        public override Task<int> DeliverReportsAsync(
+            HoyolabAccount account,
+            IReadOnlyCollection<Card> allCardsMetadata,
+            CardSnapshot currentSnapshot,
+            DateTime localGameDate,
+            CancellationToken cancellationToken = default
+        )
+        {
+            Deliveries.Add((account.Id, account.GameRoleId, currentSnapshot.Name));
+            return Task.FromResult(1);
+        }
     }
 
     private static AppDbContext CreateInMemoryDbContext()
@@ -167,18 +192,19 @@ public class DailySnapshotProcessorTests
     }
 
     [Fact]
-    public async Task CardSnapshotService_GetLatestSnapshotAsync_ReturnsMostRecentSnapshotAsNoTracking()
+    public async Task CardSnapshotService_GetLatestSystemSnapshotAsync_ReturnsMostRecentSystemSnapshotAsNoTracking()
     {
         using var dbContext = CreateInMemoryDbContext();
         var service = new CardSnapshotService(dbContext);
-        var accountId = Guid.NewGuid();
+        const string gameUid = "800123456";
 
         dbContext.CardSnapshots.AddRange(
             new CardSnapshot
             {
                 Id = Guid.NewGuid(),
-                HoyolabAccountId = accountId,
-                DiscordUserId = 1,
+                GameUid = gameUid,
+                Region = "os_asia",
+                DiscordUserId = null,
                 Name = "daily-20261124",
                 SnapshotType = SnapshotType.Daily,
                 CreatedAt = new DateTimeOffset(2026, 11, 24, 21, 0, 0, TimeSpan.Zero),
@@ -188,18 +214,31 @@ public class DailySnapshotProcessorTests
             new CardSnapshot
             {
                 Id = Guid.NewGuid(),
-                HoyolabAccountId = accountId,
-                DiscordUserId = 1,
+                GameUid = gameUid,
+                Region = "os_asia",
+                DiscordUserId = null,
                 Name = "daily-20261125",
                 SnapshotType = SnapshotType.Daily,
                 CreatedAt = new DateTimeOffset(2026, 11, 25, 21, 0, 0, TimeSpan.Zero),
                 TotalGames = 50,
                 TotalWins = 30
+            },
+            new CardSnapshot
+            {
+                Id = Guid.NewGuid(),
+                GameUid = gameUid,
+                Region = "os_asia",
+                DiscordUserId = 10001UL,
+                Name = "custom-latest",
+                SnapshotType = SnapshotType.UserCustom,
+                CreatedAt = new DateTimeOffset(2026, 11, 26, 21, 0, 0, TimeSpan.Zero),
+                TotalGames = 60,
+                TotalWins = 40
             }
         );
         await dbContext.SaveChangesAsync();
 
-        var latest = await service.GetLatestSnapshotAsync(accountId);
+        var latest = await service.GetLatestSystemSnapshotAsync(gameUid);
 
         Assert.NotNull(latest);
         Assert.Equal("daily-20261125", latest.Name);
@@ -220,10 +259,11 @@ public class DailySnapshotProcessorTests
         Assert.Equal(1, response.ProcessedCount);
         Assert.Equal(1, handler.CallCount);
 
-        var snapshots = await dbContext.CardSnapshots.Where(x => x.HoyolabAccountId == accountId).ToListAsync();
+        var snapshots = await dbContext.CardSnapshots.Where(x => x.GameUid == "800123456").ToListAsync();
         var baseline = Assert.Single(snapshots);
         Assert.Equal("daily-20261126", baseline.Name);
         Assert.Equal(0, baseline.TotalGames);
+        Assert.Null(baseline.DiscordUserId);
 
         var account = await dbContext.HoyolabAccounts.SingleAsync(x => x.Id == accountId);
         Assert.Equal(new DateOnly(2026, 11, 26), account.LastDailyCheckDate);
@@ -269,7 +309,7 @@ public class DailySnapshotProcessorTests
         Assert.Equal(3, handler.CallCount);
 
         var snapshots = await dbContext.CardSnapshots
-            .Where(x => x.HoyolabAccountId == accountId)
+            .Where(x => x.GameUid == "800123456")
             .OrderBy(x => x.CreatedAt)
             .ToListAsync();
         Assert.Equal(2, snapshots.Count);
@@ -284,7 +324,7 @@ public class DailySnapshotProcessorTests
         var timeProvider = new MutableTimeProvider(new DateTimeOffset(2026, 11, 24, 21, 0, 0, TimeSpan.Zero));
         var games = 50;
         var wins = 35;
-        var (processor, handler, dbContext, accountId) = CreateProcessorHarness(() => games, () => wins, timeProvider);
+        var (processor, handler, dbContext, _) = CreateProcessorHarness(() => games, () => wins, timeProvider);
         using var _ = dbContext;
 
         // Day 1 (2026-11-25): baseline saved
@@ -309,5 +349,322 @@ public class DailySnapshotProcessorTests
         Assert.Equal(1, forceExistingResult.ProcessedCount);
         Assert.Equal(2, await dbContext.CardSnapshots.CountAsync());
         Assert.Equal(4, handler.CallCount);
+    }
+
+    [Fact]
+    public async Task ProcessSnapshotsAsync_NonActiveOptedInAccount_CapturesSnapshotAndDeliversReport()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var timeProvider = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 21, 0, 0, TimeSpan.Zero));
+
+        var activeAccount = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = 10001UL,
+            HoyolabUserId = "111",
+            Token = "tok-active",
+            GameRoleId = "800000001",
+            Region = "os_asia",
+            IsDailySnapshotEnabled = false
+        };
+        var nonActiveOptedIn = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = 10001UL,
+            HoyolabUserId = "222",
+            Token = "tok-non-active",
+            GameRoleId = "800000002",
+            Region = "os_asia",
+            IsDailySnapshotEnabled = true
+        };
+
+        dbContext.HoyolabAccounts.AddRange(activeAccount, nonActiveOptedIn);
+        dbContext.ActiveHoyolabAccounts.Add(new ActiveHoyolabAccount
+        {
+            DiscordUserId = 10001UL,
+            HoyolabAccountId = activeAccount.Id
+        });
+        await dbContext.SaveChangesAsync();
+
+        var handler = new StubHttpMessageHandler(_ => CreateCardListResponse(12, 7));
+        var hoyolab = new HoyolabHttpClientService(
+            Options.Create(new HoyolabHttpClientOptions()),
+            new HttpClient(handler, disposeHandler: false),
+            new StubHttpClientFactory(handler)
+        );
+        var spyDelivery = new SpyDailyReportDeliveryService(dbContext);
+        var processor = new DailySnapshotProcessor(
+            dbContext,
+            new CardSnapshotService(dbContext),
+            hoyolab,
+            spyDelivery,
+            NullLogger<DailySnapshotProcessor>.Instance,
+            timeProvider
+        );
+
+        var response = await processor.ProcessSnapshotsAsync(new DailyReportTriggerRequest(ForceUpdate: false));
+
+        Assert.Equal(1, response.ProcessedCount);
+        Assert.Equal(1, handler.CallCount);
+        Assert.Equal("800000002", response.Accounts[0].GameRoleId);
+
+        var snap = await dbContext.CardSnapshots.SingleAsync();
+        Assert.Equal("800000002", snap.GameUid);
+        Assert.Null(snap.DiscordUserId);
+        Assert.Equal(new DateOnly(2026, 12, 8), nonActiveOptedIn.LastDailyCheckDate);
+        Assert.Single(spyDelivery.Deliveries);
+        Assert.Equal(nonActiveOptedIn.Id, spyDelivery.Deliveries[0].AccountId);
+    }
+
+    [Fact]
+    public async Task ProcessSnapshotsAsync_SharedGameUid_DeduplicatesApiCallsWithFallbackAndDeliversToBothUsers()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var timeProvider = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 21, 0, 0, TimeSpan.Zero));
+        const string sharedUid = "800555666";
+
+        var linkA = new HoyolabAccount
+        {
+            Id = Guid.Parse("00000000-0000-0000-0000-000000000001"),
+            DiscordUserId = 10001UL,
+            HoyolabUserId = "111",
+            Token = "expired-token",
+            GameRoleId = sharedUid,
+            Region = "os_asia",
+            IsDailySnapshotEnabled = true
+        };
+        var linkB = new HoyolabAccount
+        {
+            Id = Guid.Parse("00000000-0000-0000-0000-000000000002"),
+            DiscordUserId = 20002UL,
+            HoyolabUserId = "222",
+            Token = "valid-token",
+            GameRoleId = sharedUid,
+            Region = "os_asia",
+            IsDailySnapshotEnabled = true
+        };
+
+        dbContext.HoyolabAccounts.AddRange(linkA, linkB);
+        await dbContext.SaveChangesAsync();
+
+        var handler = new StubHttpMessageHandler(req =>
+        {
+            var cookie = req.Headers.TryGetValues("Cookie", out var vals) ? string.Join(";", vals) : string.Empty;
+            if (cookie.Contains("expired-token", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            }
+            return CreateCardListResponse(20, 12);
+        });
+
+        var hoyolab = new HoyolabHttpClientService(
+            Options.Create(new HoyolabHttpClientOptions()),
+            new HttpClient(handler, disposeHandler: false),
+            new StubHttpClientFactory(handler)
+        );
+        var spyDelivery = new SpyDailyReportDeliveryService(dbContext);
+        var processor = new DailySnapshotProcessor(
+            dbContext,
+            new CardSnapshotService(dbContext),
+            hoyolab,
+            spyDelivery,
+            NullLogger<DailySnapshotProcessor>.Instance,
+            timeProvider
+        );
+
+        var response = await processor.ProcessSnapshotsAsync(new DailyReportTriggerRequest(ForceUpdate: false));
+
+        Assert.Equal(2, response.ProcessedCount);
+        Assert.All(response.Accounts, r => Assert.Null(r.Error));
+        // 1st call fails on linkA, 2nd call succeeds on linkB -> no 3rd call
+        Assert.Equal(2, handler.CallCount);
+        Assert.Equal(1, await dbContext.CardSnapshots.CountAsync());
+        Assert.Equal(new DateOnly(2026, 12, 8), linkA.LastDailyCheckDate);
+        Assert.Equal(new DateOnly(2026, 12, 8), linkB.LastDailyCheckDate);
+        Assert.Equal(2, spyDelivery.Deliveries.Count);
+        Assert.Contains(spyDelivery.Deliveries, d => d.AccountId == linkA.Id);
+        Assert.Contains(spyDelivery.Deliveries, d => d.AccountId == linkB.Id);
+    }
+
+    [Fact]
+    public async Task ProcessSnapshotsAsync_CrossTickSecondUser_ReusesExistingSnapshotAndDeliversReport()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var timeProvider = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 21, 0, 0, TimeSpan.Zero));
+        const string sharedUid = "800555666";
+
+        var linkA = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = 10001UL,
+            HoyolabUserId = "111",
+            Token = "tok-a",
+            GameRoleId = sharedUid,
+            Region = "os_asia",
+            IsDailySnapshotEnabled = true,
+            LastDailyCheckDate = new DateOnly(2026, 12, 8) // Already checked earlier today
+        };
+        var linkB = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = 20002UL,
+            HoyolabUserId = "222",
+            Token = "tok-b",
+            GameRoleId = sharedUid,
+            Region = "os_asia",
+            IsDailySnapshotEnabled = true,
+            LastDailyCheckDate = null // Newly opted in later same day
+        };
+
+        dbContext.HoyolabAccounts.AddRange(linkA, linkB);
+        dbContext.CardSnapshots.Add(new CardSnapshot
+        {
+            Id = Guid.NewGuid(),
+            GameUid = sharedUid,
+            Region = "os_asia",
+            DiscordUserId = null,
+            Name = "daily-20261208",
+            SnapshotType = SnapshotType.Daily,
+            CreatedAt = new DateTimeOffset(2026, 12, 7, 20, 5, 0, TimeSpan.Zero),
+            TotalGames = 30,
+            TotalWins = 18
+        });
+        await dbContext.SaveChangesAsync();
+
+        var handler = new StubHttpMessageHandler(_ => CreateCardListResponse(31, 19));
+        var hoyolab = new HoyolabHttpClientService(
+            Options.Create(new HoyolabHttpClientOptions()),
+            new HttpClient(handler, disposeHandler: false),
+            new StubHttpClientFactory(handler)
+        );
+        var spyDelivery = new SpyDailyReportDeliveryService(dbContext);
+        var processor = new DailySnapshotProcessor(
+            dbContext,
+            new CardSnapshotService(dbContext),
+            hoyolab,
+            spyDelivery,
+            NullLogger<DailySnapshotProcessor>.Instance,
+            timeProvider
+        );
+
+        var response = await processor.ProcessSnapshotsAsync(new DailyReportTriggerRequest(ForceUpdate: false));
+
+        Assert.Equal(1, response.ProcessedCount);
+        Assert.Equal(new DateOnly(2026, 12, 8), linkB.LastDailyCheckDate);
+        Assert.Single(spyDelivery.Deliveries);
+        Assert.Equal(linkB.Id, spyDelivery.Deliveries[0].AccountId);
+        // Existing daily-20261208 preserved without overwrite or duplicate
+        var snap = await dbContext.CardSnapshots.SingleAsync();
+        Assert.Equal(30, snap.TotalGames);
+    }
+
+    [Fact]
+    public async Task ProcessSnapshotsAsync_IgnoresUserCustomSnapshotsWhenCheckingTotalGamesUnchanged()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var timeProvider = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 21, 0, 0, TimeSpan.Zero));
+        const string gameUid = "800123456";
+
+        dbContext.HoyolabAccounts.Add(new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = 10001UL,
+            HoyolabUserId = "111",
+            Token = "tok-1",
+            GameRoleId = gameUid,
+            Region = "os_asia",
+            IsDailySnapshotEnabled = true
+        });
+        dbContext.CardSnapshots.AddRange(
+            new CardSnapshot
+            {
+                Id = Guid.NewGuid(),
+                GameUid = gameUid,
+                Region = "os_asia",
+                DiscordUserId = null,
+                Name = "daily-20261207",
+                SnapshotType = SnapshotType.Daily,
+                CreatedAt = new DateTimeOffset(2026, 12, 6, 21, 0, 0, TimeSpan.Zero),
+                TotalGames = 50,
+                TotalWins = 30
+            },
+            new CardSnapshot
+            {
+                Id = Guid.NewGuid(),
+                GameUid = gameUid,
+                Region = "os_asia",
+                DiscordUserId = 10001UL,
+                Name = "midday-custom",
+                SnapshotType = SnapshotType.UserCustom,
+                CreatedAt = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero),
+                TotalGames = 99,
+                TotalWins = 88
+            }
+        );
+        await dbContext.SaveChangesAsync();
+
+        var handler = new StubHttpMessageHandler(_ => CreateCardListResponse(50, 30));
+        var hoyolab = new HoyolabHttpClientService(
+            Options.Create(new HoyolabHttpClientOptions()),
+            new HttpClient(handler, disposeHandler: false),
+            new StubHttpClientFactory(handler)
+        );
+        var processor = new DailySnapshotProcessor(
+            dbContext,
+            new CardSnapshotService(dbContext),
+            hoyolab,
+            new SpyDailyReportDeliveryService(dbContext),
+            NullLogger<DailySnapshotProcessor>.Instance,
+            timeProvider
+        );
+
+        await processor.ProcessSnapshotsAsync(new DailyReportTriggerRequest(ForceUpdate: false));
+
+        // TotalGames == 50 matches latest system snapshot (daily-20261207), ignoring UserCustom (99)
+        Assert.Equal(2, await dbContext.CardSnapshots.CountAsync());
+    }
+
+    [Fact]
+    public async Task ProcessSnapshotsAsync_SpecificNonActiveUid_ProcessesMatchingLinkedAccount()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var timeProvider = new MutableTimeProvider(new DateTimeOffset(2026, 12, 7, 21, 0, 0, TimeSpan.Zero));
+
+        var nonActive = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = 10001UL,
+            HoyolabUserId = "222",
+            Token = "tok-non-active",
+            GameRoleId = "800777888",
+            Region = "os_asia",
+            IsDailySnapshotEnabled = false
+        };
+        dbContext.HoyolabAccounts.Add(nonActive);
+        await dbContext.SaveChangesAsync();
+
+        var handler = new StubHttpMessageHandler(_ => CreateCardListResponse(15, 10));
+        var hoyolab = new HoyolabHttpClientService(
+            Options.Create(new HoyolabHttpClientOptions()),
+            new HttpClient(handler, disposeHandler: false),
+            new StubHttpClientFactory(handler)
+        );
+        var processor = new DailySnapshotProcessor(
+            dbContext,
+            new CardSnapshotService(dbContext),
+            hoyolab,
+            new SpyDailyReportDeliveryService(dbContext),
+            NullLogger<DailySnapshotProcessor>.Instance,
+            timeProvider
+        );
+
+        var response = await processor.ProcessSnapshotsAsync(
+            new DailyReportTriggerRequest(Uid: "800777888", ForceUpdate: true)
+        );
+
+        Assert.True(response.Success);
+        Assert.Equal(1, response.ProcessedCount);
+        Assert.Equal("800777888", response.Accounts[0].GameRoleId);
+        Assert.Equal(1, await dbContext.CardSnapshots.CountAsync());
     }
 }

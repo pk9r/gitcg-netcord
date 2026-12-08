@@ -190,8 +190,9 @@ public class HoyolabAccountRemovalTests
         dbContext.CardSnapshots.Add(new CardSnapshot
         {
             Id = Guid.NewGuid(),
-            HoyolabAccountId = account.Id,
-            DiscordUserId = userId,
+            GameUid = account.GameRoleId,
+            Region = account.Region,
+            DiscordUserId = null,
             Name = "v5.2-release",
             SnapshotType = SnapshotType.GameVersion,
             TotalGames = 120,
@@ -214,7 +215,7 @@ public class HoyolabAccountRemovalTests
 
         // Verify snapshots are preserved
         var snapshots = await dbContext.CardSnapshots
-            .Where(x => x.HoyolabAccountId == account.Id)
+            .Where(x => x.GameUid == account.GameRoleId)
             .ToListAsync();
         Assert.Single(snapshots);
         Assert.Equal("v5.2-release", snapshots[0].Name);
@@ -236,7 +237,8 @@ public class HoyolabAccountRemovalTests
         dbContext.CardSnapshots.Add(new CardSnapshot
         {
             Id = Guid.NewGuid(),
-            HoyolabAccountId = originalId,
+            GameUid = originalAccount.GameRoleId,
+            Region = originalAccount.Region,
             DiscordUserId = userId,
             Name = "custom-milestone",
             SnapshotType = SnapshotType.UserCustom,
@@ -259,7 +261,7 @@ public class HoyolabAccountRemovalTests
 
         // Verify snapshot still exists and belongs to this account
         var snapshots = await dbContext.CardSnapshots
-            .Where(x => x.HoyolabAccountId == reactivated.Id)
+            .Where(x => x.GameUid == reactivated.GameRoleId && x.DiscordUserId == userId)
             .ToListAsync();
         Assert.Single(snapshots);
         Assert.Equal("custom-milestone", snapshots[0].Name);

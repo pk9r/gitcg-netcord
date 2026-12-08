@@ -971,7 +971,8 @@ public static class DashboardComponentInteraction
         var cleanName = name.Trim();
         var result = await CardSnapshotSlashCommand.DeleteCustomSnapshotCoreAsync(
             cardSnapshotService,
-            account.Id,
+            account.GameRoleId,
+            discordUserId,
             cleanName
         );
 
