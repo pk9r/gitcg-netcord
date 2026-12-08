@@ -54,7 +54,10 @@ public class CardSnapshotAutocompleteProvider(
             var activeAccount = await activeHoyolabAccountService.GetActiveHoyolabAccountAsync(context.User.Id);
             if (activeAccount != null)
             {
-                var snapshots = await cardSnapshotService.GetSnapshotsForAccountAsync(activeAccount.Id);
+                var snapshots = await cardSnapshotService.GetSnapshotsForAccountAsync(
+                    activeAccount.GameRoleId,
+                    context.User.Id
+                );
                 var isDailyQuery = !string.IsNullOrWhiteSpace(keyword) &&
                     (keyword.Contains("daily", StringComparison.OrdinalIgnoreCase) ||
                      char.IsDigit(keyword[0]));

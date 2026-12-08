@@ -59,10 +59,12 @@ Snapshots store a point-in-time record of your total games, wins, and per-card u
 ### Enable or Disable Daily Snapshots (`/card-snapshot daily`)
 
 ```text
-/card-snapshot daily enabled:<True | False>
+/card-snapshot daily enabled:<True | False> [account:<UID>]
 ```
 
-- When enabled, the bot automatically captures a daily snapshot for your active account every day at **04:00 AM (game server reset time)**.
+- When enabled, the bot automatically captures a daily snapshot for that linked account every day at **04:00 AM (game server reset time)**, even if it is not currently your active account.
+- Use the optional `account` parameter (with UID autocomplete) to configure any linked account without switching your active account; if omitted, your active account is used.
+- Daily snapshots (`Daily` and `Game Version`) belong to the in-game UID (`GameUid`), while `[Custom]` snapshots remain private to your Discord profile on that UID.
 - Daily snapshots must be **enabled** before subscribing to daily reports.
 
 ### Delete a Custom Snapshot (`/card-snapshot delete`)

@@ -16,8 +16,9 @@ public record CardSnapshotSummaryItem(
 public class CardSnapshotService(AppDbContext dbContext)
 {
     public async Task<CardSnapshot> SaveSnapshotAsync(
-        Guid hoyolabAccountId,
-        ulong discordUserId,
+        string gameUid,
+        string region,
+        ulong? discordUserId,
         string name,
         SnapshotType type,
         int totalGames,
@@ -28,25 +29,83 @@ public class CardSnapshotService(AppDbContext dbContext)
     )
     {
         var timestamp = createdAt ?? DateTimeOffset.UtcNow;
-        var existing = await dbContext.CardSnapshots
-            .FirstOrDefaultAsync(x => x.HoyolabAccountId == hoyolabAccountId && x.Name == name, cancellationToken);
+        var normalizedName = name.ToLower();
 
-        if (existing != null)
+        if (type == SnapshotType.UserCustom)
         {
-            existing.SnapshotType = type;
-            existing.CreatedAt = timestamp;
-            existing.TotalGames = totalGames;
-            existing.TotalWins = totalWins;
-            existing.CardData = cardData;
-            await dbContext.SaveChangesAsync(cancellationToken);
-            return existing;
+            if (!discordUserId.HasValue)
+            {
+                throw new ArgumentException("Discord user ID is required for custom snapshots.", nameof(discordUserId));
+            }
+
+            var collidesWithSystem = await dbContext.CardSnapshots
+                .AsNoTracking()
+                .AnyAsync(
+                    x => x.GameUid == gameUid &&
+                         x.SnapshotType != SnapshotType.UserCustom &&
+                         x.Name.ToLower() == normalizedName,
+                    cancellationToken
+                );
+
+            if (collidesWithSystem)
+            {
+                throw new InvalidOperationException(
+                    $"Snapshot name '{name}' conflicts with an existing daily or game-version snapshot."
+                );
+            }
+
+            var existingCustom = await dbContext.CardSnapshots
+                .FirstOrDefaultAsync(
+                    x => x.GameUid == gameUid &&
+                         x.SnapshotType == SnapshotType.UserCustom &&
+                         x.DiscordUserId == discordUserId.Value &&
+                         x.Name.ToLower() == normalizedName,
+                    cancellationToken
+                );
+
+            if (existingCustom != null)
+            {
+                existingCustom.Name = name;
+                existingCustom.Region = region;
+                existingCustom.CreatedAt = timestamp;
+                existingCustom.TotalGames = totalGames;
+                existingCustom.TotalWins = totalWins;
+                existingCustom.CardData = cardData;
+                await dbContext.SaveChangesAsync(cancellationToken);
+                return existingCustom;
+            }
+        }
+        else
+        {
+            var existingSystem = await dbContext.CardSnapshots
+                .FirstOrDefaultAsync(
+                    x => x.GameUid == gameUid &&
+                         x.SnapshotType != SnapshotType.UserCustom &&
+                         x.Name.ToLower() == normalizedName,
+                    cancellationToken
+                );
+
+            if (existingSystem != null)
+            {
+                existingSystem.Name = name;
+                existingSystem.Region = region;
+                existingSystem.DiscordUserId = null;
+                existingSystem.SnapshotType = type;
+                existingSystem.CreatedAt = timestamp;
+                existingSystem.TotalGames = totalGames;
+                existingSystem.TotalWins = totalWins;
+                existingSystem.CardData = cardData;
+                await dbContext.SaveChangesAsync(cancellationToken);
+                return existingSystem;
+            }
         }
 
         var snapshot = new CardSnapshot
         {
             Id = Guid.NewGuid(),
-            HoyolabAccountId = hoyolabAccountId,
-            DiscordUserId = discordUserId,
+            GameUid = gameUid,
+            Region = region,
+            DiscordUserId = type == SnapshotType.UserCustom ? discordUserId : null,
             Name = name,
             SnapshotType = type,
             CreatedAt = timestamp,
@@ -61,34 +120,66 @@ public class CardSnapshotService(AppDbContext dbContext)
     }
 
     public async Task<CardSnapshot?> GetSnapshotByNameAsync(
-        Guid hoyolabAccountId,
+        string gameUid,
+        ulong discordUserId,
         string name,
         CancellationToken cancellationToken = default
     )
     {
+        var normalizedName = name.ToLower();
         return await dbContext.CardSnapshots
-            .FirstOrDefaultAsync(x => x.HoyolabAccountId == hoyolabAccountId && x.Name.ToLower() == name.ToLower(), cancellationToken);
+            .Where(x => x.GameUid == gameUid &&
+                        x.Name.ToLower() == normalizedName &&
+                        (x.SnapshotType != SnapshotType.UserCustom || x.DiscordUserId == discordUserId))
+            .OrderBy(x => x.SnapshotType == SnapshotType.UserCustom ? 1 : 0)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<CardSnapshot?> GetSystemSnapshotByNameAsync(
+        string gameUid,
+        string name,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var normalizedName = name.ToLower();
+        return await dbContext.CardSnapshots
+            .FirstOrDefaultAsync(
+                x => x.GameUid == gameUid &&
+                     x.SnapshotType != SnapshotType.UserCustom &&
+                     x.Name.ToLower() == normalizedName,
+                cancellationToken
+            );
     }
 
     public async Task<List<CardSnapshot>> GetSnapshotsForAccountAsync(
-        Guid hoyolabAccountId,
+        string gameUid,
+        ulong discordUserId,
         CancellationToken cancellationToken = default
     )
     {
         return await dbContext.CardSnapshots
-            .Where(x => x.HoyolabAccountId == hoyolabAccountId)
+            .Where(x => x.GameUid == gameUid &&
+                        (x.SnapshotType != SnapshotType.UserCustom || x.DiscordUserId == discordUserId))
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
     }
 
     public async Task<bool> DeleteSnapshotAsync(
-        Guid hoyolabAccountId,
+        string gameUid,
+        ulong discordUserId,
         string name,
         CancellationToken cancellationToken = default
     )
     {
+        var normalizedName = name.ToLower();
         var snapshot = await dbContext.CardSnapshots
-            .FirstOrDefaultAsync(x => x.HoyolabAccountId == hoyolabAccountId && x.Name.ToLower() == name.ToLower(), cancellationToken);
+            .FirstOrDefaultAsync(
+                x => x.GameUid == gameUid &&
+                     x.SnapshotType == SnapshotType.UserCustom &&
+                     x.DiscordUserId == discordUserId &&
+                     x.Name.ToLower() == normalizedName,
+                cancellationToken
+            );
 
         if (snapshot == null) return false;
 
@@ -98,30 +189,33 @@ public class CardSnapshotService(AppDbContext dbContext)
     }
 
     public async Task<CardSnapshot?> GetEarliestSnapshotAsync(
-        Guid hoyolabAccountId,
+        string gameUid,
+        ulong discordUserId,
         CancellationToken cancellationToken = default
     )
     {
         return await dbContext.CardSnapshots
-            .Where(x => x.HoyolabAccountId == hoyolabAccountId)
+            .Where(x => x.GameUid == gameUid &&
+                        (x.SnapshotType != SnapshotType.UserCustom || x.DiscordUserId == discordUserId))
             .OrderBy(x => x.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<CardSnapshot?> GetLatestSnapshotAsync(
-        Guid hoyolabAccountId,
+    public async Task<CardSnapshot?> GetLatestSystemSnapshotAsync(
+        string gameUid,
         CancellationToken cancellationToken = default
     )
     {
         return await dbContext.CardSnapshots
             .AsNoTracking()
-            .Where(x => x.HoyolabAccountId == hoyolabAccountId)
+            .Where(x => x.GameUid == gameUid && x.SnapshotType != SnapshotType.UserCustom)
             .OrderByDescending(x => x.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
     }
 
     public async Task<List<CardSnapshotSummaryItem>> GetSnapshotsInRangeAsync(
-        Guid hoyolabAccountId,
+        string gameUid,
+        ulong discordUserId,
         DateTimeOffset? startCreatedAt,
         DateTimeOffset? endCreatedAt,
         CancellationToken cancellationToken = default
@@ -129,7 +223,8 @@ public class CardSnapshotService(AppDbContext dbContext)
     {
         var query = dbContext.CardSnapshots
             .AsNoTracking()
-            .Where(x => x.HoyolabAccountId == hoyolabAccountId);
+            .Where(x => x.GameUid == gameUid &&
+                        (x.SnapshotType != SnapshotType.UserCustom || x.DiscordUserId == discordUserId));
 
         if (startCreatedAt.HasValue)
         {

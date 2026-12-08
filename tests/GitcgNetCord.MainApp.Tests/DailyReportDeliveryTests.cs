@@ -585,13 +585,14 @@ public class DailyReportDeliveryTests
             .Options;
 
         using var dbContext = new AppDbContext(options);
-        var accountId = _testAccount.Id;
+        var gameUid = _testAccount.GameRoleId;
 
         var olderPersisted = new CardSnapshot
         {
             Id = Guid.NewGuid(),
-            HoyolabAccountId = accountId,
-            DiscordUserId = 1,
+            GameUid = gameUid,
+            Region = _testAccount.Region,
+            DiscordUserId = null,
             Name = "daily-20261124",
             SnapshotType = SnapshotType.Daily,
             CreatedAt = new DateTimeOffset(2026, 11, 23, 21, 0, 0, TimeSpan.Zero),
@@ -602,8 +603,9 @@ public class DailyReportDeliveryTests
         var latestPersisted = new CardSnapshot
         {
             Id = Guid.NewGuid(),
-            HoyolabAccountId = accountId,
-            DiscordUserId = 1,
+            GameUid = gameUid,
+            Region = _testAccount.Region,
+            DiscordUserId = null,
             Name = "daily-20261125",
             SnapshotType = SnapshotType.Daily,
             CreatedAt = new DateTimeOffset(2026, 11, 24, 21, 0, 0, TimeSpan.Zero),
@@ -611,7 +613,20 @@ public class DailyReportDeliveryTests
             TotalWins = 35
         };
 
-        dbContext.CardSnapshots.AddRange(olderPersisted, latestPersisted);
+        var ignoredCustom = new CardSnapshot
+        {
+            Id = Guid.NewGuid(),
+            GameUid = gameUid,
+            Region = _testAccount.Region,
+            DiscordUserId = 999UL,
+            Name = "midday-custom",
+            SnapshotType = SnapshotType.UserCustom,
+            CreatedAt = new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero),
+            TotalGames = 52,
+            TotalWins = 36
+        };
+
+        dbContext.CardSnapshots.AddRange(olderPersisted, latestPersisted, ignoredCustom);
         await dbContext.SaveChangesAsync();
 
         var deliveryService = new DailyReportDeliveryService(
@@ -625,8 +640,9 @@ public class DailyReportDeliveryTests
         var transientCurrent = new CardSnapshot
         {
             Id = Guid.Empty,
-            HoyolabAccountId = accountId,
-            DiscordUserId = 1,
+            GameUid = gameUid,
+            Region = _testAccount.Region,
+            DiscordUserId = null,
             Name = "daily-20261127",
             SnapshotType = SnapshotType.Daily,
             CreatedAt = new DateTimeOffset(2026, 11, 26, 21, 0, 0, TimeSpan.Zero),
@@ -634,7 +650,7 @@ public class DailyReportDeliveryTests
             TotalWins = 35
         };
 
-        var resolved = await deliveryService.GetPreviousSnapshotAsync(accountId, transientCurrent);
+        var resolved = await deliveryService.GetPreviousSnapshotAsync(gameUid, transientCurrent);
 
         Assert.NotNull(resolved);
         Assert.Equal(latestPersisted.Id, resolved.Id);
