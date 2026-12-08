@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-08
+
+### Upgrade & Migration Notes
+
+- **Database Migration (`20261208051914_UseGameUidForCardSnapshots`)**: Replaces `HoyolabAccountId` on `CardSnapshots` with `GameUid` (`varchar(10)`) and `Region` (`varchar(10)`), makes `DiscordUserId` nullable (retained for `UserCustom` snapshots and cleared to `NULL` for `Daily`/`GameVersion` snapshots), replaces per-account indexes with `(GameUid, Name)` and `(GameUid, CreatedAt)`, backfills `GameUid` and `Region` from `HoyolabAccounts`, cleans up unresolvable rows, and deduplicates overlapping system/custom names. Apply the migration before starting `release-v3.2.0` (`GitcgNetCord.MatchTracker` does not query `CardSnapshots` and remains unchanged at `tracker-v1.1.0`):
+  ```powershell
+  dotnet ef database update --project src/GitcgNetCord.MainApp --startup-project src/GitcgNetCord.MainApp
+  ```
+  *(For dedicated Docker/database servers without the .NET SDK, generate an idempotent SQL script via `dotnet ef migrations script --idempotent` and apply with `psql`.)*
+
+### Added
+
+- **Non-Active Account Snapshot & Report Support (`store-snapshots-by-game-uid`)**:
+  - Updated `DailySnapshotProcessor`, `/api/reports/daily/trigger`, and `VersionSnapshotWorker` to process all non-deleted `HoyolabAccounts` rather than only active links, so opted-in secondary/non-active accounts capture `Daily` and `GameVersion` snapshots and receive daily reports.
+  - Added an optional `account` parameter with UID autocomplete to `/card-snapshot daily` (`CardSnapshotSlashCommand`) so users can toggle daily snapshots on any owned linked account without switching their active account.
+
+### Changed
+
+- **UID-Keyed `CardSnapshots` Persistence & Deduplication (`store-snapshots-by-game-uid`)**:
+  - Decoupled `CardSnapshot` ownership from `HoyolabAccountId` to `GameUid` (`AppDbContext`, `CardSnapshotService`, `DailyReportDeliveryService`, `UserDashboardService`, `CardSlashCommand`, `CardSnapshotSlashCommand`, `CardSnapshotAutocompleteProvider`, `DashboardComponentInteraction`). System (`Daily`/`GameVersion`) snapshots are shared per `GameUid` (`DiscordUserId = null`), survive unlinking/re-linking, and reject `UserCustom` saves with colliding case-insensitive names; `UserCustom` snapshots remain scoped per `(GameUid, DiscordUserId)`.
+  - Deduplicated HoYoLAB polling in `DailySnapshotProcessor` and `VersionSnapshotWorker` by `GameUid` with credential fallback across linked accounts sharing the same UID, while still recording `LastDailyCheckDate` and delivering independent daily reports (using system-only baseline snapshots) for every opted-in link.
+  - Updated bilingual player wiki guides (`docs/wiki/Card-Stats-and-Reports.md`, `docs/wiki/Card-Stats-and-Reports-vi.md`).
+
 ## [3.1.0] - 2026-12-08
 
 *(Accompanied by the coordinated standalone MatchTracker release **`tracker-v1.1.0`**.)*
@@ -255,7 +278,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial `1.0.0` release (merged `dev` via PR #5).
 
-[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.1.0...dev
+[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.2.0...dev
+[3.2.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.1.0...release-v3.2.0
 [3.1.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.0.0...release-v3.1.0
 [3.0.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.3.0...release-v3.0.0
 [2.3.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.2.0...release-v2.3.0
