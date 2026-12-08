@@ -125,8 +125,8 @@ public class DashboardInteractionsTests
         var (acc, activeService, _) = await SeedUserWithAccountAsync(db, userId: 1001UL);
         var snapService = new CardSnapshotService(db);
 
-        await snapService.SaveSnapshotAsync(acc.Id, 1001UL, "custom-1", SnapshotType.UserCustom, 10, 6, []);
-        await snapService.SaveSnapshotAsync(acc.Id, 1001UL, "5.3", SnapshotType.GameVersion, 5, 3, []);
+        await snapService.SaveSnapshotAsync(acc.GameRoleId, acc.Region, 1001UL, "custom-1", SnapshotType.UserCustom, 10, 6, []);
+        await snapService.SaveSnapshotAsync(acc.GameRoleId, acc.Region, null, "5.3", SnapshotType.GameVersion, 5, 3, []);
 
         var (delSysOk, delSysMsg) = await DashboardComponentInteraction.DeleteCustomSnapshotForUserAsync(activeService, snapService, 1001UL, "5.3");
         Assert.False(delSysOk);
@@ -135,7 +135,7 @@ public class DashboardInteractionsTests
         var (delCustomOk, delCustomMsg) = await DashboardComponentInteraction.DeleteCustomSnapshotForUserAsync(activeService, snapService, 1001UL, "custom-1");
         Assert.True(delCustomOk);
         Assert.Contains("Deleted custom snapshot", delCustomMsg);
-        Assert.Null(await snapService.GetSnapshotByNameAsync(acc.Id, "custom-1"));
+        Assert.Null(await snapService.GetSnapshotByNameAsync(acc.GameRoleId, 1001UL, "custom-1"));
     }
 
     [Fact]
@@ -289,6 +289,42 @@ public class DashboardInteractionsTests
             null!, snapService, acc, 1001UL, new string('a', 51));
         Assert.False(longOk);
         Assert.Contains("between 1 and 50 characters", longErr);
+
+        await snapService.SaveSnapshotAsync(acc.GameRoleId, acc.Region, null, "5.7", SnapshotType.GameVersion, 20, 10, []);
+        var (collisionOk, _, _, collisionErr) = await CardSnapshotSlashCommand.SaveCustomSnapshotCoreAsync(
+            null!, snapService, acc, 1001UL, "5.7");
+        Assert.False(collisionOk);
+        Assert.Contains("conflicts with an existing", collisionErr);
+    }
+
+    [Fact]
+    public async Task SetDailySnapshotByAccountCoreAsync_SupportsNonActiveAccountAndRejectsUnownedUid()
+    {
+        await using var db = CreateInMemoryDbContext();
+        var (activeAcc, activeService, accountService) = await SeedUserWithAccountAsync(db, userId: 1001UL, uid: "800000001");
+        var nonActiveAcc = await accountService.AddHoyolabAccountAsync(1001UL, "222", "tok-2", "800000002", "os_usa");
+        await accountService.AddHoyolabAccountAsync(2002UL, "333", "tok-3", "800000003", "os_euro");
+
+        // Omitting account targets active account
+        var (defaultOk, defaultAcc, _) = await CardSnapshotSlashCommand.SetDailySnapshotByAccountCoreAsync(
+            activeService, accountService, db, 1001UL, enabled: true);
+        Assert.True(defaultOk);
+        Assert.Equal(activeAcc.Id, defaultAcc!.Id);
+        Assert.True((await db.HoyolabAccounts.SingleAsync(x => x.Id == activeAcc.Id)).IsDailySnapshotEnabled);
+
+        // Specifying non-active UID toggles that non-active account without switching active account
+        var (nonActiveOk, targetAcc, _) = await CardSnapshotSlashCommand.SetDailySnapshotByAccountCoreAsync(
+            activeService, accountService, db, 1001UL, enabled: true, accountUid: "800000002");
+        Assert.True(nonActiveOk);
+        Assert.Equal(nonActiveAcc.Id, targetAcc!.Id);
+        Assert.True((await db.HoyolabAccounts.SingleAsync(x => x.Id == nonActiveAcc.Id)).IsDailySnapshotEnabled);
+        Assert.Equal(activeAcc.Id, (await activeService.GetActiveHoyolabAccountAsync(1001UL))!.Id);
+
+        // Specifying another user's UID or unknown UID is rejected
+        var (unownedOk, _, unownedErr) = await CardSnapshotSlashCommand.SetDailySnapshotByAccountCoreAsync(
+            activeService, accountService, db, 1001UL, enabled: true, accountUid: "800000003");
+        Assert.False(unownedOk);
+        Assert.Contains("No Hoyolab account with UID '800000003'", unownedErr);
     }
 
     [Fact]

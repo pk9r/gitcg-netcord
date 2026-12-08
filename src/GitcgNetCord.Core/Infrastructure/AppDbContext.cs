@@ -107,6 +107,8 @@ public class AppDbContext : DbContext
 
         builder.Entity<CardSnapshot>(config =>
         {
+            config.Property(x => x.GameUid).HasMaxLength(10);
+            config.Property(x => x.Region).HasMaxLength(10);
             config.Property(x => x.Name).HasMaxLength(100);
             config.Property(x => x.SnapshotType)
                 .HasConversion<string>();
@@ -120,14 +122,8 @@ public class AppDbContext : DbContext
                 .Metadata
                 .SetValueComparer(cardDataComparer);
 
-            config.HasIndex(x => new { x.HoyolabAccountId, x.Name });
-            config.HasIndex(x => x.DiscordUserId);
-
-            config.HasOne(x => x.HoyolabAccount)
-                .WithMany(x => x.CardSnapshots)
-                .HasForeignKey(x => x.HoyolabAccountId)
-                .IsRequired(false)
-                .OnDelete(DeleteBehavior.SetNull);
+            config.HasIndex(x => new { x.GameUid, x.Name });
+            config.HasIndex(x => new { x.GameUid, x.CreatedAt });
         });
 
         builder.Entity<DiscordDailyReportChannel>(config =>

@@ -97,6 +97,15 @@ public static class CardSnapshotSlashCommand
             return (false, 0, 0, "Snapshot name must be between 1 and 50 characters.");
         }
 
+        var existingSystem = await cardSnapshotService.GetSystemSnapshotByNameAsync(
+            hoyolabAccount.GameRoleId,
+            cleanName
+        );
+        if (existingSystem != null)
+        {
+            return (false, 0, 0, $"Snapshot name '{cleanName}' conflicts with an existing daily or game-version snapshot.");
+        }
+
         var authorize = new HoyolabAuthorize(
             HoyolabUserId: hoyolabAccount.HoyolabUserId,
             Token: hoyolabAccount.Token
@@ -128,15 +137,23 @@ public static class CardSnapshotSlashCommand
         var totalGames = characters.Sum(x => x.UseCount) / 3;
         var totalWins = characters.Sum(x => x.Proficiency) / 3;
 
-        await cardSnapshotService.SaveSnapshotAsync(
-            hoyolabAccountId: hoyolabAccount.Id,
-            discordUserId: discordUserId,
-            name: cleanName,
-            type: SnapshotType.UserCustom,
-            totalGames: totalGames,
-            totalWins: totalWins,
-            cardData: cardData
-        );
+        try
+        {
+            await cardSnapshotService.SaveSnapshotAsync(
+                gameUid: hoyolabAccount.GameRoleId,
+                region: hoyolabAccount.Region,
+                discordUserId: discordUserId,
+                name: cleanName,
+                type: SnapshotType.UserCustom,
+                totalGames: totalGames,
+                totalWins: totalWins,
+                cardData: cardData
+            );
+        }
+        catch (InvalidOperationException ex)
+        {
+            return (false, 0, 0, ex.Message);
+        }
 
         return (true, totalGames, totalWins, null);
     }
@@ -151,36 +168,80 @@ public static class CardSnapshotSlashCommand
         await dbContext.SaveChangesAsync();
     }
 
+    internal static async Task<(bool Success, HoyolabAccount? Account, string? ErrorMessage)> SetDailySnapshotByAccountCoreAsync(
+        ActiveHoyolabAccountService activeHoyolabAccountService,
+        HoyolabAccountService hoyolabAccountService,
+        AppDbContext dbContext,
+        ulong discordUserId,
+        bool enabled,
+        string? accountUid = null
+    )
+    {
+        HoyolabAccount? targetAccount;
+        if (string.IsNullOrWhiteSpace(accountUid))
+        {
+            targetAccount = await activeHoyolabAccountService.GetActiveHoyolabAccountAsync(discordUserId);
+            if (targetAccount == null)
+            {
+                return (false, null, "You don't have an active Hoyolab account. Please use the `/hoyolab list` command to set one up.");
+            }
+        }
+        else
+        {
+            var trimmedUid = accountUid.Trim();
+            var userAccounts = await hoyolabAccountService.GetHoyolabAccountsAsync(discordUserId);
+            targetAccount = userAccounts.FirstOrDefault(x => x.GameRoleId == trimmedUid);
+            if (targetAccount == null)
+            {
+                return (false, null, $"No Hoyolab account with UID '{trimmedUid}' found belonging to you.");
+            }
+        }
+
+        await SetDailySnapshotEnabledCoreAsync(dbContext, targetAccount, enabled);
+        return (true, targetAccount, null);
+    }
+
     public static async Task DailyAsync(
         ActiveHoyolabAccountService activeHoyolabAccountService,
+        HoyolabAccountService hoyolabAccountService,
         AppDbContext dbContext,
         ApplicationCommandContext context,
         [SlashCommandParameter(Description = "Enable or disable automatic daily snapshot capture.")]
-        bool enabled
+        bool enabled,
+        [SlashCommandParameter(
+            Description = "Hoyolab account UID (defaults to active account).",
+            AutocompleteProviderType = typeof(HoyolabAccountAutocompleteProvider)
+        )]
+        string? account = null
     )
     {
         await context.Interaction.SendResponseAsync(
             InteractionCallback.DeferredMessage(MessageFlags.Ephemeral)
         );
 
-        var hoyolabAccount = await activeHoyolabAccountService
-            .GetActiveHoyolabAccountAsync(context.User.Id);
+        var result = await SetDailySnapshotByAccountCoreAsync(
+            activeHoyolabAccountService,
+            hoyolabAccountService,
+            dbContext,
+            context.User.Id,
+            enabled,
+            account
+        );
 
-        if (hoyolabAccount == null)
+        if (!result.Success || result.Account == null)
         {
             await context.Interaction.ModifyResponseAsync(msg =>
             {
                 msg.AddEmbeds(new EmbedProperties()
                     .WithTitle("Error")
-                    .WithDescription("You don't have an active Hoyolab account. Please use the `/hoyolab list` command to set one up.")
+                    .WithDescription(result.ErrorMessage!)
                     .WithColor(System.Drawing.Color.Red.ToNetCordColor())
                 );
             });
             return;
         }
 
-        await SetDailySnapshotEnabledCoreAsync(dbContext, hoyolabAccount, enabled);
-
+        var hoyolabAccount = result.Account;
         var statusText = enabled
             ? "Automatic daily snapshot capture at 04:00 AM (game server reset time) is now **enabled**."
             : "Automatic daily snapshot capture is now **disabled**.";
@@ -225,7 +286,10 @@ public static class CardSnapshotSlashCommand
             return;
         }
 
-        var snapshots = await cardSnapshotService.GetSnapshotsForAccountAsync(hoyolabAccount.Id);
+        var snapshots = await cardSnapshotService.GetSnapshotsForAccountAsync(
+            hoyolabAccount.GameRoleId,
+            context.User.Id
+        );
 
         var displaySnapshots = snapshots
             .Where(x => x.SnapshotType != SnapshotType.Daily)
@@ -308,7 +372,8 @@ public static class CardSnapshotSlashCommand
         var cleanName = name.Trim();
         var deleteResult = await DeleteCustomSnapshotCoreAsync(
             cardSnapshotService,
-            hoyolabAccount.Id,
+            hoyolabAccount.GameRoleId,
+            context.User.Id,
             cleanName
         );
 
@@ -337,12 +402,13 @@ public static class CardSnapshotSlashCommand
 
     internal static async Task<(bool Success, string? ErrorMessage)> DeleteCustomSnapshotCoreAsync(
         CardSnapshotService cardSnapshotService,
-        Guid hoyolabAccountId,
+        string gameUid,
+        ulong discordUserId,
         string name
     )
     {
         var cleanName = name.Trim();
-        var snapshot = await cardSnapshotService.GetSnapshotByNameAsync(hoyolabAccountId, cleanName);
+        var snapshot = await cardSnapshotService.GetSnapshotByNameAsync(gameUid, discordUserId, cleanName);
 
         if (snapshot == null)
         {
@@ -355,7 +421,7 @@ public static class CardSnapshotSlashCommand
             return (false, $"Only custom snapshots can be deleted. You cannot delete system snapshots ({typeLabel}).");
         }
 
-        var deleted = await cardSnapshotService.DeleteSnapshotAsync(hoyolabAccountId, cleanName);
+        var deleted = await cardSnapshotService.DeleteSnapshotAsync(gameUid, discordUserId, cleanName);
         return deleted
             ? (true, null)
             : (false, $"Failed to delete snapshot '{cleanName}'.");
@@ -527,7 +593,7 @@ public static class CardSnapshotSlashCommand
             var destinationLabel = context.Channel is GuildThread ? "thread reports" : "daily reports";
             await context.Interaction.ModifyResponseAsync(m =>
             {
-                m.Content = $"Account (UID: {targetAccount.GameRoleId}) does not have Daily Snapshot enabled. Please run `/card-snapshot daily enabled:True` before subscribing to {destinationLabel}.";
+                m.Content = $"Account (UID: {targetAccount.GameRoleId}) does not have Daily Snapshot enabled. Please run `/card-snapshot daily enabled:True account:{targetAccount.GameRoleId}` before subscribing to {destinationLabel}.";
             });
             return;
         }

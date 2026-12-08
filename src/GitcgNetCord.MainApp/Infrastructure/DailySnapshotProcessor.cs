@@ -1,13 +1,13 @@
-using GitcgNetCord.Core.Infrastructure;
-using SharedUtils;
 using GitcgNetCord.Core.Entities;
-using GitcgNetCord.Core.Entities.Repositories;
-using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.Core.Models;
+using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.MainApp.Models;
 using HoyolabHttpClient;
+using HoyolabHttpClient.Responses.GcgCardList;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using SharedUtils;
 
 namespace GitcgNetCord.MainApp.Infrastructure;
 
@@ -22,31 +22,42 @@ public class DailySnapshotProcessor(
 {
     private static readonly TimeSpan AccountThrottleDelay = TimeSpan.FromMilliseconds(1500);
 
+    private sealed record DueAccountEntry(
+        HoyolabAccount Account,
+        DateTime LocalGameDate,
+        DateOnly LocalGameDateOnly,
+        string SnapshotName
+    );
+
     public async Task<DailyReportTriggerResponse> ProcessSnapshotsAsync(
         DailyReportTriggerRequest request,
         CancellationToken cancellationToken = default
     )
     {
-        IQueryable<ActiveHoyolabAccount> query = dbContext.ActiveHoyolabAccounts
-            .Include(x => x.HoyolabAccount);
+        IQueryable<HoyolabAccount> query = dbContext.HoyolabAccounts
+            .Where(x => x.Token != string.Empty);
 
         if (!string.IsNullOrWhiteSpace(request.Uid))
         {
             var targetUid = request.Uid.Trim();
-            query = query.Where(x => x.HoyolabAccount != null && x.HoyolabAccount.GameRoleId == targetUid);
+            query = query.Where(x => x.GameRoleId == targetUid);
         }
         else
         {
-            query = query.Where(x => x.HoyolabAccount != null && x.HoyolabAccount.IsDailySnapshotEnabled);
+            query = query.Where(x => x.IsDailySnapshotEnabled);
         }
 
-        var activeAccounts = await query.ToListAsync(cancellationToken);
+        var accounts = (await query
+                .OrderBy(x => x.Id)
+                .ToListAsync(cancellationToken))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Token))
+            .ToList();
 
-        if (activeAccounts.Count == 0)
+        if (accounts.Count == 0)
         {
             var notFoundMsg = !string.IsNullOrWhiteSpace(request.Uid)
-                ? $"No active Hoyolab account found with UID '{request.Uid}'."
-                : "No active accounts with daily snapshots enabled found.";
+                ? $"No Hoyolab account found with UID '{request.Uid}'."
+                : "No accounts with daily snapshots enabled found.";
 
             return new DailyReportTriggerResponse(
                 Success: string.IsNullOrWhiteSpace(request.Uid),
@@ -58,26 +69,26 @@ public class DailySnapshotProcessor(
 
         var results = new List<AccountReportResult>();
         var nowUtc = (timeProvider ?? TimeProvider.System).GetUtcNow();
+        var accountGroups = accounts
+            .GroupBy(x => x.GameRoleId, StringComparer.Ordinal)
+            .ToList();
 
-        for (var i = 0; i < activeAccounts.Count; i++)
+        for (var i = 0; i < accountGroups.Count; i++)
         {
             if (cancellationToken.IsCancellationRequested) break;
 
-            var activeAccount = activeAccounts[i];
-            var account = activeAccount.HoyolabAccount;
-            if (account == null || string.IsNullOrWhiteSpace(account.Token))
-            {
-                continue;
-            }
+            var groupAccounts = accountGroups[i].ToList();
+            var gameUid = accountGroups[i].Key;
+            var dueEntries = new List<DueAccountEntry>();
 
-            var offset = ServerTimeUtils.GetServerUtcOffset(account.Region);
-            var localServerTime = nowUtc.ToOffset(offset);
-            var localGameDate = (localServerTime - TimeSpan.FromHours(4)).Date;
-            var localGameDateOnly = DateOnly.FromDateTime(localGameDate);
-            var snapshotName = $"daily-{localGameDate:yyyyMMdd}";
-
-            try
+            foreach (var account in groupAccounts)
             {
+                var offset = ServerTimeUtils.GetServerUtcOffset(account.Region);
+                var localServerTime = nowUtc.ToOffset(offset);
+                var localGameDate = (localServerTime - TimeSpan.FromHours(4)).Date;
+                var localGameDateOnly = DateOnly.FromDateTime(localGameDate);
+                var snapshotName = $"daily-{localGameDate:yyyyMMdd}";
+
                 if (!request.ForceUpdate && account.LastDailyCheckDate == localGameDateOnly)
                 {
                     logger.LogInformation(
@@ -89,34 +100,40 @@ public class DailySnapshotProcessor(
                     continue;
                 }
 
-                var existing = await cardSnapshotService.GetSnapshotByNameAsync(
-                    account.Id,
-                    snapshotName,
-                    cancellationToken
-                );
+                dueEntries.Add(new DueAccountEntry(account, localGameDate, localGameDateOnly, snapshotName));
+            }
 
-                if (existing != null && !request.ForceUpdate)
+            if (dueEntries.Count == 0)
+            {
+                continue;
+            }
+
+            var primaryEntry = dueEntries[0];
+            var (data, succeededRegion, fetchError) = await FetchCardListWithFallbackAsync(
+                gameUid,
+                dueEntries,
+                groupAccounts,
+                cancellationToken
+            );
+
+            if (data == null)
+            {
+                foreach (var entry in dueEntries)
                 {
-                    logger.LogInformation(
-                        "Skipping daily snapshot for account {AccountId} (UID: {UID}): snapshot {SnapshotName} already exists.",
-                        account.Id,
-                        account.GameRoleId,
-                        snapshotName
-                    );
-                    continue;
+                    results.Add(new AccountReportResult(
+                        AccountId: entry.Account.Id,
+                        GameRoleId: entry.Account.GameRoleId,
+                        Region: entry.Account.Region,
+                        SnapshotName: entry.SnapshotName,
+                        TotalGames: 0,
+                        TotalWins: 0,
+                        DeliveredThreadsCount: 0,
+                        Error: fetchError ?? "Failed to retrieve HoYoLAB card list."
+                    ));
                 }
-
-                var authorize = new HoyolabAuthorize(
-                    HoyolabUserId: account.HoyolabUserId,
-                    Token: account.Token
-                );
-
-                var data = await hoyolab.GetGcgCardListAsync(
-                    server: account.Region,
-                    roleId: account.GameRoleId,
-                    authorize: authorize
-                );
-
+            }
+            else
+            {
                 var cardData = data.CardList.ToDictionary(
                     x => x.Id,
                     x => new CardStatSummary(x.UseCount, x.Proficiency)
@@ -129,100 +146,127 @@ public class DailySnapshotProcessor(
                 var totalGames = characters.Sum(x => x.UseCount) / 3;
                 var totalWins = characters.Sum(x => x.Proficiency) / 3;
 
-                var latestSnapshot = await cardSnapshotService.GetLatestSnapshotAsync(account.Id, cancellationToken);
-                var shouldPersistSnapshot = existing != null
-                    || latestSnapshot == null
-                    || totalGames != latestSnapshot.TotalGames;
+                var snapshotName = primaryEntry.SnapshotName;
+                var existing = await cardSnapshotService.GetSystemSnapshotByNameAsync(
+                    gameUid,
+                    snapshotName,
+                    cancellationToken
+                );
 
                 CardSnapshot snapshot;
-                if (shouldPersistSnapshot)
+                if (existing != null && !request.ForceUpdate)
                 {
-                    snapshot = await cardSnapshotService.SaveSnapshotAsync(
-                        hoyolabAccountId: account.Id,
-                        discordUserId: activeAccount.DiscordUserId,
-                        name: snapshotName,
-                        type: SnapshotType.Daily,
-                        totalGames: totalGames,
-                        totalWins: totalWins,
-                        cardData: cardData,
-                        cancellationToken: cancellationToken,
-                        createdAt: nowUtc
-                    );
-
+                    snapshot = existing;
                     logger.LogInformation(
-                        "Processed daily snapshot {SnapshotName} for account {AccountId} (UID: {UID}).",
+                        "Reusing existing daily snapshot {SnapshotName} for UID {UID}.",
                         snapshotName,
-                        account.Id,
-                        account.GameRoleId
+                        gameUid
                     );
                 }
                 else
                 {
-                    snapshot = new CardSnapshot
-                    {
-                        Id = Guid.Empty,
-                        HoyolabAccountId = account.Id,
-                        DiscordUserId = activeAccount.DiscordUserId,
-                        Name = snapshotName,
-                        SnapshotType = SnapshotType.Daily,
-                        CreatedAt = nowUtc,
-                        TotalGames = totalGames,
-                        TotalWins = totalWins,
-                        CardData = cardData
-                    };
+                    var latestSystemSnapshot = await cardSnapshotService.GetLatestSystemSnapshotAsync(gameUid, cancellationToken);
+                    var shouldPersistSnapshot = existing != null
+                        || latestSystemSnapshot == null
+                        || totalGames != latestSystemSnapshot.TotalGames;
 
-                    logger.LogInformation(
-                        "Skipped persisting unchanged daily snapshot {SnapshotName} for account {AccountId} (UID: {UID}): total games unchanged ({TotalGames}).",
-                        snapshotName,
-                        account.Id,
-                        account.GameRoleId,
-                        totalGames
-                    );
+                    if (shouldPersistSnapshot)
+                    {
+                        snapshot = await cardSnapshotService.SaveSnapshotAsync(
+                            gameUid: gameUid,
+                            region: succeededRegion,
+                            discordUserId: null,
+                            name: snapshotName,
+                            type: SnapshotType.Daily,
+                            totalGames: totalGames,
+                            totalWins: totalWins,
+                            cardData: cardData,
+                            cancellationToken: cancellationToken,
+                            createdAt: nowUtc
+                        );
+
+                        logger.LogInformation(
+                            "Processed daily snapshot {SnapshotName} for UID {UID}.",
+                            snapshotName,
+                            gameUid
+                        );
+                    }
+                    else
+                    {
+                        snapshot = new CardSnapshot
+                        {
+                            Id = Guid.Empty,
+                            GameUid = gameUid,
+                            Region = succeededRegion,
+                            DiscordUserId = null,
+                            Name = snapshotName,
+                            SnapshotType = SnapshotType.Daily,
+                            CreatedAt = nowUtc,
+                            TotalGames = totalGames,
+                            TotalWins = totalWins,
+                            CardData = cardData
+                        };
+
+                        logger.LogInformation(
+                            "Skipped persisting unchanged daily snapshot {SnapshotName} for UID {UID}: total games unchanged ({TotalGames}).",
+                            snapshotName,
+                            gameUid,
+                            totalGames
+                        );
+                    }
                 }
 
-                account.LastDailyCheckDate = localGameDateOnly;
-                await dbContext.SaveChangesAsync(cancellationToken);
+                foreach (var entry in dueEntries)
+                {
+                    if (cancellationToken.IsCancellationRequested) break;
 
-                var deliveredCount = await deliveryService.DeliverReportsAsync(
-                    account: account,
-                    allCardsMetadata: data.CardList,
-                    currentSnapshot: snapshot,
-                    localGameDate: localGameDate,
-                    cancellationToken: cancellationToken
-                );
+                    try
+                    {
+                        entry.Account.LastDailyCheckDate = entry.LocalGameDateOnly;
+                        await dbContext.SaveChangesAsync(cancellationToken);
 
-                results.Add(new AccountReportResult(
-                    AccountId: account.Id,
-                    GameRoleId: account.GameRoleId,
-                    Region: account.Region,
-                    SnapshotName: snapshotName,
-                    TotalGames: totalGames,
-                    TotalWins: totalWins,
-                    DeliveredThreadsCount: deliveredCount
-                ));
+                        var deliveredCount = await deliveryService.DeliverReportsAsync(
+                            account: entry.Account,
+                            allCardsMetadata: data.CardList,
+                            currentSnapshot: snapshot,
+                            localGameDate: entry.LocalGameDate,
+                            cancellationToken: cancellationToken
+                        );
+
+                        results.Add(new AccountReportResult(
+                            AccountId: entry.Account.Id,
+                            GameRoleId: entry.Account.GameRoleId,
+                            Region: entry.Account.Region,
+                            SnapshotName: entry.SnapshotName,
+                            TotalGames: totalGames,
+                            TotalWins: totalWins,
+                            DeliveredThreadsCount: deliveredCount
+                        ));
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        logger.LogWarning(
+                            ex,
+                            "Failed to deliver daily report for account {AccountId} (UID: {UID}).",
+                            entry.Account.Id,
+                            entry.Account.GameRoleId
+                        );
+
+                        results.Add(new AccountReportResult(
+                            AccountId: entry.Account.Id,
+                            GameRoleId: entry.Account.GameRoleId,
+                            Region: entry.Account.Region,
+                            SnapshotName: entry.SnapshotName,
+                            TotalGames: totalGames,
+                            TotalWins: totalWins,
+                            DeliveredThreadsCount: 0,
+                            Error: ex.Message
+                        ));
+                    }
+                }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(
-                    ex,
-                    "Failed to process daily snapshot for account {AccountId} (UID: {UID}).",
-                    account.Id,
-                    account.GameRoleId
-                );
 
-                results.Add(new AccountReportResult(
-                    AccountId: account.Id,
-                    GameRoleId: account.GameRoleId,
-                    Region: account.Region,
-                    SnapshotName: snapshotName,
-                    TotalGames: 0,
-                    TotalWins: 0,
-                    DeliveredThreadsCount: 0,
-                    Error: ex.Message
-                ));
-            }
-
-            if (i < activeAccounts.Count - 1)
+            if (i < accountGroups.Count - 1)
             {
                 await Task.Delay(AccountThrottleDelay, cancellationToken);
             }
@@ -235,6 +279,54 @@ public class DailySnapshotProcessor(
             ProcessedCount: results.Count,
             Accounts: results
         );
+    }
+
+    private async Task<(Data? Data, string Region, string? LastError)> FetchCardListWithFallbackAsync(
+        string gameUid,
+        IReadOnlyList<DueAccountEntry> dueEntries,
+        IReadOnlyList<HoyolabAccount> groupAccounts,
+        CancellationToken cancellationToken
+    )
+    {
+        var candidateAccounts = dueEntries
+            .Select(x => x.Account)
+            .Concat(groupAccounts)
+            .DistinctBy(x => x.Id)
+            .ToList();
+
+        string? lastError = null;
+        foreach (var account in candidateAccounts)
+        {
+            if (cancellationToken.IsCancellationRequested) break;
+
+            try
+            {
+                var authorize = new HoyolabAuthorize(
+                    HoyolabUserId: account.HoyolabUserId,
+                    Token: account.Token
+                );
+
+                var data = await hoyolab.GetGcgCardListAsync(
+                    server: account.Region,
+                    roleId: account.GameRoleId,
+                    authorize: authorize
+                );
+
+                return (data, account.Region, null);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                lastError = ex.Message;
+                logger.LogWarning(
+                    ex,
+                    "Failed to fetch daily snapshot data using account {AccountId} (UID: {UID}).",
+                    account.Id,
+                    gameUid
+                );
+            }
+        }
+
+        return (null, dueEntries[0].Account.Region, lastError);
     }
 
     public static TimeSpan GetServerUtcOffset(string region) =>

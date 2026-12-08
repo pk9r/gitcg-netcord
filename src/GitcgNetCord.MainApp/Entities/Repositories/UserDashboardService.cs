@@ -55,7 +55,8 @@ public class UserDashboardService(AppDbContext dbContext)
         {
             var snapshotCounts = await dbContext.CardSnapshots
                 .AsNoTracking()
-                .Where(x => x.HoyolabAccountId == activeAccount.Id)
+                .Where(x => x.GameUid == activeAccount.GameRoleId &&
+                            (x.SnapshotType != SnapshotType.UserCustom || x.DiscordUserId == discordUserId))
                 .GroupBy(x => x.SnapshotType)
                 .Select(g => new { Type = g.Key, Count = g.Count() })
                 .ToListAsync(cancellationToken);
@@ -78,7 +79,9 @@ public class UserDashboardService(AppDbContext dbContext)
 
             recentSnapshots = await dbContext.CardSnapshots
                 .AsNoTracking()
-                .Where(x => x.HoyolabAccountId == activeAccount.Id && x.SnapshotType != SnapshotType.Daily)
+                .Where(x => x.GameUid == activeAccount.GameRoleId &&
+                            x.SnapshotType != SnapshotType.Daily &&
+                            (x.SnapshotType != SnapshotType.UserCustom || x.DiscordUserId == discordUserId))
                 .OrderByDescending(x => x.CreatedAt)
                 .Take(10)
                 .Select(x => new DashboardSnapshotItem(

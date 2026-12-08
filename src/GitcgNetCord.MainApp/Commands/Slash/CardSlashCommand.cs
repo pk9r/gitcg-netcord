@@ -163,10 +163,10 @@ public static class CardSlashCommand
         if (!string.IsNullOrWhiteSpace(version))
         {
             var ver = version.Trim();
-            startSnapshot = await cardSnapshotService.GetSnapshotByNameAsync(hoyolabAccount.Id, ver);
+            startSnapshot = await cardSnapshotService.GetSnapshotByNameAsync(hoyolabAccount.GameRoleId, context.User.Id, ver);
             if (startSnapshot == null)
             {
-                var earliest = await cardSnapshotService.GetEarliestSnapshotAsync(hoyolabAccount.Id);
+                var earliest = await cardSnapshotService.GetEarliestSnapshotAsync(hoyolabAccount.GameRoleId, context.User.Id);
                 var earliestMsg = earliest != null
                     ? $" Your earliest available snapshot is '{earliest.Name}' ({earliest.CreatedAt:yyyy-MM-dd})."
                     : " You do not have any snapshots yet.";
@@ -185,7 +185,7 @@ public static class CardSlashCommand
             var nextVersion = await gameVersionService.GetNextVersionAsync(ver);
             if (nextVersion != null)
             {
-                endSnapshot = await cardSnapshotService.GetSnapshotByNameAsync(hoyolabAccount.Id, nextVersion.VersionNumber);
+                endSnapshot = await cardSnapshotService.GetSnapshotByNameAsync(hoyolabAccount.GameRoleId, context.User.Id, nextVersion.VersionNumber);
             }
 
             periodDescription = endSnapshot != null
@@ -195,10 +195,10 @@ public static class CardSlashCommand
         else if (!string.IsNullOrWhiteSpace(from))
         {
             var fromName = from.Trim();
-            startSnapshot = await cardSnapshotService.GetSnapshotByNameAsync(hoyolabAccount.Id, fromName);
+            startSnapshot = await cardSnapshotService.GetSnapshotByNameAsync(hoyolabAccount.GameRoleId, context.User.Id, fromName);
             if (startSnapshot == null)
             {
-                var earliest = await cardSnapshotService.GetEarliestSnapshotAsync(hoyolabAccount.Id);
+                var earliest = await cardSnapshotService.GetEarliestSnapshotAsync(hoyolabAccount.GameRoleId, context.User.Id);
                 var earliestMsg = earliest != null
                     ? $" Your earliest available snapshot is '{earliest.Name}' ({earliest.CreatedAt:yyyy-MM-dd})."
                     : " You do not have any snapshots yet.";
@@ -220,7 +220,7 @@ public static class CardSlashCommand
                 !toName.Equals("live", StringComparison.OrdinalIgnoreCase) &&
                 !toName.Equals("present", StringComparison.OrdinalIgnoreCase))
             {
-                endSnapshot = await cardSnapshotService.GetSnapshotByNameAsync(hoyolabAccount.Id, toName);
+                endSnapshot = await cardSnapshotService.GetSnapshotByNameAsync(hoyolabAccount.GameRoleId, context.User.Id, toName);
                 if (endSnapshot == null)
                 {
                     await context.Interaction.ModifyResponseAsync(message =>
@@ -279,7 +279,7 @@ public static class CardSlashCommand
             await using var imageStream = await RenderCardStatsImageAsync(
                 serviceProvider,
                 cardSnapshotService,
-                hoyolabAccount.Id,
+                hoyolabAccount.DiscordUserId,
                 uid,
                 data,
                 result,
@@ -523,7 +523,7 @@ public static class CardSlashCommand
         var stream = await RenderCardStatsImageAsync(
             serviceProvider,
             cardSnapshotService,
-            hoyolabAccount.Id,
+            hoyolabAccount.DiscordUserId,
             hoyolabAccount.GameRoleId,
             data,
             result,
@@ -539,7 +539,7 @@ public static class CardSlashCommand
     private static async Task<Stream> RenderCardStatsImageAsync(
         IServiceProvider serviceProvider,
         CardSnapshotService cardSnapshotService,
-        Guid hoyolabAccountId,
+        ulong discordUserId,
         string uid,
         HoyolabHttpClient.Responses.GcgCardList.Data data,
         PeriodicStatsResult result,
@@ -579,7 +579,8 @@ public static class CardSlashCommand
         if (format == CardStatsOutputFormat.ImageCharts)
         {
             var snapshots = await cardSnapshotService.GetSnapshotsInRangeAsync(
-                hoyolabAccountId,
+                uid,
+                discordUserId,
                 startSnapshot?.CreatedAt,
                 endSnapshot?.CreatedAt
             );

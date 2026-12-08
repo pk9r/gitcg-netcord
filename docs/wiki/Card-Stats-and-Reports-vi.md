@@ -59,10 +59,12 @@ Snapshot lưu lại bản chụp tổng số trận, số trận thắng và ch�
 ### Bật/Tắt chụp tự động hằng ngày (`/card-snapshot daily`)
 
 ```text
-/card-snapshot daily enabled:<True | False>
+/card-snapshot daily enabled:<True | False> [account:<UID>]
 ```
 
-- Khi bật, bot sẽ tự động chụp snapshot cho tài khoản active mỗi ngày vào lúc **04:00 sáng (giờ reset server game)**.
+- Khi bật, bot sẽ tự động chụp snapshot cho tài khoản đã liên kết đó mỗi ngày vào lúc **04:00 sáng (giờ reset server game)**, kể cả khi tài khoản không phải là tài khoản đang active.
+- Dùng tham số tùy chọn `account` (hỗ trợ autocomplete theo UID) để bật/tắt trực tiếp cho tài khoản bất kỳ mà không cần chuyển active account; nếu bỏ trống sẽ áp dụng cho tài khoản đang active.
+- Dữ liệu snapshot hệ thống (`Daily` và `Game Version`) thuộc về UID game (`GameUid`), còn các snapshot `[Custom]` thuộc riêng về tài khoản Discord tạo ra nó trên UID đó.
 - Bạn bắt buộc phải **bật Daily Snapshot** trước khi đăng ký nhận báo cáo hằng ngày.
 
 ### Xóa Snapshot tùy chỉnh (`/card-snapshot delete`)

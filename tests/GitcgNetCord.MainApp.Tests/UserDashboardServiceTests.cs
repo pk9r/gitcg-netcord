@@ -96,8 +96,9 @@ public class UserDashboardServiceTests
             new CardSnapshot
             {
                 Id = Guid.NewGuid(),
-                HoyolabAccountId = acc1.Id,
-                DiscordUserId = userId,
+                GameUid = acc1.GameRoleId,
+                Region = acc1.Region,
+                DiscordUserId = null,
                 Name = "daily-20261206",
                 SnapshotType = SnapshotType.Daily,
                 CreatedAt = now.AddDays(-1),
@@ -107,8 +108,9 @@ public class UserDashboardServiceTests
             new CardSnapshot
             {
                 Id = Guid.NewGuid(),
-                HoyolabAccountId = acc1.Id,
-                DiscordUserId = userId,
+                GameUid = acc1.GameRoleId,
+                Region = acc1.Region,
+                DiscordUserId = null,
                 Name = "5.3",
                 SnapshotType = SnapshotType.GameVersion,
                 CreatedAt = now.AddDays(-5),
@@ -118,7 +120,8 @@ public class UserDashboardServiceTests
             new CardSnapshot
             {
                 Id = Guid.NewGuid(),
-                HoyolabAccountId = acc1.Id,
+                GameUid = acc1.GameRoleId,
+                Region = acc1.Region,
                 DiscordUserId = userId,
                 Name = "pre-cup",
                 SnapshotType = SnapshotType.UserCustom,
@@ -129,7 +132,20 @@ public class UserDashboardServiceTests
             new CardSnapshot
             {
                 Id = Guid.NewGuid(),
-                HoyolabAccountId = acc2.Id,
+                GameUid = acc1.GameRoleId,
+                Region = acc1.Region,
+                DiscordUserId = 9999UL,
+                Name = "other-user-custom",
+                SnapshotType = SnapshotType.UserCustom,
+                CreatedAt = now.AddHours(-1),
+                TotalGames = 13,
+                TotalWins = 9
+            },
+            new CardSnapshot
+            {
+                Id = Guid.NewGuid(),
+                GameUid = acc2.GameRoleId,
+                Region = acc2.Region,
                 DiscordUserId = userId,
                 Name = "other-acc-snap",
                 SnapshotType = SnapshotType.UserCustom,

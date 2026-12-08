@@ -46,7 +46,7 @@ public static class DailyReportEndpoints
         })
         .WithName("TriggerDailyReport")
         .WithSummary("Trigger manual daily snapshot and report delivery")
-        .WithDescription("Manually captures or refreshes today's card snapshot for active Hoyolab accounts and delivers daily statistics reports to subscribed Discord threads.")
+        .WithDescription("Manually captures or refreshes today's card snapshot for linked Hoyolab accounts (including non-active accounts) and delivers daily statistics reports to subscribed Discord threads.")
         .Produces<DailyReportTriggerResponse>(StatusCodes.Status200OK)
         .Produces<DailyReportTriggerResponse>(StatusCodes.Status404NotFound);
 
