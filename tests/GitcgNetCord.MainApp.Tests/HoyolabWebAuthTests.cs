@@ -4,16 +4,15 @@ using System.Text.Json;
 using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Configuration;
-using GitcgNetCord.MainApp.Endpoints;
 using GitcgNetCord.MainApp.Infrastructure;
 using HoyolabHttpClient;
 using HoyolabHttpClient.Configuration;
 using HoyolabHttpClient.Responses.GameRecordCard;
 using HoyolabHttpClient.Responses.WebLoginByPassword;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -36,6 +35,22 @@ public class HoyolabWebAuthTests
             Calls++;
             return Task.FromResult(result);
         }
+    }
+
+    private sealed class RecordingLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter
+        ) => Messages.Add(formatter(state, exception));
     }
 
     private sealed class RecordingHttpMessageHandler(
@@ -68,13 +83,53 @@ public class HoyolabWebAuthTests
 
     private static AppDbContext CreateDb() =>
         new(new DbContextOptionsBuilder<AppDbContext>()
-            .UseInMemoryDatabase($"WebAuthEndpoints_{Guid.NewGuid()}")
+            .UseInMemoryDatabase($"WebAuthWorkflow_{Guid.NewGuid()}")
             .Options);
+
+    private static HoyolabWebAuthOptions CreateEnabledOptions(
+        int maxLoginAttemptsPerSession = 5,
+        int userRateLimitMaxAttempts = 10
+    ) =>
+        new()
+        {
+            PublicBaseUrl = "https://bot.example.com",
+            SessionTtlMinutes = 5,
+            MaxLoginAttemptsPerSession = maxLoginAttemptsPerSession,
+            UserRateLimitMaxAttempts = userRateLimitMaxAttempts,
+            UserRateLimitWindowMinutes = 10
+        };
 
     private static HoyolabWebAuthSessionStore CreateStore(HoyolabWebAuthOptions? options = null)
     {
         var cache = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
-        return new HoyolabWebAuthSessionStore(cache, Options.Create(options ?? new HoyolabWebAuthOptions()));
+        return new HoyolabWebAuthSessionStore(cache, Options.Create(options ?? CreateEnabledOptions()));
+    }
+
+    private static HoyolabWebAuthWorkflowService CreateWorkflow(
+        HoyolabWebAuthSessionStore store,
+        HoyolabHttpClientService hoyolab,
+        HoyolabAccountService accountService,
+        IHoyolabLinkNotifier notifier,
+        HoyolabWebAuthOptions? options = null,
+        ILogger<HoyolabWebAuthWorkflowService>? logger = null
+    )
+    {
+        var completion = new HoyolabWebAuthCompletionService(
+            hoyolab,
+            accountService,
+            store,
+            notifier,
+            NullLogger<HoyolabWebAuthCompletionService>.Instance
+        );
+
+        return new HoyolabWebAuthWorkflowService(
+            store,
+            hoyolab,
+            completion,
+            accountService,
+            Options.Create(options ?? CreateEnabledOptions()),
+            logger ?? NullLogger<HoyolabWebAuthWorkflowService>.Instance
+        );
     }
 
     [Fact]
@@ -163,48 +218,46 @@ public class HoyolabWebAuthTests
     }
 
     [Fact]
-    public async Task HandleGetPageAsync_ValidSessionReturnsNoStoreAndBootstrap_ExpiredReturns410()
+    public async Task LoadSessionAsync_ValidExpiredAndDisabledStatesWorkWithoutConsumingAttempts()
     {
         using var db = CreateDb();
         var accountService = new HoyolabAccountService(db, new DiscordUserService(db));
         var store = CreateStore();
         var session = await store.CreateSessionAsync(42UL, 99UL, "tok");
+        var hoyolab = CreateHoyolabService(new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)));
+        var workflow = CreateWorkflow(store, hoyolab, accountService, new FakeNotifier(true));
 
-        var validContext = new DefaultHttpContext();
-        var validResult = await HoyolabWebAuthEndpoints.HandleGetPageAsync(
-            session.SessionId,
+        var validLoad = await workflow.LoadSessionAsync(session.SessionId);
+        Assert.Equal(WebAuthStepStatus.PendingLogin, validLoad.Status);
+        Assert.Equal(session.ExpiresAtUtc, validLoad.ExpiresAtUtc);
+
+        // Read-only load must leave attempt counter at 0
+        var stored = await store.GetSessionAsync(session.SessionId);
+        Assert.NotNull(stored);
+        Assert.Equal(0, stored.LoginAttempts);
+
+        var expiredLoad = await workflow.LoadSessionAsync("nonexistent-session");
+        Assert.Equal(WebAuthStepStatus.SessionExpired, expiredLoad.Status);
+
+        var disabledWorkflow = CreateWorkflow(
             store,
+            hoyolab,
             accountService,
-            validContext,
-            CancellationToken.None
+            new FakeNotifier(true),
+            new HoyolabWebAuthOptions { PublicBaseUrl = null }
         );
-
-        Assert.Contains("no-store", validContext.Response.Headers.CacheControl.ToString());
-        var content = Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.ContentHttpResult>(validResult);
-        Assert.Equal("text/html; charset=utf-8", content.ContentType);
-        Assert.Contains("Link HoYoLAB Account", content.ResponseContent);
-        Assert.Contains(session.SessionId, content.ResponseContent);
-
-        var expiredContext = new DefaultHttpContext();
-        var expiredResult = await HoyolabWebAuthEndpoints.HandleGetPageAsync(
-            "nonexistent-session",
-            store,
-            accountService,
-            expiredContext,
-            CancellationToken.None
-        );
-        var expiredContent = Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.ContentHttpResult>(expiredResult);
-        Assert.Equal(StatusCodes.Status410Gone, expiredContent.StatusCode);
-        Assert.Contains("Expired", expiredContent.ResponseContent);
+        var disabledLoad = await disabledWorkflow.LoadSessionAsync(session.SessionId);
+        Assert.Equal(WebAuthStepStatus.Disabled, disabledLoad.Status);
     }
 
     [Fact]
-    public async Task HandleLoginAsync_SingleCharacterFlow_LinksConsumesSessionAndExposesNoSecrets()
+    public async Task LoginAsync_SingleCharacterFlow_LinksConsumesSessionAndExposesNoSecrets()
     {
         using var db = CreateDb();
         var accountService = new HoyolabAccountService(db, new DiscordUserService(db));
         var store = CreateStore();
         var notifier = new FakeNotifier(true);
+        var recordingLogger = new RecordingLogger<HoyolabWebAuthWorkflowService>();
 
         var handler = new RecordingHttpMessageHandler(req =>
         {
@@ -230,54 +283,35 @@ public class HoyolabWebAuthTests
         });
 
         var hoyolab = CreateHoyolabService(handler);
-        var completion = new HoyolabWebAuthCompletionService(
-            hoyolab,
-            accountService,
-            store,
-            notifier,
-            NullLogger<HoyolabWebAuthCompletionService>.Instance
-        );
-
+        var workflow = CreateWorkflow(store, hoyolab, accountService, notifier, logger: recordingLogger);
         var session = await store.CreateSessionAsync(42UL, 99UL, "tok");
-        var httpContext = new DefaultHttpContext();
 
-        var result = await HoyolabWebAuthEndpoints.HandleLoginAsync(
-            new HoyolabWebAuthEndpoints.WebAuthLoginRequest(session.SessionId, "user@example.com", "secret-pass"),
-            store,
-            hoyolab,
-            completion,
-            NullLoggerFactory.Instance,
-            httpContext,
-            CancellationToken.None
-        );
+        var result = await workflow.LoginAsync(session.SessionId, "user@example.com", "secret-pass");
 
-        Assert.Contains("no-store", httpContext.Response.Headers.CacheControl.ToString());
-        var ok = Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.Ok<HoyolabWebAuthEndpoints.WebAuthApiResponse>>(result);
-        Assert.Equal("Linked", ok.Value!.Status);
-        Assert.True(ok.Value.DiscordNotified);
-        Assert.Equal("800123456", ok.Value.LinkedCharacter?.GameRoleId);
+        Assert.Equal(WebAuthStepStatus.Linked, result.Status);
+        Assert.True(result.DiscordNotified);
+        Assert.Equal(1, notifier.Calls);
+        Assert.Equal("800123456", result.LinkedCharacter?.GameRoleId);
 
-        var serialized = JsonSerializer.Serialize(ok.Value);
+        var serialized = JsonSerializer.Serialize(result);
         Assert.DoesNotContain("v2_super_secret_token", serialized);
         Assert.DoesNotContain("secret-pass", serialized);
+        Assert.DoesNotContain("user@example.com", serialized);
 
-        // Replay must fail with 404 SessionExpired
-        var replayResult = await HoyolabWebAuthEndpoints.HandleLoginAsync(
-            new HoyolabWebAuthEndpoints.WebAuthLoginRequest(session.SessionId, "user@example.com", "secret-pass"),
-            store,
-            hoyolab,
-            completion,
-            NullLoggerFactory.Instance,
-            new DefaultHttpContext(),
-            CancellationToken.None
-        );
-        var replayJson = Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.JsonHttpResult<HoyolabWebAuthEndpoints.WebAuthApiResponse>>(replayResult);
-        Assert.Equal(StatusCodes.Status404NotFound, replayJson.StatusCode);
-        Assert.Equal("SessionExpired", replayJson.Value?.Status);
+        foreach (var logMessage in recordingLogger.Messages)
+        {
+            Assert.DoesNotContain("v2_super_secret_token", logMessage);
+            Assert.DoesNotContain("secret-pass", logMessage);
+            Assert.DoesNotContain("user@example.com", logMessage);
+        }
+
+        // Replay must fail because session was consumed
+        var replay = await workflow.LoginAsync(session.SessionId, "user@example.com", "secret-pass");
+        Assert.Equal(WebAuthStepStatus.SessionExpired, replay.Status);
     }
 
     [Fact]
-    public async Task HandleSendAndVerifyEmailOtp_AndMultiCharacterSelection_WorkEndToEnd()
+    public async Task CaptchaEmailOtpAndMultiCharacterSelection_WorkEndToEnd()
     {
         using var db = CreateDb();
         var accountService = new HoyolabAccountService(db, new DiscordUserService(db));
@@ -285,10 +319,52 @@ public class HoyolabWebAuthTests
 
         var store = CreateStore();
         var notifier = new FakeNotifier(true);
+        var loginAttemptIndex = 0;
 
         var handler = new RecordingHttpMessageHandler(req =>
         {
             var path = req.RequestUri!.AbsolutePath;
+            if (path.EndsWith("webLoginByPassword", StringComparison.Ordinal))
+            {
+                loginAttemptIndex++;
+                if (loginAttemptIndex == 1)
+                {
+                    var captchaResp = new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"data":null,"message":"NA","retcode":-3101}""", Encoding.UTF8, "application/json")
+                    };
+                    captchaResp.Headers.Add(
+                        "X-Rpc-Aigis",
+                        """{"session_id":"ee99_SG","mmt_type":1,"data":"{\"success\":1,\"gt\":\"9ce322\",\"challenge\":\"521840\",\"new_captcha\":1}"}"""
+                    );
+                    return captchaResp;
+                }
+
+                if (loginAttemptIndex == 2)
+                {
+                    Assert.True(req.Headers.Contains("x-rpc-aigis"));
+                    var verifyResp = new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"data":null,"message":"New device","retcode":-3239}""", Encoding.UTF8, "application/json")
+                    };
+                    verifyResp.Headers.Add(
+                        "X-Rpc-Verify",
+                        """{"risk_ticket":"risk_1","verify_str":"{\"ticket\":\"act_1\",\"verify_type\":\"2\"}"}"""
+                    );
+                    return verifyResp;
+                }
+
+                Assert.True(req.Headers.Contains("x-rpc-verify"));
+                Assert.False(req.Headers.Contains("x-rpc-aigis"));
+                var resp = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"retcode":0,"message":"OK","data":{"user_info":{"aid":"888"}}}""", Encoding.UTF8, "application/json")
+                };
+                resp.Headers.Add("Set-Cookie", "ltuid_v2=888; Path=/");
+                resp.Headers.Add("Set-Cookie", "ltoken_v2=v2_multi_tok; Path=/");
+                return resp;
+            }
+
             if (path.EndsWith("getActionTicketInfo", StringComparison.Ordinal))
             {
                 return new HttpResponseMessage(HttpStatusCode.OK)
@@ -306,17 +382,6 @@ public class HoyolabWebAuthTests
                 };
             }
 
-            if (path.EndsWith("webLoginByPassword", StringComparison.Ordinal))
-            {
-                var resp = new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new StringContent("""{"retcode":0,"message":"OK","data":{"user_info":{"aid":"888"}}}""", Encoding.UTF8, "application/json")
-                };
-                resp.Headers.Add("Set-Cookie", "ltuid_v2=888; Path=/");
-                resp.Headers.Add("Set-Cookie", "ltoken_v2=v2_multi_tok; Path=/");
-                return resp;
-            }
-
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(
@@ -328,59 +393,85 @@ public class HoyolabWebAuthTests
         });
 
         var hoyolab = CreateHoyolabService(handler);
-        var completion = new HoyolabWebAuthCompletionService(
-            hoyolab,
-            accountService,
-            store,
-            notifier,
-            NullLogger<HoyolabWebAuthCompletionService>.Instance
-        );
+        var workflow = CreateWorkflow(store, hoyolab, accountService, notifier);
         var session = await store.CreateSessionAsync(42UL, 99UL, "tok");
 
-        var sendResult = await HoyolabWebAuthEndpoints.HandleSendEmailOtpAsync(
-            new HoyolabWebAuthEndpoints.WebAuthSendEmailOtpRequest(session.SessionId, "act_1"),
-            store,
-            hoyolab,
-            NullLoggerFactory.Instance,
-            new DefaultHttpContext(),
-            CancellationToken.None
-        );
-        var sendOk = Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.Ok<HoyolabWebAuthEndpoints.WebAuthApiResponse>>(sendResult);
-        Assert.Equal("OtpSent", sendOk.Value!.Status);
-        Assert.Equal("t***@example.com", sendOk.Value.MaskedEmail);
+        var first = await workflow.LoginAsync(session.SessionId, "u@e.com", "pw");
+        Assert.Equal(WebAuthStepStatus.CaptchaRequired, first.Status);
+        Assert.Equal("ee99_SG", first.Challenge?.SessionId);
 
-        var verifyResult = await HoyolabWebAuthEndpoints.HandleVerifyEmailOtpAsync(
-            new HoyolabWebAuthEndpoints.WebAuthVerifyEmailOtpRequest(session.SessionId, "u@e.com", "pw", "risk_1", "act_1", "123456"),
-            store,
-            hoyolab,
-            completion,
-            NullLoggerFactory.Instance,
-            new DefaultHttpContext(),
-            CancellationToken.None
+        var second = await workflow.LoginAsync(
+            session.SessionId,
+            "u@e.com",
+            "pw",
+            aigisSolution: new AigisSolution("ee99_SG", "c", "v", "s")
         );
-        var verifyOk = Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.Ok<HoyolabWebAuthEndpoints.WebAuthApiResponse>>(verifyResult);
-        Assert.Equal("CharacterSelectionRequired", verifyOk.Value!.Status);
-        Assert.Equal(2, verifyOk.Value.Characters?.Count);
-        Assert.True(verifyOk.Value.Characters!.Single(x => x.GameRoleId == "800111222").IsAlreadyLinked);
+        Assert.Equal(WebAuthStepStatus.VerificationRequired, second.Status);
+        Assert.Equal("act_1", second.VerifyChallenge?.ActionTicket);
 
-        var selectResult = await HoyolabWebAuthEndpoints.HandleSelectCharacterAsync(
-            new HoyolabWebAuthEndpoints.WebAuthSelectCharacterRequest(session.SessionId, "600333444"),
-            completion,
-            new DefaultHttpContext(),
-            CancellationToken.None
+        var sendResult = await workflow.SendEmailOtpAsync(session.SessionId, "act_1");
+        Assert.Equal(WebAuthStepStatus.OtpSent, sendResult.Status);
+        Assert.Equal("t***@example.com", sendResult.MaskedEmail);
+
+        var verifyResult = await workflow.VerifyEmailOtpAndLoginAsync(
+            session.SessionId,
+            "u@e.com",
+            "pw",
+            "risk_1",
+            "act_1",
+            "123456"
         );
-        var selectOk = Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.Ok<HoyolabWebAuthEndpoints.WebAuthApiResponse>>(selectResult);
-        Assert.Equal("Linked", selectOk.Value!.Status);
-        Assert.Equal("600333444", selectOk.Value.LinkedCharacter?.GameRoleId);
+        Assert.Equal(WebAuthStepStatus.CharacterSelectionRequired, verifyResult.Status);
+        Assert.Equal(2, verifyResult.Characters?.Count);
+        Assert.True(verifyResult.Characters!.Single(x => x.GameRoleId == "800111222").IsAlreadyLinked);
+
+        // Reloading pending selection session preserves character options
+        var reloadResult = await workflow.LoadSessionAsync(session.SessionId);
+        Assert.Equal(WebAuthStepStatus.CharacterSelectionRequired, reloadResult.Status);
+        Assert.Equal(2, reloadResult.Characters?.Count);
+
+        var selectResult = await workflow.SelectCharacterAsync(session.SessionId, "600333444");
+        Assert.Equal(WebAuthStepStatus.Linked, selectResult.Status);
+        Assert.Equal("600333444", selectResult.LinkedCharacter?.GameRoleId);
         Assert.Null(await store.GetSessionAsync(session.SessionId));
     }
 
     [Fact]
-    public void LegacyPocEndpointsAndOptions_AreRemovedFromMainAppAssembly()
+    public async Task RateLimitsAndInvalidCredentials_RejectAsExpected()
     {
-        var assembly = typeof(HoyolabWebAuthEndpoints).Assembly;
+        using var db = CreateDb();
+        var accountService = new HoyolabAccountService(db, new DiscordUserService(db));
+        var options = CreateEnabledOptions(maxLoginAttemptsPerSession: 2, userRateLimitMaxAttempts: 5);
+        var store = CreateStore(options);
+
+        var handler = new RecordingHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"data":null,"message":"NA","retcode":-3002}""", Encoding.UTF8, "application/json")
+        });
+
+        var workflow = CreateWorkflow(store, CreateHoyolabService(handler), accountService, new FakeNotifier(true), options);
+        var session = await store.CreateSessionAsync(42UL, 99UL, "tok");
+
+        var attempt1 = await workflow.LoginAsync(session.SessionId, "u@e.com", "wrong1");
+        Assert.Equal(WebAuthStepStatus.Failed, attempt1.Status);
+        Assert.Contains("Incorrect HoYoLAB", attempt1.Message);
+
+        var attempt2 = await workflow.LoginAsync(session.SessionId, "u@e.com", "wrong2");
+        Assert.Equal(WebAuthStepStatus.Failed, attempt2.Status);
+
+        // 3rd attempt exceeds MaxLoginAttemptsPerSession=2 before calling HoYoLAB
+        var attempt3 = await workflow.LoginAsync(session.SessionId, "u@e.com", "wrong3");
+        Assert.Equal(WebAuthStepStatus.RateLimited, attempt3.Status);
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public void LegacyPocAndMinimalApiEndpoints_AreRemovedFromMainAppAssembly()
+    {
+        var assembly = typeof(HoyolabWebAuthWorkflowService).Assembly;
 
         Assert.Null(assembly.GetType("GitcgNetCord.MainApp.Endpoints.HoyolabAuthPocEndpoints"));
         Assert.Null(assembly.GetType("GitcgNetCord.MainApp.Configuration.HoyolabAuthPocOptions"));
+        Assert.Null(assembly.GetType("GitcgNetCord.MainApp.Endpoints.HoyolabWebAuthEndpoints"));
     }
 }

@@ -9,6 +9,7 @@ using GitcgNetCord.MainApp.Extensions;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.FluentUI.AspNetCore.Components;
 using NetCord.Hosting.Services.ApplicationCommands;
 using Scalar.AspNetCore;
 
@@ -60,6 +61,7 @@ builder.Services.AddRateLimiter(options =>
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+builder.Services.AddFluentUIComponents();
 
 var app = builder.Build();
 
@@ -85,7 +87,8 @@ app.UseRequestTimeouts();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
+    .AddInteractiveServerRenderMode()
+    .RequireRateLimiting("hoyolab-web-auth");
 
 app.AddSlashCommand(
     name: "ping",
@@ -101,7 +104,6 @@ app.MapGet(
 );
 
 app.MapDailyReportEndpoints();
-app.MapHoyolabWebAuthEndpoints();
 
 app.MapDefaultEndpoints();
 

@@ -16,12 +16,12 @@ The system SHALL issue a cryptographically random, single-use web authentication
 
 #### Scenario: User opens expired or unknown session link
 - **GIVEN** a session token has expired past its TTL or does not exist in Redis
-- **WHEN** the user opens the web login page or submits any API request with that session token
-- **THEN** the system SHALL reject the request with an expired-session notice in English instructing the user to generate a new link from Discord
+- **WHEN** the user opens `/auth/hoyolab` or attempts any login/verification step with that session token
+- **THEN** the system SHALL display only the expired-session notice in English instructing the user to generate a new link from Discord without rendering or flashing the credential login form, and SHALL reject any subsequent action for that session token
 
 #### Scenario: Session is consumed after account linking completes
 - **GIVEN** a web authentication session successfully links a Genshin Impact character to the user's Discord profile
-- **WHEN** the session link or any API endpoint for that session is accessed again
+- **WHEN** the session link or any login/verification step for that session is accessed again
 - **THEN** the system SHALL reject the replay attempt because the session has been invalidated
 
 ### Requirement: HoYoLAB Password Exchange with GeeTest and Email OTP
@@ -69,6 +69,6 @@ The system SHALL enforce rate limits on web authentication attempts and SHALL en
 - **THEN** the system SHALL reject the request with an English rate-limit notice before calling HoYoLAB APIs
 
 #### Scenario: No secrets logged or persisted outside authorized token storage
-- **GIVEN** a user submits credentials through the web login endpoints
-- **WHEN** any request succeeds or fails
-- **THEN** application logs and diagnostic responses SHALL NOT contain plaintext or encrypted passwords, `ltoken_v2`, or raw `Set-Cookie` values, and HTTP responses SHALL include `Cache-Control: no-store`
+- **GIVEN** a user submits credentials through the web login page
+- **WHEN** any login or verification step succeeds or fails
+- **THEN** application logs and rendered component state SHALL NOT retain or expose plaintext or encrypted passwords, `ltoken_v2`, or raw `Set-Cookie` values, and the initial HTTP response for `/auth/hoyolab` SHALL include `Cache-Control: no-store`

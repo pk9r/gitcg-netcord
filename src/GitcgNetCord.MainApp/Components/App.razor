@@ -3,8 +3,10 @@
 
 <head>
     <meta charset="utf-8"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content"/>
     <base href="/"/>
+    <link rel="stylesheet" href="_content/Microsoft.FluentUI.AspNetCore.Components/css/reboot.css"/>
+    <link rel="stylesheet" href="_content/Microsoft.FluentUI.AspNetCore.Components/Microsoft.FluentUI.AspNetCore.Components.bundle.scp.css"/>
     <link rel="stylesheet" href="@Assets["app.css"]"/>
     <link rel="stylesheet" href="@Assets["GitcgNetCord.MainApp.styles.css"]"/>
     <ImportMap/>
@@ -13,7 +15,7 @@
     <title>GITCG NetCord Main App</title>
 </head>
 
-<body>
+<body data-theme="system" no-fuib-style>
 
 <Routes @rendermode="InteractiveServer"/>
 

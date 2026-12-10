@@ -164,6 +164,11 @@ services:
   In `ServiceDefaults/Extensions.cs`, `MapDefaultEndpoints()` exposes `/health` (readiness) and `/alive` (liveness) across all environments with a 5-second request timeout and no response caching. Both Docker images define a `HEALTHCHECK` probing `http://127.0.0.1:8080/health` every 30s (`--start-period=45s --retries=3`): `bot` reports `healthy` once the Discord Gateway is `READY` and PostgreSQL/Redis pass (transitioning to `unhealthy` if the Gateway disconnects or a dependency fails), while `match-tracker` reports `healthy` based on process readiness and PostgreSQL/Redis connectivity. With `restart: unless-stopped`, Docker updates the container status without killing the process; if you attach an external auto-restart watchdog (`autoheal`, Swarm, or Kubernetes `livenessProbe`), probe `/alive` for process liveness instead of `/health`. If you override the HTTP port via `ASPNETCORE_HTTP_PORTS`, override `healthcheck` in `docker-compose.yml` to match.
 - **HTTP-only internal serving (no HTTPS redirection).**
   `Program.cs` does not call `UseHttpsRedirection()` or `UseHsts()`, so internal probes and endpoints serve plain HTTP directly without redirect warnings. If you expose any HTTP endpoints beyond the host, terminate TLS and enforce HSTS at a reverse proxy.
+- **Reverse proxy & Blazor WebSocket forwarding (when `HoyolabWebAuth__PublicBaseUrl` is set).**
+  The `/auth/hoyolab` page runs on Blazor Interactive Server with Fluent UI static assets and maintains a SignalR circuit over `/_blazor`:
+  - Configure your reverse proxy (Nginx, Caddy, Cloudflare Tunnel, Tailscale Serve, etc.) to terminate HTTPS and forward `X-Forwarded-For` and `X-Forwarded-Proto` (`Program.cs` enables `UseForwardedHeaders()`).
+  - Forward WebSocket upgrade headers (`Upgrade` and `Connection: upgrade`) for `/_blazor`, and allow static asset paths needed by the login page (`/auth/hoyolab`, `/_blazor`, `/_framework/`, `/_content/`, `/js/`, `/app.css`, `/GitcgNetCord.MainApp.styles.css`).
+  - Keep `/api/*`, `/health`, and `/alive` unexposed on public proxies so internal operational endpoints remain private.
 
 ---
 

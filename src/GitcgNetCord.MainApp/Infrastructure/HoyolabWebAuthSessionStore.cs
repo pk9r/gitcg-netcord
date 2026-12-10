@@ -208,7 +208,7 @@ public sealed class HoyolabWebAuthSessionStore(
             await cache.SetStringAsync(
                 key,
                 JsonSerializer.Serialize(fresh),
-                new DistributedCacheEntryOptions { AbsoluteExpiration = fresh.WindowExpiresAtUtc },
+                new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = window },
                 cancellationToken
             );
             return new RateLimitCheckResult(true, Math.Max(0, maxAttempts - 1), null);
@@ -223,7 +223,7 @@ public sealed class HoyolabWebAuthSessionStore(
         await cache.SetStringAsync(
             key,
             JsonSerializer.Serialize(updated),
-            new DistributedCacheEntryOptions { AbsoluteExpiration = updated.WindowExpiresAtUtc },
+            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = updated.WindowExpiresAtUtc - now },
             cancellationToken
         );
 

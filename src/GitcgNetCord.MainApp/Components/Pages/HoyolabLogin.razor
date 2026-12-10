@@ -1,0 +1,486 @@
+@page "/auth/hoyolab"
+@layout GitcgNetCord.MainApp.Components.Layout.AuthLayout
+@using System.ComponentModel.DataAnnotations
+@using GitcgNetCord.MainApp.Components.Auth
+@using GitcgNetCord.MainApp.Infrastructure
+@using HoyolabHttpClient.Responses.GameRecordCard
+@using HoyolabHttpClient.Responses.WebLoginByPassword
+@inject HoyolabWebAuthWorkflowService WorkflowService
+@implements IDisposable
+
+<PageTitle>Link HoYoLAB Account</PageTitle>
+
+<FluentCard Style="padding: 20px;">
+    @if (_stage == AuthStage.Loading)
+    {
+        <FluentStack Orientation="Orientation.Vertical"
+                     VerticalGap="12px"
+                     HorizontalAlignment="HorizontalAlignment.Center"
+                     Style="padding: 12px 0;">
+            <FluentSpinner Size="SpinnerSize.Medium"/>
+            <p class="auth-subtitle">Checking login link...</p>
+        </FluentStack>
+    }
+    else if (_stage == AuthStage.ExpiredOrDisabled)
+    {
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
+            <h1 class="auth-title">Login Link Expired or Unavailable</h1>
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">
+                @_statusMessage
+            </FluentMessageBar>
+        </FluentStack>
+    }
+    else
+    {
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="14px">
+            <div>
+                <h1 class="auth-title">Link HoYoLAB Account</h1>
+                <p class="auth-subtitle">
+                    Sign in with your HoYoLAB username/email and password to link your Genshin Impact account to Discord.
+                </p>
+            </div>
+
+            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false" Title="Privacy Notice">
+                Your password is used transiently in memory only to obtain your HoYoLAB session token and is never saved or sent to Discord.
+                If you log in via Google, Apple, or social accounts, close this page and choose <strong>Enter Token Manually</strong> in Discord.
+            </FluentMessageBar>
+
+            @if (!string.IsNullOrWhiteSpace(_statusMessage))
+            {
+                <FluentMessageBar Intent="@_statusIntent" AllowDismiss="false">
+                    @_statusMessage
+                </FluentMessageBar>
+            }
+
+            @if (_stage == AuthStage.Credentials || _stage == AuthStage.EmailOtp)
+            {
+                <EditForm Model="_loginModel" OnValidSubmit="HandleLoginSubmitAsync" novalidate="true">
+                    <DataAnnotationsValidator/>
+
+                    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
+                        <div>
+                            <FluentTextInput Id="hoyolab-account"
+                                             Name="account"
+                                             @bind-Value="_loginModel.Account"
+                                             Label="HoYoLAB Username or Email"
+                                             Required="true"
+                                             AutoComplete="username"
+                                             Width="100%"
+                                             Disabled="@_isBusy"/>
+                            <ValidationMessage For="@(() => _loginModel.Account)"/>
+                        </div>
+
+                        <div>
+                            <FluentTextInput Id="hoyolab-password"
+                                             Name="password"
+                                             @bind-Value="_loginModel.Password"
+                                             Label="Password"
+                                             Required="true"
+                                             TextInputType="TextInputType.Password"
+                                             ControlStyle="@FluentTextInput.HidePasswordToggle"
+                                             AutoComplete="current-password"
+                                             Width="100%"
+                                             Disabled="@_isBusy"/>
+                            <ValidationMessage For="@(() => _loginModel.Password)"/>
+                        </div>
+
+                        <FluentButton Type="ButtonType.Submit"
+                                      Appearance="ButtonAppearance.Primary"
+                                      Loading="@_isBusy"
+                                      Disabled="@(_isBusy || _stage == AuthStage.EmailOtp)"
+                                      Style="width: 100%;">
+                            Sign In
+                        </FluentButton>
+                    </FluentStack>
+                </EditForm>
+            }
+
+            <GeetestWidget Challenge="@_activeCaptchaChallenge"
+                           OnSolved="HandleCaptchaSolvedAsync"
+                           OnError="HandleCaptchaErrorAsync"
+                           OnClosed="HandleCaptchaClosedAsync"/>
+
+            @if (_stage == AuthStage.EmailOtp)
+            {
+                <EmailOtpStep @ref="_emailOtpStep"
+                              OtpStatusText="@_otpStatusText"
+                              IsBusy="@_isBusy"
+                              IsResending="@_isSendingOtp"
+                              OnVerify="HandleVerifyOtpAsync"
+                              OnResend="HandleResendOtpAsync"/>
+            }
+
+            @if (_stage == AuthStage.CharacterSelection)
+            {
+                <CharacterSelectorStep Characters="@_characters"
+                                       IsBusy="@_isBusy"
+                                       OnConfirm="HandleSelectCharacterAsync"/>
+            }
+
+            @if (_stage == AuthStage.Completed)
+            {
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
+                    @if (_linkedCharacter is not null)
+                    {
+                        <p class="done-summary">
+                            Linked <strong>@_linkedCharacter.Nickname</strong> (UID: @_linkedCharacter.GameRoleId, @_linkedCharacter.RegionName).
+                            You may now close this page and return to Discord.
+                        </p>
+                    }
+                    else
+                    {
+                        <p class="done-summary">You may now close this page and return to Discord.</p>
+                    }
+                </FluentStack>
+            }
+        </FluentStack>
+    }
+</FluentCard>
+
+@code {
+    private enum AuthStage
+    {
+        Loading,
+        Credentials,
+        EmailOtp,
+        CharacterSelection,
+        Completed,
+        ExpiredOrDisabled
+    }
+
+    private enum CaptchaTarget
+    {
+        Login,
+        SendEmailOtp
+    }
+
+    [SupplyParameterFromQuery(Name = "session")]
+    public string? SessionId { get; set; }
+
+    [PersistentState]
+    public WebAuthPageLoadResult? InitialLoadResult { get; set; }
+
+    [PersistentState]
+    public string? InitialLoadSessionId { get; set; }
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private readonly LoginFormModel _loginModel = new();
+    private EmailOtpStep? _emailOtpStep;
+
+    private AuthStage _stage = AuthStage.Loading;
+    private CaptchaTarget _captchaTarget = CaptchaTarget.Login;
+    private bool _hasLoadedSession;
+    private string? _loadedSessionId;
+    private bool _isBusy;
+    private bool _isSendingOtp;
+
+    private string? _statusMessage;
+    private MessageBarIntent _statusIntent = MessageBarIntent.Info;
+    private string? _otpStatusText;
+
+    private AigisChallengeResult? _activeCaptchaChallenge;
+    private RiskVerifyChallenge? _activeVerifyChallenge;
+    private IReadOnlyList<WebAuthSelectableCharacter> _characters = [];
+    private GameRecord? _linkedCharacter;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (HttpContext is not null && !HttpContext.Response.HasStarted)
+        {
+            HttpContext.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+            HttpContext.Response.Headers.Pragma = "no-cache";
+        }
+
+        if (_hasLoadedSession)
+        {
+            if (string.Equals(_loadedSessionId, SessionId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            ResetForSessionChange();
+            await LoadAndApplySessionAsync();
+            return;
+        }
+
+        if (InitialLoadResult is not null && string.Equals(InitialLoadSessionId, SessionId, StringComparison.Ordinal))
+        {
+            _loadedSessionId = SessionId;
+            _hasLoadedSession = true;
+            ApplyLoadResult(InitialLoadResult);
+            return;
+        }
+
+        await LoadAndApplySessionAsync();
+    }
+
+    private async Task LoadAndApplySessionAsync()
+    {
+        _stage = AuthStage.Loading;
+        var targetSessionId = SessionId;
+        var loadResult = await WorkflowService.LoadSessionAsync(targetSessionId);
+        if (!string.Equals(SessionId, targetSessionId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        InitialLoadSessionId = targetSessionId;
+        InitialLoadResult = loadResult;
+        _loadedSessionId = targetSessionId;
+        _hasLoadedSession = true;
+        ApplyLoadResult(loadResult);
+    }
+
+    private void ApplyLoadResult(WebAuthPageLoadResult loadResult)
+    {
+        switch (loadResult.Status)
+        {
+            case WebAuthStepStatus.PendingLogin:
+                _stage = AuthStage.Credentials;
+                break;
+
+            case WebAuthStepStatus.CharacterSelectionRequired:
+                _stage = AuthStage.CharacterSelection;
+                _characters = loadResult.Characters ?? [];
+                SetStatus(loadResult.Message ?? "Select the Genshin Impact character you want to link.", MessageBarIntent.Info);
+                break;
+
+            default:
+                _stage = AuthStage.ExpiredOrDisabled;
+                SetStatus(loadResult.Message ?? "This login link has expired or already been used.", MessageBarIntent.Error);
+                break;
+        }
+    }
+
+    private void ResetForSessionChange()
+    {
+        _stage = AuthStage.Loading;
+        _statusMessage = null;
+        _statusIntent = MessageBarIntent.Info;
+        _otpStatusText = null;
+        _activeCaptchaChallenge = null;
+        _activeVerifyChallenge = null;
+        _characters = [];
+        _linkedCharacter = null;
+        _loginModel.Account = string.Empty;
+        ClearSensitiveInputs();
+    }
+
+    private async Task HandleLoginSubmitAsync()
+    {
+        _activeCaptchaChallenge = null;
+        _activeVerifyChallenge = null;
+        _otpStatusText = null;
+        await SubmitLoginInternalAsync(aigisSolution: null, riskTicket: null);
+    }
+
+    private async Task SubmitLoginInternalAsync(AigisSolution? aigisSolution, string? riskTicket)
+    {
+        _isBusy = true;
+        try
+        {
+            var result = await WorkflowService.LoginAsync(
+                SessionId,
+                _loginModel.Account,
+                _loginModel.Password,
+                aigisSolution,
+                riskTicket
+            );
+
+            await ApplyWorkflowResultAsync(result, forOtpSend: false);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task SendEmailOtpInternalAsync(AigisSolution? aigisSolution)
+    {
+        if (_activeVerifyChallenge is null)
+        {
+            return;
+        }
+
+        _isSendingOtp = true;
+        _otpStatusText = "Requesting verification email from HoYoLAB...";
+        try
+        {
+            var result = await WorkflowService.SendEmailOtpAsync(
+                SessionId,
+                _activeVerifyChallenge.ActionTicket,
+                aigisSolution
+            );
+
+            await ApplyWorkflowResultAsync(result, forOtpSend: true);
+        }
+        finally
+        {
+            _isSendingOtp = false;
+        }
+    }
+
+    private Task HandleResendOtpAsync() => SendEmailOtpInternalAsync(aigisSolution: null);
+
+    private async Task HandleVerifyOtpAsync(string emailCaptcha)
+    {
+        if (_activeVerifyChallenge is null)
+        {
+            return;
+        }
+
+        _isBusy = true;
+        try
+        {
+            var result = await WorkflowService.VerifyEmailOtpAndLoginAsync(
+                SessionId,
+                _loginModel.Account,
+                _loginModel.Password,
+                _activeVerifyChallenge.RiskTicket,
+                _activeVerifyChallenge.ActionTicket,
+                emailCaptcha
+            );
+
+            await ApplyWorkflowResultAsync(result, forOtpSend: false);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task HandleSelectCharacterAsync(string gameRoleId)
+    {
+        _isBusy = true;
+        try
+        {
+            var result = await WorkflowService.SelectCharacterAsync(SessionId, gameRoleId);
+            await ApplyWorkflowResultAsync(result, forOtpSend: false);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private Task HandleCaptchaSolvedAsync(AigisSolution solution)
+    {
+        _activeCaptchaChallenge = null;
+        if (_captchaTarget == CaptchaTarget.SendEmailOtp)
+        {
+            return SendEmailOtpInternalAsync(solution);
+        }
+
+        return SubmitLoginInternalAsync(solution, _activeVerifyChallenge?.RiskTicket);
+    }
+
+    private Task HandleCaptchaErrorAsync(string error)
+    {
+        SetStatus(error, MessageBarIntent.Error);
+        return Task.CompletedTask;
+    }
+
+    private Task HandleCaptchaClosedAsync()
+    {
+        SetStatus("Verification closed before completion. Tap the verification button to try again.", MessageBarIntent.Info);
+        return Task.CompletedTask;
+    }
+
+    private async Task ApplyWorkflowResultAsync(WebAuthWorkflowResult result, bool forOtpSend)
+    {
+        switch (result.Status)
+        {
+            case WebAuthStepStatus.Linked:
+                _activeCaptchaChallenge = null;
+                _activeVerifyChallenge = null;
+                _linkedCharacter = result.LinkedCharacter;
+                _stage = AuthStage.Completed;
+                ClearSensitiveInputs();
+                SetStatus(result.Message, MessageBarIntent.Success);
+                break;
+
+            case WebAuthStepStatus.CharacterSelectionRequired:
+                _activeCaptchaChallenge = null;
+                _activeVerifyChallenge = null;
+                _characters = result.Characters ?? [];
+                _stage = AuthStage.CharacterSelection;
+                ClearSensitiveInputs();
+                SetStatus(result.Message, MessageBarIntent.Info);
+                break;
+
+            case WebAuthStepStatus.CaptchaRequired:
+                _captchaTarget = forOtpSend ? CaptchaTarget.SendEmailOtp : CaptchaTarget.Login;
+                _activeCaptchaChallenge = result.Challenge;
+                if (forOtpSend)
+                {
+                    _otpStatusText = result.Message;
+                }
+                SetStatus(result.Message, MessageBarIntent.Info);
+                break;
+
+            case WebAuthStepStatus.VerificationRequired:
+                _activeCaptchaChallenge = null;
+                _activeVerifyChallenge = result.VerifyChallenge;
+                _stage = AuthStage.EmailOtp;
+                _emailOtpStep?.ResetCode();
+                SetStatus(result.Message, MessageBarIntent.Info);
+                await SendEmailOtpInternalAsync(aigisSolution: null);
+                break;
+
+            case WebAuthStepStatus.OtpSent:
+                _activeCaptchaChallenge = null;
+                _otpStatusText = result.Message;
+                SetStatus(result.Message, MessageBarIntent.Info);
+                break;
+
+            case WebAuthStepStatus.SessionExpired:
+            case WebAuthStepStatus.Disabled:
+                _activeCaptchaChallenge = null;
+                _activeVerifyChallenge = null;
+                _stage = AuthStage.ExpiredOrDisabled;
+                ClearSensitiveInputs();
+                SetStatus(result.Message, MessageBarIntent.Error);
+                break;
+
+            default:
+                _activeCaptchaChallenge = null;
+                if (forOtpSend)
+                {
+                    _otpStatusText = result.Message;
+                }
+                SetStatus(result.Message, MessageBarIntent.Error);
+                break;
+        }
+    }
+
+    private void SetStatus(string message, MessageBarIntent intent)
+    {
+        _statusMessage = message;
+        _statusIntent = intent;
+    }
+
+    private void ClearSensitiveInputs()
+    {
+        _loginModel.Password = string.Empty;
+        _emailOtpStep?.ResetCode();
+    }
+
+    public void Dispose()
+    {
+        _loginModel.Password = string.Empty;
+        _loginModel.Account = string.Empty;
+        _activeCaptchaChallenge = null;
+        _activeVerifyChallenge = null;
+    }
+
+    public sealed class LoginFormModel
+    {
+        [Required(ErrorMessage = "HoYoLAB username or email is required.")]
+        public string Account { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Password is required.")]
+        public string Password { get; set; } = string.Empty;
+    }
+}

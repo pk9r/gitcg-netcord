@@ -118,6 +118,7 @@ public static class Extensions
         services.AddScoped<HoyolabWebAuthSessionStore>();
         services.AddScoped<IHoyolabLinkNotifier, DiscordHoyolabLinkNotifier>();
         services.AddScoped<HoyolabWebAuthCompletionService>();
+        services.AddScoped<HoyolabWebAuthWorkflowService>();
         services.AddScoped<CardSnapshotService>();
         services.AddScoped<GameVersionService>();
         services.AddScoped<UserDashboardService>();
