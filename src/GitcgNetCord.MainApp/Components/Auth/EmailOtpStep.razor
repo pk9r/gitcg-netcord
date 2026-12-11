@@ -1,0 +1,77 @@
+@using System.ComponentModel.DataAnnotations
+
+<EditForm Model="_model" OnValidSubmit="HandleValidSubmitAsync" novalidate="true">
+    <DataAnnotationsValidator/>
+
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
+        <div class="otp-heading">New Device Verification — Enter Email Code</div>
+        @if (!string.IsNullOrWhiteSpace(OtpStatusText))
+        {
+            <div class="otp-subtitle">@OtpStatusText</div>
+        }
+
+        <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Bottom">
+            <div style="flex: 1;">
+                <FluentTextInput Id="hoyolab-otp-code"
+                                 Name="otpCode"
+                                 @bind-Value="_model.Code"
+                                 Label="Email Verification Code"
+                                 Required="true"
+                                 Placeholder="6-digit code from email"
+                                 InputMode="TextInputMode.Numeric"
+                                 AutoComplete="one-time-code"
+                                 Width="100%"
+                                 Disabled="@IsBusy"/>
+            </div>
+
+            <FluentButton Type="ButtonType.Button"
+                          Appearance="ButtonAppearance.Outline"
+                          OnClick="OnResend"
+                          Loading="@IsResending"
+                          Disabled="@(IsBusy || IsResending)">
+                Resend
+            </FluentButton>
+        </FluentStack>
+        <ValidationMessage For="@(() => _model.Code)"/>
+
+        <FluentButton Type="ButtonType.Submit"
+                      Appearance="ButtonAppearance.Primary"
+                      Loading="@IsBusy"
+                      Disabled="@(IsBusy || IsResending)"
+                      Style="width: 100%;">
+            Verify Code &amp; Sign In
+        </FluentButton>
+    </FluentStack>
+</EditForm>
+
+@code {
+    private readonly OtpFormModel _model = new();
+
+    [Parameter]
+    public string? OtpStatusText { get; set; }
+
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    [Parameter]
+    public bool IsResending { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnVerify { get; set; }
+
+    [Parameter]
+    public EventCallback OnResend { get; set; }
+
+    public void ResetCode()
+    {
+        _model.Code = string.Empty;
+    }
+
+    private Task HandleValidSubmitAsync() => OnVerify.InvokeAsync(_model.Code.Trim());
+
+    public sealed class OtpFormModel
+    {
+        [Required(ErrorMessage = "Please enter the verification code from your email.")]
+        public string Code { get; set; } = string.Empty;
+    }
+}

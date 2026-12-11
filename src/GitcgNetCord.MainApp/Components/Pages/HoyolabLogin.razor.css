@@ -1,0 +1,57 @@
+.auth-title {
+    margin: 0 0 6px;
+    font-size: 1.3rem;
+    font-weight: 600;
+}
+
+.auth-subtitle {
+    margin: 0;
+    font-size: 0.9rem;
+    opacity: 0.8;
+    line-height: 1.45;
+}
+
+.done-summary {
+    margin: 0;
+    line-height: 1.5;
+}
+
+::deep .geetest-label,
+::deep .otp-heading,
+::deep .char-heading {
+    font-size: 0.92rem;
+    font-weight: 600;
+}
+
+::deep .otp-subtitle {
+    font-size: 0.85rem;
+    opacity: 0.85;
+}
+
+::deep .geetest-box {
+    margin-top: 8px;
+    min-height: 44px;
+}
+
+::deep .char-option-content {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 0;
+}
+
+::deep .char-title {
+    font-weight: 600;
+}
+
+::deep .char-linked-badge {
+    margin-left: 6px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    opacity: 0.85;
+}
+
+::deep .char-meta {
+    font-size: 0.82rem;
+    opacity: 0.75;
+}

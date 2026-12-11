@@ -28,7 +28,7 @@ public static class HoyolabAccountModule
 
         hoyolabGroup.AddSubCommand(
             name: "add",
-            description: "Link a new HoYoLAB account via secure modal dialogue.",
+            description: "Link a new HoYoLAB account via web login or manual token.",
             handler: HoyolabAccountsSlashCommand.AddAsync
         );
 
@@ -47,6 +47,16 @@ public static class HoyolabAccountModule
         host.AddComponentInteraction<ButtonInteractionContext>(
             customId: AddHoyolabAccountComponentInteraction.CustomId,
             handler: AddHoyolabAccountComponentInteraction.ExecuteAsync
+        );
+
+        host.AddComponentInteraction<ButtonInteractionContext>(
+            customId: AddHoyolabAccountComponentInteraction.WebLoginStartCustomId,
+            handler: AddHoyolabAccountComponentInteraction.StartWebLoginAsync
+        );
+
+        host.AddComponentInteraction<ButtonInteractionContext>(
+            customId: AddHoyolabAccountComponentInteraction.ManualTokenModalCustomId,
+            handler: AddHoyolabAccountComponentInteraction.OpenManualModalAsync
         );
 
         host.AddComponentInteraction<ButtonInteractionContext>(

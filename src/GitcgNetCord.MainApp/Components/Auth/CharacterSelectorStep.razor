@@ -1,0 +1,69 @@
+@using GitcgNetCord.MainApp.Infrastructure
+
+<FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
+    <div class="char-heading">Select a Genshin Impact Character to Link</div>
+
+    <FluentRadioGroup TValue="string"
+                      Name="gameRoleId"
+                      Orientation="Orientation.Vertical"
+                      @bind-Value="_selectedRoleId"
+                      Style="width: 100%;">
+        @foreach (var character in Characters)
+        {
+            <FluentRadio Value="@character.GameRoleId" Disabled="@IsBusy">
+                <LabelTemplate>
+                    <div class="char-option-content">
+                        <span class="char-title">
+                            @character.Nickname
+                            @if (character.IsAlreadyLinked)
+                            {
+                                <span class="char-linked-badge">[Already Linked - Select to update token]</span>
+                            }
+                        </span>
+                        <span class="char-meta">Lv. @character.Level • @character.RegionName (@character.GameRoleId)</span>
+                    </div>
+                </LabelTemplate>
+            </FluentRadio>
+        }
+    </FluentRadioGroup>
+
+    <FluentButton Type="ButtonType.Button"
+                  Appearance="ButtonAppearance.Primary"
+                  OnClick="HandleConfirmAsync"
+                  Loading="@IsBusy"
+                  Disabled="@(IsBusy || string.IsNullOrWhiteSpace(_selectedRoleId))"
+                  Style="width: 100%;">
+        Link Selected Character
+    </FluentButton>
+</FluentStack>
+
+@code {
+    private string? _selectedRoleId;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<WebAuthSelectableCharacter> Characters { get; set; } = [];
+
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnConfirm { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Characters.Count > 0 && (string.IsNullOrWhiteSpace(_selectedRoleId) || Characters.All(x => x.GameRoleId != _selectedRoleId)))
+        {
+            _selectedRoleId = Characters[0].GameRoleId;
+        }
+    }
+
+    private Task HandleConfirmAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_selectedRoleId))
+        {
+            return Task.CompletedTask;
+        }
+
+        return OnConfirm.InvokeAsync(_selectedRoleId);
+    }
+}

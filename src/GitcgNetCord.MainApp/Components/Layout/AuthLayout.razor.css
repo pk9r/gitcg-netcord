@@ -1,0 +1,19 @@
+.auth-shell {
+    min-height: 100dvh;
+    width: 100%;
+    padding: 20px 14px 48px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+.auth-container {
+    width: 100%;
+    max-width: 480px;
+}
+
+@media (max-width: 480px) {
+    .auth-shell {
+        padding: 12px 10px 32px;
+    }
+}
