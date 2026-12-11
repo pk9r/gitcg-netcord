@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-11
+
+### Upgrade & Migration Notes
+
+- **No Database Migrations Required**: `v3.3.0` introduces no database schema changes and requires no new EF Core migrations. `GitcgNetCord.MatchTracker` is functionally unaffected and remains on `tracker-v1.1.0`.
+- **Optional Web HoYoLAB Login (`HoyolabWebAuth__PublicBaseUrl`)**:
+  - When `HoyolabWebAuth__PublicBaseUrl` is omitted, `/hoyolab add` continues opening the manual `ltuid_v2`/`ltoken_v2` modal directly with no deployment changes.
+  - To enable **Login with Password (Web)** (`/auth/hoyolab`), configure `HoyolabWebAuth__PublicBaseUrl` (HTTPS) alongside optional rate-limit/TTL settings (`HoyolabWebAuth__SessionTtlMinutes`, `HoyolabWebAuth__MaxLoginAttemptsPerSession`, `HoyolabWebAuth__UserRateLimitMaxAttempts`, `HoyolabWebAuth__UserRateLimitWindowMinutes`), and configure your reverse proxy to forward `X-Forwarded-For`, `X-Forwarded-Proto`, WebSocket upgrades for `/_blazor`, and Blazor/Fluent UI static asset paths (`/auth/hoyolab`, `/_blazor`, `/_framework/`, `/_content/`, `/js/`, `/app.css`, `/GitcgNetCord.MainApp.styles.css`) while keeping `/api/*`, `/health`, and `/alive` private. See [`docs/wiki/Self-Hosting-and-Deployment.md`](docs/wiki/Self-Hosting-and-Deployment.md).
+
+### Added
+
+- **Web-Based HoYoLAB Password Login (`add-hoyolab-password-login`)**:
+  - Updated `/hoyolab add` (`AddHoyolabAccountComponentInteraction`) and the `Add account` button on `/hoyolab list` (`HoyolabAccountModule`) to offer **Login with Password (Web)** alongside **Enter Token Manually** when `HoyolabWebAuth:PublicBaseUrl` is configured, falling back directly to the manual token modal otherwise.
+  - Added a single-use Redis-backed Blazor Interactive Server login flow at `/auth/hoyolab` styled with Microsoft Fluent UI Blazor `5.1.0` (`Microsoft.FluentUI.AspNetCore.Components`, `Microsoft.FluentUI.AspNetCore.Components.Icons`, `HoyolabLogin.razor`, `AuthLayout.razor`, `GeetestWidget.razor`, `EmailOtpStep.razor`, `CharacterSelectorStep.razor`).
+  - Added HoYoLAB passport (`webLoginByPassword`) and verifier client support (`HoyolabHttpClientService`, `AigisChallenge`, `VerifyChallenge`, `LoginAttemptResult`) handling interactive GeeTest v3 (`x-rpc-aigis`, `wwwroot/js/hoyolab-geetest.js`), New-Device Email OTP (`x-rpc-verify`), multi-character selection, transient password handling (`Cache-Control: no-store`), `HoyolabWebAuthOptions` rate limiting (`HoyolabWebAuthSessionStore`, `HoyolabWebAuthWorkflowService`), `UseForwardedHeaders()` in `Program.cs`, and automatic Discord completion notices with `[ Enable Daily Snapshot ]` onboarding (`HoyolabWebAuthCompletionService` via interaction update or DM fallback).
+  - Updated bilingual player wiki and deployment guides (`docs/wiki/HoYoLAB-Account-Management.md`, `docs/wiki/HoYoLAB-Account-Management-vi.md`, `docs/wiki/Self-Hosting-and-Deployment.md`).
+
+### Changed
+
+- **HoYoLAB Auth & Card Charts CodeFactor Refactors**:
+  - Simplified non-success login mapping and complexity across `HoyolabWebAuthWorkflowService`, `HoyolabHttpClientService`, and `wwwroot/app.css`.
+  - Decomposed `ChartsCardStatsImageCreator` into internal panel/helper renderers (`ChartDrawingHelpers`, `MetaMatrixPanelRenderer`, `TrendPanelRenderer`, `ScatterCollisionResolver`) with explicit arithmetic precedence (`SA1407`), preserving pixel-identical PNG rendering and updating `ChartsCardStatsRenderingTests`.
+
+### Fixed
+
+- **Local Aspire Dev Connection Strings**: Updated `src/AppHost/appsettings.Development.json` to connect to `127.0.0.1` instead of `localhost` for local PostgreSQL and Redis development services.
+
 ## [3.2.0] - 2026-12-08
 
 ### Upgrade & Migration Notes
@@ -278,7 +305,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial `1.0.0` release (merged `dev` via PR #5).
 
-[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.2.0...dev
+[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.3.0...dev
+[3.3.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.2.0...release-v3.3.0
 [3.2.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.1.0...release-v3.2.0
 [3.1.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.0.0...release-v3.1.0
 [3.0.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v2.3.0...release-v3.0.0
