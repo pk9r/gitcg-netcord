@@ -11,7 +11,7 @@
 
 ## 3. PR Merge (`dev` -> `main`) & Tag Publication
 
-- [ ] 3.1 Commit `CHANGELOG.md` and `openspec/changes/prepare-release-v3-3-0/` on `dev` (`docs(release): prepare v3.3.0 release`) and push `origin dev`.
-- [ ] 3.2 Open PR from `dev` to `main` (`gh pr create --base main --head dev`), wait for `.github/workflows/ci.yml` to pass, merge with a merge commit (`gh pr merge --merge`), and verify `.github/workflows/sync-wiki.yml` succeeds.
-- [ ] 3.3 Checkout `main`, pull `origin/main`, create and push annotated tag `release-v3.3.0`, and watch `.github/workflows/docker-release.yml` succeed.
-- [ ] 3.4 Verify `gh release view release-v3.3.0`, sync `origin/main` back into local `dev`, and archive `prepare-release-v3-3-0`.
+- [x] 3.1 Commit `CHANGELOG.md` and `openspec/changes/prepare-release-v3-3-0/` on `dev` (`docs(release): prepare v3.3.0 release`) and push `origin dev`.
+- [x] 3.2 Open PR from `dev` to `main` (`gh pr create --base main --head dev`), wait for `.github/workflows/ci.yml` to pass, merge with a merge commit (`gh pr merge --merge`), and verify `.github/workflows/sync-wiki.yml` succeeds.
+- [x] 3.3 Checkout `main`, pull `origin/main`, create and push annotated tag `release-v3.3.0`, and watch `.github/workflows/docker-release.yml` succeed.
+- [x] 3.4 Verify `gh release view release-v3.3.0`, sync `origin/main` back into local `dev`, and archive `prepare-release-v3-3-0`.
