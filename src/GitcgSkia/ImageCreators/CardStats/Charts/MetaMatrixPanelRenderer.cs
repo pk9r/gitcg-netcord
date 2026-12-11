@@ -72,9 +72,9 @@ internal static class MetaMatrixPanelRenderer
         var maxUse = Math.Max(1, characters.Max(c => c.UseCount));
         var xMax = Math.Max(2f, maxUse * 1.12f);
         var avgUse = (float)characters.Average(c => c.UseCount);
-        var midX = plotRect.Left + plotRect.Width * Math.Clamp(avgUse / xMax, 0.1f, 0.9f);
+        var midX = plotRect.Left + (plotRect.Width * Math.Clamp(avgUse / xMax, 0.1f, 0.9f));
         var clampedAvgWr = Math.Clamp(overallWinRate, 0.05f, 0.95f);
-        var midY = plotRect.Bottom - plotRect.Height * clampedAvgWr;
+        var midY = plotRect.Bottom - (plotRect.Height * clampedAvgWr);
         return new MetaMatrixMetrics(xMax, avgUse, midX, midY);
     }
 
@@ -91,14 +91,14 @@ internal static class MetaMatrixPanelRenderer
         for (var step = 0; step <= ChartDrawingHelpers.GridStepCount; step++)
         {
             var ratio = step * 0.25f;
-            var y = plotRect.Bottom - plotRect.Height * ratio;
+            var y = plotRect.Bottom - (plotRect.Height * ratio);
             ChartDrawingHelpers.DrawHorizontalGridLine(canvas, plotRect, y, $"{step * 25}%", context);
         }
 
         for (var step = 0; step <= ChartDrawingHelpers.GridStepCount; step++)
         {
             var useVal = (int)Math.Round(xMax * step / 4f);
-            var x = plotRect.Left + plotRect.Width * (step / 4f);
+            var x = plotRect.Left + (plotRect.Width * (step / 4f));
             canvas.DrawLine(x, plotRect.Top, x, plotRect.Bottom, context.GridPaint);
             canvas.DrawText($"{useVal}", x, plotRect.Bottom + 18f, SKTextAlign.Center, context.AxisFont, context.MutedPaint);
         }
@@ -159,8 +159,8 @@ internal static class MetaMatrixPanelRenderer
 
         foreach (var item in input.Characters)
         {
-            var trueX = plotRect.Left + plotRect.Width * Math.Clamp(item.UseCount / xMax, 0.03f, 0.97f);
-            var trueY = plotRect.Bottom - plotRect.Height * Math.Clamp(item.WinRate, 0.03f, 0.97f);
+            var trueX = plotRect.Left + (plotRect.Width * Math.Clamp(item.UseCount / xMax, 0.03f, 0.97f));
+            var trueY = plotRect.Bottom - (plotRect.Height * Math.Clamp(item.WinRate, 0.03f, 0.97f));
             var drawPoint = ScatterCollisionResolver.ResolveCollision(
                 new SKPoint(trueX, trueY),
                 plotRect,
@@ -203,11 +203,11 @@ internal static class MetaMatrixPanelRenderer
         const float padX = 6f;
         const float padY = 3f;
 
-        var left = alignLeft ? anchorX : anchorX - width - padX * 2f;
+        var left = alignLeft ? anchorX : anchorX - width - (padX * 2f);
         var rect = new SKRect(
             left,
             baselineY + metrics.Ascent - padY,
-            left + width + padX * 2f,
+            left + width + (padX * 2f),
             baselineY + metrics.Descent + padY
         );
 

@@ -17,7 +17,7 @@ internal static class TrendPanelRenderer
         public float MapY(SKRect plotRect, float rate)
         {
             var normalized = Math.Clamp((rate - MinRate) / Span, 0f, 1f);
-            return plotRect.Bottom - plotRect.Height * normalized;
+            return plotRect.Bottom - (plotRect.Height * normalized);
         }
     }
 
@@ -85,7 +85,7 @@ internal static class TrendPanelRenderer
         if (high - low < minSpan)
         {
             var center = (low + high) / 2f;
-            low = Math.Max(0f, center - minSpan / 2f);
+            low = Math.Max(0f, center - (minSpan / 2f));
             high = Math.Min(1f, low + minSpan);
             if (high - low < minSpan)
             {
@@ -131,8 +131,8 @@ internal static class TrendPanelRenderer
         for (var step = 0; step <= ChartDrawingHelpers.GridStepCount; step++)
         {
             var ratio = step * 0.25f;
-            var tickRate = scale.MinRate + scale.Span * ratio;
-            var y = plotRect.Bottom - plotRect.Height * ratio;
+            var tickRate = scale.MinRate + (scale.Span * ratio);
+            var y = plotRect.Bottom - (plotRect.Height * ratio);
             ChartDrawingHelpers.DrawHorizontalGridLine(
                 canvas,
                 plotRect,
@@ -158,7 +158,7 @@ internal static class TrendPanelRenderer
         var screenPoints = new SKPoint[trendPoints.Count];
         for (var i = 0; i < trendPoints.Count; i++)
         {
-            var x = plotRect.Left + plotRect.Width * ((float)i / (trendPoints.Count - 1));
+            var x = plotRect.Left + (plotRect.Width * ((float)i / (trendPoints.Count - 1)));
             var y = scale.MapY(plotRect, trendPoints[i].WinRate);
             screenPoints[i] = new SKPoint(x, y);
         }

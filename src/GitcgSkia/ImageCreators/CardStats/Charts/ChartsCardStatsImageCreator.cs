@@ -46,7 +46,7 @@ public class ChartsCardStatsImageCreator(
         );
 
         const float panelLeft = CardStatsSkiaHelpers.OuterPadding;
-        const float panelWidth = CardStatsSkiaHelpers.CanvasWidth - CardStatsSkiaHelpers.OuterPadding * 2;
+        const float panelWidth = CardStatsSkiaHelpers.CanvasWidth - (CardStatsSkiaHelpers.OuterPadding * 2);
 
         var scatterTop = headerBottom + CardStatsSkiaHelpers.PanelGap;
         var scatterRect = new SKRect(panelLeft, scatterTop, panelLeft + panelWidth, scatterTop + ScatterPanelHeight);

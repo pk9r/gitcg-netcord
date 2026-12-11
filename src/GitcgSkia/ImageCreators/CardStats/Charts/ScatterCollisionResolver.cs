@@ -53,7 +53,7 @@ internal static class ScatterCollisionResolver
         {
             var angle = step * (2f * MathF.PI / steps);
             var candidate = ClampToBounds(
-                new SKPoint(origin.X + radius * MathF.Cos(angle), origin.Y + radius * MathF.Sin(angle)),
+                new SKPoint(origin.X + (radius * MathF.Cos(angle)), origin.Y + (radius * MathF.Sin(angle))),
                 context
             );
 
@@ -80,7 +80,7 @@ internal static class ScatterCollisionResolver
         {
             var dx = candidate.X - existing.X;
             var dy = candidate.Y - existing.Y;
-            if (dx * dx + dy * dy < sqSep)
+            if ((dx * dx) + (dy * dy) < sqSep)
             {
                 return true;
             }
