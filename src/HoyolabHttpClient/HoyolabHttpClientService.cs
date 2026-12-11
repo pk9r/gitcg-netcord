@@ -125,6 +125,21 @@ public class HoyolabHttpClientService
             token_type = 6
         };
 
+        var extraHeaders = BuildWebLoginHeaders(request);
+
+        using var passportResult = await SendPassportPostAsync<Response>(
+            WebLoginByPasswordUri,
+            payload,
+            request.DeviceId,
+            extraHeaders,
+            cancellationToken
+        );
+
+        return MapWebLoginAttemptResult(passportResult);
+    }
+
+    private static Dictionary<string, string> BuildWebLoginHeaders(WebLoginByPasswordRequest request)
+    {
         var extraHeaders = new Dictionary<string, string>();
         if (request.RiskVerifySolution is not null)
         {
@@ -135,117 +150,150 @@ public class HoyolabHttpClientService
             extraHeaders["x-rpc-aigis"] = request.AigisSolution.ToHeaderValue();
         }
 
-        using var passportResult = await SendPassportPostAsync<Response>(
-            WebLoginByPasswordUri,
-            payload,
-            request.DeviceId,
-            extraHeaders,
-            cancellationToken
-        );
+        return extraHeaders;
+    }
 
+    private static WebLoginAttemptResult MapWebLoginAttemptResult(PassportPostResult<Response> passportResult)
+    {
         var aigisChallenge = AigisChallengeResult.TryParse(passportResult.AigisHeader);
         var verifyChallenge = RiskVerifyChallenge.TryParse(passportResult.VerifyHeader);
         var parsed = passportResult.Parsed;
 
         if (!passportResult.IsSuccessStatusCode || parsed is null)
         {
-            return new WebLoginAttemptResult(
-                Status: aigisChallenge is not null
-                    ? WebLoginAttemptStatus.CaptchaRequired
-                    : verifyChallenge is not null
-                        ? WebLoginAttemptStatus.VerificationRequired
-                        : WebLoginAttemptStatus.Failed,
-                HttpStatusCode: passportResult.HttpStatusCode,
-                Retcode: parsed?.Retcode,
-                Message: parsed?.Message ?? passportResult.ReasonPhrase,
-                Authorize: null,
-                Data: null,
-                Challenge: aigisChallenge,
-                VerifyChallenge: verifyChallenge,
-                DiagnosticHeaders: passportResult.DiagnosticHeaders,
-                RawResponseBody: passportResult.RawBody
-            );
+            return MapHttpOrParseFailure(passportResult, aigisChallenge, verifyChallenge);
         }
 
         if (parsed.Retcode == 0 && parsed.Data is not null)
         {
-            var cookies = ExtractResponseCookies(passportResult.Response);
-            var authorize = TryExtractAuthorizeCookies(cookies);
-            if (authorize is null)
-            {
-                return new WebLoginAttemptResult(
-                    Status: WebLoginAttemptStatus.Failed,
-                    HttpStatusCode: passportResult.HttpStatusCode,
-                    Retcode: parsed.Retcode,
-                    Message: "Login succeeded (retcode 0), but ltuid_v2/ltoken_v2 cookies were missing from Set-Cookie.",
-                    Authorize: null,
-                    Data: parsed.Data,
-                    Challenge: null,
-                    VerifyChallenge: null,
-                    DiagnosticHeaders: passportResult.DiagnosticHeaders,
-                    RawResponseBody: null,
-                    Cookies: cookies
-                );
-            }
-
-            return new WebLoginAttemptResult(
-                Status: WebLoginAttemptStatus.Succeeded,
-                HttpStatusCode: passportResult.HttpStatusCode,
-                Retcode: parsed.Retcode,
-                Message: parsed.Message,
-                Authorize: authorize,
-                Data: parsed.Data,
-                Challenge: null,
-                VerifyChallenge: null,
-                DiagnosticHeaders: passportResult.DiagnosticHeaders,
-                RawResponseBody: null,
-                Cookies: cookies
-            );
+            return MapSuccessfulWebLogin(passportResult, parsed);
         }
 
-        if (verifyChallenge is not null || parsed.Retcode == -3239 || parsed.Retcode == -3205)
+        return MapNonSuccessWebLogin(passportResult, parsed, aigisChallenge, verifyChallenge);
+    }
+
+    private static WebLoginAttemptResult MapNonSuccessWebLogin(
+        PassportPostResult<Response> passportResult,
+        Response parsed,
+        AigisChallengeResult? aigisChallenge,
+        RiskVerifyChallenge? verifyChallenge
+    )
+    {
+        if (IsVerificationChallenge(parsed.Retcode, verifyChallenge))
         {
-            return new WebLoginAttemptResult(
-                Status: WebLoginAttemptStatus.VerificationRequired,
-                HttpStatusCode: passportResult.HttpStatusCode,
-                Retcode: parsed.Retcode,
-                Message: parsed.Message,
-                Authorize: null,
-                Data: null,
-                Challenge: null,
-                VerifyChallenge: verifyChallenge,
-                DiagnosticHeaders: passportResult.DiagnosticHeaders,
-                RawResponseBody: passportResult.RawBody
+            return CreateWebLoginAttemptResult(
+                passportResult,
+                WebLoginAttemptStatus.VerificationRequired,
+                parsed.Retcode,
+                parsed.Message,
+                verifyChallenge: verifyChallenge,
+                rawResponseBody: passportResult.RawBody
             );
         }
 
         if (aigisChallenge is not null)
         {
-            return new WebLoginAttemptResult(
-                Status: WebLoginAttemptStatus.CaptchaRequired,
-                HttpStatusCode: passportResult.HttpStatusCode,
-                Retcode: parsed.Retcode,
-                Message: parsed.Message,
-                Authorize: null,
-                Data: null,
-                Challenge: aigisChallenge,
-                VerifyChallenge: null,
-                DiagnosticHeaders: passportResult.DiagnosticHeaders,
-                RawResponseBody: passportResult.RawBody
+            return CreateWebLoginAttemptResult(
+                passportResult,
+                WebLoginAttemptStatus.CaptchaRequired,
+                parsed.Retcode,
+                parsed.Message,
+                challenge: aigisChallenge,
+                rawResponseBody: passportResult.RawBody
             );
         }
 
+        return CreateWebLoginAttemptResult(
+            passportResult,
+            WebLoginAttemptStatus.Failed,
+            parsed.Retcode,
+            parsed.Message,
+            rawResponseBody: passportResult.RawBody
+        );
+    }
+
+    private static bool IsVerificationChallenge(int retcode, RiskVerifyChallenge? verifyChallenge) =>
+        verifyChallenge is not null || retcode == -3239 || retcode == -3205;
+
+    private static WebLoginAttemptResult MapHttpOrParseFailure(
+        PassportPostResult<Response> passportResult,
+        AigisChallengeResult? aigisChallenge,
+        RiskVerifyChallenge? verifyChallenge
+    )
+    {
+        var status = aigisChallenge is not null
+            ? WebLoginAttemptStatus.CaptchaRequired
+            : verifyChallenge is not null
+                ? WebLoginAttemptStatus.VerificationRequired
+                : WebLoginAttemptStatus.Failed;
+
+        var parsed = passportResult.Parsed;
+        return CreateWebLoginAttemptResult(
+            passportResult,
+            status,
+            parsed?.Retcode,
+            parsed?.Message ?? passportResult.ReasonPhrase,
+            challenge: aigisChallenge,
+            verifyChallenge: verifyChallenge,
+            rawResponseBody: passportResult.RawBody
+        );
+    }
+
+    private static WebLoginAttemptResult MapSuccessfulWebLogin(
+        PassportPostResult<Response> passportResult,
+        Response parsed
+    )
+    {
+        var cookies = ExtractResponseCookies(passportResult.Response);
+        var authorize = TryExtractAuthorizeCookies(cookies);
+        if (authorize is null)
+        {
+            return CreateWebLoginAttemptResult(
+                passportResult,
+                WebLoginAttemptStatus.Failed,
+                parsed.Retcode,
+                "Login succeeded (retcode 0), but ltuid_v2/ltoken_v2 cookies were missing from Set-Cookie.",
+                data: parsed.Data,
+                cookies: cookies
+            );
+        }
+
+        return CreateWebLoginAttemptResult(
+            passportResult,
+            WebLoginAttemptStatus.Succeeded,
+            parsed.Retcode,
+            parsed.Message,
+            authorize: authorize,
+            data: parsed.Data,
+            cookies: cookies
+        );
+    }
+
+    private static WebLoginAttemptResult CreateWebLoginAttemptResult(
+        PassportPostResult<Response> passportResult,
+        WebLoginAttemptStatus status,
+        int? retcode,
+        string? message,
+        HoyolabAuthorize? authorize = null,
+        HoyolabHttpClient.Responses.WebLoginByPassword.Data? data = null,
+        AigisChallengeResult? challenge = null,
+        RiskVerifyChallenge? verifyChallenge = null,
+        string? rawResponseBody = null,
+        IReadOnlyDictionary<string, string>? cookies = null
+    )
+    {
         return new WebLoginAttemptResult(
-            Status: WebLoginAttemptStatus.Failed,
+            Status: status,
             HttpStatusCode: passportResult.HttpStatusCode,
-            Retcode: parsed.Retcode,
-            Message: parsed.Message,
-            Authorize: null,
-            Data: null,
-            Challenge: null,
-            VerifyChallenge: null,
+            Retcode: retcode,
+            Message: message,
+            Authorize: authorize,
+            Data: data,
+            Challenge: challenge,
+            VerifyChallenge: verifyChallenge,
             DiagnosticHeaders: passportResult.DiagnosticHeaders,
-            RawResponseBody: passportResult.RawBody
+            RawResponseBody: rawResponseBody,
+            Cookies: cookies
         );
     }
 

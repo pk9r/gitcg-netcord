@@ -112,60 +112,32 @@ public sealed class HoyolabWebAuthWorkflowService(
         CancellationToken cancellationToken = default
     )
     {
-        if (!options.Value.TryGetPublicBaseUri(out _))
+        if (ValidateWorkflowPreconditions(
+                "Session, HoYoLAB username/email, and password are required.",
+                sessionId,
+                account,
+                password) is { } preconditionError)
         {
-            return new WebAuthWorkflowResult(WebAuthStepStatus.Disabled, DisabledMessage);
+            return preconditionError;
         }
 
-        if (string.IsNullOrWhiteSpace(sessionId)
-            || string.IsNullOrWhiteSpace(account)
-            || string.IsNullOrWhiteSpace(password))
-        {
-            return new WebAuthWorkflowResult(
-                WebAuthStepStatus.ValidationError,
-                "Session, HoYoLAB username/email, and password are required."
-            );
-        }
-
-        var (attemptAllowed, session) = await sessionStore.TryIncrementSessionAttemptAsync(
-            sessionId.Trim(),
+        var (session, sessionError) = await TryResolvePendingSessionAsync(
+            sessionId!,
+            incrementSessionAttempt: true,
+            invalidStateMessage: "This session is already awaiting character selection.",
+            sessionRateLimitMessage: "Too many login attempts for this link. Please generate a new link from Discord.",
+            userRateLimitMessage: "You have made too many login attempts. Please wait a few minutes and try again.",
             cancellationToken
         );
-
-        if (session is null)
+        if (sessionError is not null || session is null)
         {
-            return new WebAuthWorkflowResult(WebAuthStepStatus.SessionExpired, ExpiredMessage);
-        }
-
-        if (session.State != HoyolabWebAuthSessionState.PendingLogin)
-        {
-            return new WebAuthWorkflowResult(
-                WebAuthStepStatus.InvalidState,
-                "This session is already awaiting character selection."
-            );
-        }
-
-        if (!attemptAllowed)
-        {
-            return new WebAuthWorkflowResult(
-                WebAuthStepStatus.RateLimited,
-                "Too many login attempts for this link. Please generate a new link from Discord."
-            );
-        }
-
-        var userRateLimit = await sessionStore.CheckAndConsumeUserAttemptAsync(session.DiscordUserId, cancellationToken);
-        if (!userRateLimit.Allowed)
-        {
-            return new WebAuthWorkflowResult(
-                WebAuthStepStatus.RateLimited,
-                "You have made too many login attempts. Please wait a few minutes and try again."
-            );
+            return sessionError!;
         }
 
         var attempt = await hoyolab.WebLoginByPasswordAttemptAsync(
             new WebLoginByPasswordRequest(
-                Account: account.Trim(),
-                Password: password,
+                Account: account!.Trim(),
+                Password: password!,
                 DeviceId: session.DeviceId,
                 AigisSolution: aigisSolution,
                 RiskVerifySolution: string.IsNullOrWhiteSpace(riskTicket)
@@ -193,43 +165,28 @@ public sealed class HoyolabWebAuthWorkflowService(
         CancellationToken cancellationToken = default
     )
     {
-        if (!options.Value.TryGetPublicBaseUri(out _))
+        if (ValidateWorkflowPreconditions(
+                "Session and verification ticket are required.",
+                sessionId,
+                actionTicket) is { } preconditionError)
         {
-            return new WebAuthWorkflowResult(WebAuthStepStatus.Disabled, DisabledMessage);
+            return preconditionError;
         }
 
-        if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(actionTicket))
+        var (session, sessionError) = await TryResolvePendingSessionAsync(
+            sessionId!,
+            incrementSessionAttempt: false,
+            invalidStateMessage: "This session is no longer awaiting login verification.",
+            sessionRateLimitMessage: null,
+            userRateLimitMessage: "You have made too many verification requests. Please wait a few minutes and try again.",
+            cancellationToken
+        );
+        if (sessionError is not null || session is null)
         {
-            return new WebAuthWorkflowResult(
-                WebAuthStepStatus.ValidationError,
-                "Session and verification ticket are required."
-            );
+            return sessionError!;
         }
 
-        var session = await sessionStore.GetSessionAsync(sessionId.Trim(), cancellationToken);
-        if (session is null)
-        {
-            return new WebAuthWorkflowResult(WebAuthStepStatus.SessionExpired, ExpiredMessage);
-        }
-
-        if (session.State != HoyolabWebAuthSessionState.PendingLogin)
-        {
-            return new WebAuthWorkflowResult(
-                WebAuthStepStatus.InvalidState,
-                "This session is no longer awaiting login verification."
-            );
-        }
-
-        var userRateLimit = await sessionStore.CheckAndConsumeUserAttemptAsync(session.DiscordUserId, cancellationToken);
-        if (!userRateLimit.Allowed)
-        {
-            return new WebAuthWorkflowResult(
-                WebAuthStepStatus.RateLimited,
-                "You have made too many verification requests. Please wait a few minutes and try again."
-            );
-        }
-
-        var ticket = actionTicket.Trim();
+        var ticket = actionTicket!.Trim();
         var info = await hoyolab.GetActionTicketInfoAsync(ticket, session.DeviceId, cancellationToken);
         var send = await hoyolab.CreateEmailCaptchaByActionTicketAsync(
             ticket,
@@ -246,31 +203,7 @@ public sealed class HoyolabWebAuthWorkflowService(
             send.Retcode
         );
 
-        if (send.Status == WebLoginAttemptStatus.Succeeded)
-        {
-            var hint = string.IsNullOrWhiteSpace(info.MaskedEmail) ? string.Empty : $" ({info.MaskedEmail})";
-            return new WebAuthWorkflowResult(
-                WebAuthStepStatus.OtpSent,
-                $"Verification code sent to your email{hint}. Please check your inbox or spam folder.",
-                MaskedEmail: info.MaskedEmail
-            );
-        }
-
-        if (send.Status == WebLoginAttemptStatus.CaptchaRequired && send.Challenge is not null)
-        {
-            return new WebAuthWorkflowResult(
-                WebAuthStepStatus.CaptchaRequired,
-                "Please complete the verification puzzle to send the email code.",
-                Challenge: send.Challenge,
-                MaskedEmail: info.MaskedEmail
-            );
-        }
-
-        return new WebAuthWorkflowResult(
-            WebAuthStepStatus.Failed,
-            string.IsNullOrWhiteSpace(send.Message) ? "Failed to send email verification code." : send.Message,
-            MaskedEmail: info.MaskedEmail
-        );
+        return MapSendEmailOtpResult(send, info.MaskedEmail);
     }
 
     public async Task<WebAuthWorkflowResult> VerifyEmailOtpAndLoginAsync(
@@ -283,62 +216,34 @@ public sealed class HoyolabWebAuthWorkflowService(
         CancellationToken cancellationToken = default
     )
     {
-        if (!options.Value.TryGetPublicBaseUri(out _))
+        if (ValidateWorkflowPreconditions(
+                "All verification fields and your email code are required.",
+                sessionId,
+                account,
+                password,
+                riskTicket,
+                actionTicket,
+                emailCaptcha) is { } preconditionError)
         {
-            return new WebAuthWorkflowResult(WebAuthStepStatus.Disabled, DisabledMessage);
+            return preconditionError;
         }
 
-        if (string.IsNullOrWhiteSpace(sessionId)
-            || string.IsNullOrWhiteSpace(account)
-            || string.IsNullOrWhiteSpace(password)
-            || string.IsNullOrWhiteSpace(riskTicket)
-            || string.IsNullOrWhiteSpace(actionTicket)
-            || string.IsNullOrWhiteSpace(emailCaptcha))
-        {
-            return new WebAuthWorkflowResult(
-                WebAuthStepStatus.ValidationError,
-                "All verification fields and your email code are required."
-            );
-        }
-
-        var (attemptAllowed, session) = await sessionStore.TryIncrementSessionAttemptAsync(
-            sessionId.Trim(),
+        var (session, sessionError) = await TryResolvePendingSessionAsync(
+            sessionId!,
+            incrementSessionAttempt: true,
+            invalidStateMessage: "This session is already awaiting character selection.",
+            sessionRateLimitMessage: "Too many verification attempts for this link. Please generate a new link from Discord.",
+            userRateLimitMessage: "You have made too many verification attempts. Please wait a few minutes and try again.",
             cancellationToken
         );
-
-        if (session is null)
+        if (sessionError is not null || session is null)
         {
-            return new WebAuthWorkflowResult(WebAuthStepStatus.SessionExpired, ExpiredMessage);
-        }
-
-        if (session.State != HoyolabWebAuthSessionState.PendingLogin)
-        {
-            return new WebAuthWorkflowResult(
-                WebAuthStepStatus.InvalidState,
-                "This session is already awaiting character selection."
-            );
-        }
-
-        if (!attemptAllowed)
-        {
-            return new WebAuthWorkflowResult(
-                WebAuthStepStatus.RateLimited,
-                "Too many verification attempts for this link. Please generate a new link from Discord."
-            );
-        }
-
-        var userRateLimit = await sessionStore.CheckAndConsumeUserAttemptAsync(session.DiscordUserId, cancellationToken);
-        if (!userRateLimit.Allowed)
-        {
-            return new WebAuthWorkflowResult(
-                WebAuthStepStatus.RateLimited,
-                "You have made too many verification attempts. Please wait a few minutes and try again."
-            );
+            return sessionError!;
         }
 
         var verify = await hoyolab.VerifyEmailOtpByActionTicketAsync(
-            actionTicket.Trim(),
-            emailCaptcha.Trim(),
+            actionTicket!.Trim(),
+            emailCaptcha!.Trim(),
             session.DeviceId,
             cancellationToken
         );
@@ -363,10 +268,10 @@ public sealed class HoyolabWebAuthWorkflowService(
 
         var loginAttempt = await hoyolab.WebLoginByPasswordAttemptAsync(
             new WebLoginByPasswordRequest(
-                Account: account.Trim(),
-                Password: password,
+                Account: account!.Trim(),
+                Password: password!,
                 DeviceId: session.DeviceId,
-                RiskVerifySolution: new RiskVerifySolution(riskTicket.Trim())
+                RiskVerifySolution: new RiskVerifySolution(riskTicket!.Trim())
             ),
             cancellationToken
         );
@@ -380,6 +285,88 @@ public sealed class HoyolabWebAuthWorkflowService(
         );
 
         return await MapLoginAttemptAsync(session, loginAttempt, cancellationToken);
+    }
+
+    private WebAuthWorkflowResult? ValidateWorkflowPreconditions(
+        string validationMessage,
+        params string?[] requiredValues
+    )
+    {
+        if (!options.Value.TryGetPublicBaseUri(out _))
+        {
+            return new WebAuthWorkflowResult(WebAuthStepStatus.Disabled, DisabledMessage);
+        }
+
+        return Array.Exists(requiredValues, string.IsNullOrWhiteSpace)
+            ? new WebAuthWorkflowResult(WebAuthStepStatus.ValidationError, validationMessage)
+            : null;
+    }
+
+    private async Task<(HoyolabWebAuthSession? Session, WebAuthWorkflowResult? Error)> TryResolvePendingSessionAsync(
+        string sessionId,
+        bool incrementSessionAttempt,
+        string invalidStateMessage,
+        string? sessionRateLimitMessage,
+        string userRateLimitMessage,
+        CancellationToken cancellationToken
+    )
+    {
+        var trimmedSessionId = sessionId.Trim();
+        var (attemptAllowed, session) = incrementSessionAttempt
+            ? await sessionStore.TryIncrementSessionAttemptAsync(trimmedSessionId, cancellationToken)
+            : (true, await sessionStore.GetSessionAsync(trimmedSessionId, cancellationToken));
+
+        if (session is null)
+        {
+            return (null, new WebAuthWorkflowResult(WebAuthStepStatus.SessionExpired, ExpiredMessage));
+        }
+
+        if (session.State != HoyolabWebAuthSessionState.PendingLogin)
+        {
+            return (null, new WebAuthWorkflowResult(WebAuthStepStatus.InvalidState, invalidStateMessage));
+        }
+
+        if (!attemptAllowed)
+        {
+            return (null, new WebAuthWorkflowResult(WebAuthStepStatus.RateLimited, sessionRateLimitMessage!));
+        }
+
+        var userRateLimit = await sessionStore.CheckAndConsumeUserAttemptAsync(session.DiscordUserId, cancellationToken);
+        if (!userRateLimit.Allowed)
+        {
+            return (null, new WebAuthWorkflowResult(WebAuthStepStatus.RateLimited, userRateLimitMessage));
+        }
+
+        return (session, null);
+    }
+
+    private static WebAuthWorkflowResult MapSendEmailOtpResult(VerifierActionResult send, string? maskedEmail)
+    {
+        if (send.Status == WebLoginAttemptStatus.Succeeded)
+        {
+            var hint = string.IsNullOrWhiteSpace(maskedEmail) ? string.Empty : $" ({maskedEmail})";
+            return new WebAuthWorkflowResult(
+                WebAuthStepStatus.OtpSent,
+                $"Verification code sent to your email{hint}. Please check your inbox or spam folder.",
+                MaskedEmail: maskedEmail
+            );
+        }
+
+        if (send.Status == WebLoginAttemptStatus.CaptchaRequired && send.Challenge is not null)
+        {
+            return new WebAuthWorkflowResult(
+                WebAuthStepStatus.CaptchaRequired,
+                "Please complete the verification puzzle to send the email code.",
+                Challenge: send.Challenge,
+                MaskedEmail: maskedEmail
+            );
+        }
+
+        return new WebAuthWorkflowResult(
+            WebAuthStepStatus.Failed,
+            string.IsNullOrWhiteSpace(send.Message) ? "Failed to send email verification code." : send.Message,
+            MaskedEmail: maskedEmail
+        );
     }
 
     public async Task<WebAuthWorkflowResult> SelectCharacterAsync(
