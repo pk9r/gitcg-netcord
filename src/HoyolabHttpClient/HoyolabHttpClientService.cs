@@ -169,7 +169,17 @@ public class HoyolabHttpClientService
             return MapSuccessfulWebLogin(passportResult, parsed);
         }
 
-        if (verifyChallenge is not null || parsed.Retcode is -3239 or -3205)
+        return MapNonSuccessWebLogin(passportResult, parsed, aigisChallenge, verifyChallenge);
+    }
+
+    private static WebLoginAttemptResult MapNonSuccessWebLogin(
+        PassportPostResult<Response> passportResult,
+        Response parsed,
+        AigisChallengeResult? aigisChallenge,
+        RiskVerifyChallenge? verifyChallenge
+    )
+    {
+        if (IsVerificationChallenge(parsed.Retcode, verifyChallenge))
         {
             return CreateWebLoginAttemptResult(
                 passportResult,
@@ -201,6 +211,9 @@ public class HoyolabHttpClientService
             rawResponseBody: passportResult.RawBody
         );
     }
+
+    private static bool IsVerificationChallenge(int retcode, RiskVerifyChallenge? verifyChallenge) =>
+        verifyChallenge is not null || retcode == -3239 || retcode == -3205;
 
     private static WebLoginAttemptResult MapHttpOrParseFailure(
         PassportPostResult<Response> passportResult,
