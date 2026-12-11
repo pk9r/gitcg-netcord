@@ -8,21 +8,37 @@ Liên kết một hoặc nhiều tài khoản HoYoLAB / Genshin Impact để s�
 
 ## 1. Liên kết tài khoản HoYoLAB (`/hoyolab add`)
 
-Chạy `/hoyolab add` (hoặc bấm nút **Add account** trong `/hoyolab list`) để mở hộp thoại nhập liệu (modal) gồm 2 ô:
+Chạy `/hoyolab add` (hoặc bấm nút **Add account** trong `/hoyolab list`). Tùy theo cấu hình server của bot, bạn có thể liên kết theo một trong hai cách:
+
+### Cách A: Đăng nhập bằng Mật khẩu qua Web *(Khuyên dùng cho điện thoại)*
+
+Nếu bot đã bật trang đăng nhập web, `/hoyolab add` sẽ hiển thị nút **Login with Password (Web)**:
+
+1. Bấm **Login with Password (Web)** để nhận một đường link dùng 1 lần (hết hạn sau 5 phút).
+2. Mở link trên trình duyệt điện thoại hoặc máy tính và đăng nhập bằng tài khoản/email và mật khẩu HoYoLAB.
+3. Kéo xác minh GeeTest và nhập mã xác minh gửi về email nếu HoYoLAB yêu cầu xác thực thiết bị mới.
+4. Nếu tài khoản có nhân vật Genshin Impact ở nhiều server, chọn đúng UID/server ngay trên trang web.
+5. Khi hoàn tất, quay lại Discord — bot sẽ cập nhật lại thông báo (hoặc gửi DM) kèm nút **Enable Daily Snapshot**.
+
+> **Tài khoản Google / Apple / Mạng xã hội:** Nếu bạn đăng nhập HoYoLAB bằng Google, Apple, X hoặc Facebook (chưa đặt mật khẩu HoYoverse), hãy chọn **Enter Token Manually**.
+
+### Cách B: Nhập Token thủ công (`ltuid_v2` & `ltoken_v2`)
+
+Bấm **Enter Token Manually** (hoặc điền thẳng vào modal nếu server chưa bật đăng nhập web) với 2 ô:
 
 1. **`Hoyolab user ID (ltuid_v2)`** *(tối đa 10 ký tự)*
 2. **`Hoyolab token (ltoken_v2)`** *(thường bắt đầu bằng `v2_...`, tối đa 255 ký tự)*
 
-### Cách lấy `ltuid_v2` và `ltoken_v2`
+#### Cách lấy `ltuid_v2` và `ltoken_v2`
 
 1. Mở [HoYoLAB](https://www.hoyolab.com/) trên trình duyệt máy tính và đăng nhập tài khoản của bạn.
 2. Mở Công cụ cho nhà phát triển (`F12` hoặc `Ctrl+Shift+I` / `Cmd+Option+I`).
 3. Chọn thẻ **Application** *(Chrome/Edge)* hoặc **Storage** *(Firefox)* → **Cookies** → `https://www.hoyolab.com`.
 4. Sao chép giá trị của **`ltuid_v2`** và **`ltoken_v2`** rồi dán vào hộp thoại Discord.
 
-> **Bảo mật & Riêng tư:** Tuyệt đối không gửi `ltoken_v2` ra kênh chat công khai. Hộp thoại modal của Discord chỉ gửi riêng tư tới bot và mọi phản hồi từ nhóm lệnh `/hoyolab` đều ở chế độ ephemeral (chỉ mình bạn thấy).
+> **Bảo mật & Riêng tư:** Tuyệt đối không gửi `ltoken_v2` hay mật khẩu ra kênh chat công khai. Ở chế độ đăng nhập web, mật khẩu chỉ được xử lý tạm thời trong RAM để đổi lấy token phiên và không bao giờ được lưu vào cơ sở dữ liệu hay gửi qua Discord. Mọi phản hồi từ nhóm lệnh `/hoyolab` đều ở chế độ ephemeral (chỉ mình bạn thấy).
 
-Nếu tài khoản HoYoLAB của bạn có nhân vật Genshin Impact ở nhiều server khác nhau, bot sẽ hiện menu để bạn chọn đúng UID/server muốn liên kết.
+Nếu tài khoản HoYoLAB của bạn có nhân vật Genshin Impact ở nhiều server khác nhau, bạn có thể chọn đúng UID/server muốn liên kết.
 
 ---
 
@@ -31,7 +47,7 @@ Nếu tài khoản HoYoLAB của bạn có nhân vật Genshin Impact ở nhiề
 ### `/hoyolab list`
 
 Hiển thị danh sách các tài khoản Genshin Impact đã liên kết (tên nhân vật, trạng thái `[Active]`, cấp mạo hiểm, server và UID) kèm 3 nút thao tác:
-- **Add account** — Mở hộp thoại liên kết thêm tài khoản mới.
+- **Add account** — Mở luồng liên kết tài khoản mới (chọn đăng nhập web hoặc nhập token thủ công).
 - **Update active account** — Đổi tài khoản mặc định đang sử dụng.
 - **Remove account** — Mở quy trình gỡ tài khoản.
 

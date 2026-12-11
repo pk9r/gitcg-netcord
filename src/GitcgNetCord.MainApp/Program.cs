@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Components;
@@ -5,7 +6,10 @@ using GitcgNetCord.MainApp.Configuration;
 using GitcgNetCord.MainApp.Endpoints;
 using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.FluentUI.AspNetCore.Components;
 using NetCord.Hosting.Services.ApplicationCommands;
 using Scalar.AspNetCore;
 
@@ -32,11 +36,36 @@ builder.Services.AddHoyolabServices();
 builder.Services.AddAppServices();
 builder.Services.AddOpenApi();
 
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+});
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("hoyolab-web-auth", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }
+        )
+    );
+});
+
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+builder.Services.AddFluentUIComponents();
 
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())
@@ -53,11 +82,13 @@ else
 }
 
 app.UseAntiforgery();
+app.UseRateLimiter();
 app.UseRequestTimeouts();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
-    .AddInteractiveServerRenderMode();
+    .AddInteractiveServerRenderMode()
+    .RequireRateLimiting("hoyolab-web-auth");
 
 app.AddSlashCommand(
     name: "ping",

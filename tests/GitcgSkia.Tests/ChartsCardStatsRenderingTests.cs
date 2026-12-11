@@ -159,7 +159,7 @@ public class ChartsCardStatsRenderingTests
             new("12-03", baseDate.AddDays(2), 10, 6, 0.63f)
         };
 
-        var (minRate, maxRate) = ChartsCardStatsImageCreator.ComputeTrendYAxisRange(points, overallWinRate: 0.62f);
+        var (minRate, maxRate) = TrendPanelRenderer.ComputeTrendYAxisRange(points, overallWinRate: 0.62f);
 
         Assert.InRange(minRate, 0.55f, 0.57f);
         Assert.InRange(maxRate, 0.67f, 0.69f);
@@ -176,7 +176,7 @@ public class ChartsCardStatsRenderingTests
             new("12-02", baseDate.AddDays(1), 5, 5, 1.00f)
         };
 
-        var (minRate, maxRate) = ChartsCardStatsImageCreator.ComputeTrendYAxisRange(points, overallWinRate: 0.50f);
+        var (minRate, maxRate) = TrendPanelRenderer.ComputeTrendYAxisRange(points, overallWinRate: 0.50f);
 
         Assert.Equal(0f, minRate);
         Assert.Equal(1f, maxRate);
@@ -192,7 +192,7 @@ public class ChartsCardStatsRenderingTests
 
         for (var i = 0; i < 6; i++)
         {
-            var point = ChartsCardStatsImageCreator.ResolveCollision(
+            var point = ScatterCollisionResolver.ResolveCollision(
                 origin,
                 bounds,
                 margin: 21f,
