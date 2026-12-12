@@ -154,51 +154,72 @@ public static class Extensions
 
         services
             .AddOptions<ForwardedHeadersOptions>()
-            .Configure<IOptions<ForwardedProxyOptions>>((options, proxyOptionsAccessor) =>
-            {
-                var proxyOptions = proxyOptionsAccessor.Value;
-
-                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-                options.ForwardLimit = proxyOptions.ForwardLimit;
-
-                // Preserve ASP.NET Core default loopback entries in KnownIPNetworks and KnownProxies.
-                if (proxyOptions.TrustPrivateNetworks)
-                {
-                    foreach (var network in ForwardedProxyOptions.DefaultPrivateNetworks)
-                    {
-                        if (!options.KnownIPNetworks.Contains(network))
-                        {
-                            options.KnownIPNetworks.Add(network);
-                        }
-                    }
-                }
-
-                if (proxyOptions.KnownIPNetworks is not null)
-                {
-                    foreach (var cidr in proxyOptions.KnownIPNetworks)
-                    {
-                        if (System.Net.IPNetwork.TryParse(cidr.Trim(), out var network)
-                            && !options.KnownIPNetworks.Contains(network))
-                        {
-                            options.KnownIPNetworks.Add(network);
-                        }
-                    }
-                }
-
-                if (proxyOptions.KnownProxies is not null)
-                {
-                    foreach (var proxyIp in proxyOptions.KnownProxies)
-                    {
-                        if (IPAddress.TryParse(proxyIp.Trim(), out var address)
-                            && !options.KnownProxies.Contains(address))
-                        {
-                            options.KnownProxies.Add(address);
-                        }
-                    }
-                }
-            });
+            .Configure<IOptions<ForwardedProxyOptions>>((options, proxyOptions) =>
+                ConfigureForwardedHeaders(options, proxyOptions.Value)
+            );
 
         return services;
+    }
+
+    private static void ConfigureForwardedHeaders(
+        ForwardedHeadersOptions options,
+        ForwardedProxyOptions proxyOptions
+    )
+    {
+        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        options.ForwardLimit = proxyOptions.ForwardLimit;
+
+        // Preserve ASP.NET Core default loopback entries in KnownIPNetworks and KnownProxies.
+        if (proxyOptions.TrustPrivateNetworks)
+        {
+            AddUniqueItems(options.KnownIPNetworks, ForwardedProxyOptions.DefaultPrivateNetworks);
+        }
+
+        AddUniqueItems(options.KnownIPNetworks, ParseIpNetworks(proxyOptions.KnownIPNetworks));
+        AddUniqueItems(options.KnownProxies, ParseIpAddresses(proxyOptions.KnownProxies));
+    }
+
+    private static IEnumerable<System.Net.IPNetwork> ParseIpNetworks(IEnumerable<string>? cidrs)
+    {
+        if (cidrs is null)
+        {
+            yield break;
+        }
+
+        foreach (var cidr in cidrs)
+        {
+            if (System.Net.IPNetwork.TryParse(cidr?.Trim(), out var network))
+            {
+                yield return network;
+            }
+        }
+    }
+
+    private static IEnumerable<IPAddress> ParseIpAddresses(IEnumerable<string>? proxyIps)
+    {
+        if (proxyIps is null)
+        {
+            yield break;
+        }
+
+        foreach (var proxyIp in proxyIps)
+        {
+            if (IPAddress.TryParse(proxyIp?.Trim(), out var address))
+            {
+                yield return address;
+            }
+        }
+    }
+
+    private static void AddUniqueItems<T>(IList<T> target, IEnumerable<T> items)
+    {
+        foreach (var item in items)
+        {
+            if (!target.Contains(item))
+            {
+                target.Add(item);
+            }
+        }
     }
 
     public static IServiceCollection AddHoyolabWebAuthRateLimiter(
