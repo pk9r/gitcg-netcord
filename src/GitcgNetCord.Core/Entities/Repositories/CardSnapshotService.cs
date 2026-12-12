@@ -1,9 +1,8 @@
 using GitcgNetCord.Core.Entities;
 using GitcgNetCord.Core.Infrastructure;
-using GitcgNetCord.MainApp.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
-namespace GitcgNetCord.MainApp.Entities.Repositories;
+namespace GitcgNetCord.Core.Entities.Repositories;
 
 public record CardSnapshotSummaryItem(
     string Name,

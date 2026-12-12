@@ -1,9 +1,8 @@
 using GitcgNetCord.Core.Entities;
 using GitcgNetCord.Core.Models;
-using GitcgNetCord.MainApp.Models;
 using HoyolabHttpClient.Models;
 
-namespace GitcgNetCord.MainApp.Infrastructure;
+namespace GitcgNetCord.Core.Infrastructure;
 
 public interface ICardStatsCalculator
 {

@@ -1,4 +1,4 @@
-namespace GitcgNetCord.MainApp.Models;
+namespace GitcgNetCord.Core.Models;
 
 public record CardDeltaStat(
     int Id,

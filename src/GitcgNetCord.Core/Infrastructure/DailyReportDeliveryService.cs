@@ -4,25 +4,21 @@ using System.Text;
 using GitcgNetCord.Core.Entities;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.Core.Entities.Repositories;
-using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.Core.Extensions;
-using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.Core.Models;
-using GitcgNetCord.MainApp.Models;
 using HoyolabHttpClient.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
-using NetCord.Gateway;
 using NetCord.Rest;
 
-namespace GitcgNetCord.MainApp.Infrastructure;
+namespace GitcgNetCord.Core.Infrastructure;
 
 public class DailyReportDeliveryService(
     AppDbContext dbContext,
     DiscordDailyReportService reportService,
     ICardStatsCalculator calculator,
-    GatewayClient client,
+    RestClient client,
     ILogger<DailyReportDeliveryService> logger,
     HybridCache? cache = null,
     ApplicationEmojiCacheService? emojiCacheService = null
@@ -61,7 +57,7 @@ public class DailyReportDeliveryService(
 
             try
             {
-                await client.Rest.SendMessageAsync(
+                await client.SendMessageAsync(
                     subscription.ThreadId,
                     messageProperties,
                     cancellationToken: cancellationToken
@@ -139,7 +135,8 @@ public class DailyReportDeliveryService(
                     ApplicationEmojiCacheService.CacheKey,
                     async cancel =>
                     {
-                        var appEmojis = await client.Rest.GetApplicationEmojisAsync(client.Id, cancellationToken: cancel);
+                        var appId = await ApplicationEmojiCacheService.ResolveApplicationIdAsync(client, cancel);
+                        var appEmojis = await client.GetApplicationEmojisAsync(appId, cancellationToken: cancel);
                         return ApplicationEmojiCacheService.BuildSafeEmojiMap(appEmojis);
                     },
                     ApplicationEmojiCacheService.CacheEntryOptions,
@@ -147,7 +144,8 @@ public class DailyReportDeliveryService(
                 );
             }
 
-            var emojis = await client.Rest.GetApplicationEmojisAsync(client.Id, cancellationToken: cancellationToken);
+            var applicationId = await ApplicationEmojiCacheService.ResolveApplicationIdAsync(client, cancellationToken);
+            var emojis = await client.GetApplicationEmojisAsync(applicationId, cancellationToken: cancellationToken);
             return ApplicationEmojiCacheService.BuildSafeEmojiMap(emojis);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -184,31 +182,7 @@ public class DailyReportDeliveryService(
     {
         var offset = ServerTimeUtils.GetServerUtcOffset(account.Region);
         var currDate = GetSnapshotGameDate(currentSnapshot, offset, localGameDate);
-
-        string periodText;
-        var dayDiff = 0;
-        if (previousSnapshot != null)
-        {
-            var prevDate = GetSnapshotGameDate(previousSnapshot, offset, localGameDate);
-            dayDiff = (currDate - prevDate).Days;
-
-            if (dayDiff == 1)
-            {
-                periodText = $"{prevDate:yyyy-MM-dd}";
-            }
-            else if (dayDiff > 1)
-            {
-                periodText = $"{prevDate:yyyy-MM-dd} ~ {currDate:yyyy-MM-dd} ({dayDiff} days)";
-            }
-            else
-            {
-                periodText = $"{currDate:yyyy-MM-dd} (Today)";
-            }
-        }
-        else
-        {
-            periodText = $"{currDate:yyyy-MM-dd}";
-        }
+        var (periodText, dayDiff) = ResolvePeriodText(previousSnapshot, currDate, offset, localGameDate);
 
         var embed = new EmbedProperties()
             .WithTitle($"Daily TCG Statistics Report - {periodText}")
@@ -222,15 +196,8 @@ public class DailyReportDeliveryService(
 
         if (previousSnapshot == null || result.TotalGames == 0)
         {
-            var noticeText = previousSnapshot != null && dayDiff > 1
-                ? "No matches were recorded during this period."
-                : "No matches were recorded for this server day.";
-            embed.AddFields(
-                new EmbedFieldProperties()
-                    .WithName("Notice")
-                    .WithValue(noticeText)
-            );
-            embed.WithFooter(new EmbedFooterProperties().WithText($"Total recorded to date: {currentSnapshot.TotalGames} games ({currentSnapshot.TotalWins} wins)"));
+            var isMultiDayEmpty = previousSnapshot != null && dayDiff > 1;
+            AddEmptyPeriodNotice(embed, isMultiDayEmpty, currentSnapshot);
             return embed;
         }
 
@@ -240,50 +207,107 @@ public class DailyReportDeliveryService(
             new EmbedFieldProperties().WithName("Losses").WithValue($"{result.TotalGames - result.TotalWins}").WithInline()
         );
 
-        var charactersToDisplay = result.UsedCharacters.Count > 0 ? result.UsedCharacters : result.TopUseCharacters;
-        if (charactersToDisplay.Count > 0)
-        {
-            const int maxFieldLength = 1024;
-            var currentFieldName = "Characters Used";
-            var sb = new StringBuilder();
-
-            for (var i = 0; i < charactersToDisplay.Count; i++)
-            {
-                var card = charactersToDisplay[i];
-                var emojiPrefix = emojis != null && emojis.TryGetValue(card.Id.ToString(), out var emoji)
-                    ? $"{emoji} "
-                    : string.Empty;
-                var line = $"{i + 1}. {emojiPrefix}**{card.Name}** - {card.UseCount} games ({FormatWinRate(card.WinRate)} - {card.Proficiency}W/{card.UseCount - card.Proficiency}L)\n";
-
-                if (sb.Length + line.Length > maxFieldLength && sb.Length > 0)
-                {
-                    embed.AddFields(new EmbedFieldProperties().WithName(currentFieldName).WithValue(sb.ToString().TrimEnd()));
-                    sb.Clear();
-                    currentFieldName = "Characters Used (Cont.)";
-                }
-
-                sb.Append(line);
-            }
-
-            if (sb.Length > 0)
-            {
-                embed.AddFields(new EmbedFieldProperties().WithName(currentFieldName).WithValue(sb.ToString().TrimEnd()));
-            }
-        }
-
-        if (result.TopUseActions.Count > 0)
-        {
-            var sb = new StringBuilder();
-            for (var i = 0; i < Math.Min(10, result.TopUseActions.Count); i++)
-            {
-                var card = result.TopUseActions[i];
-                sb.AppendLine($"{i + 1}. **{card.Name}** - {card.UseCount} times");
-            }
-            embed.AddFields(new EmbedFieldProperties().WithName("Top Actions").WithValue(sb.ToString().TrimEnd()));
-        }
+        AddCharacterUsageFields(embed, result, emojis);
+        AddTopActionsField(embed, result.TopUseActions);
 
         embed.WithFooter(new EmbedFooterProperties().WithText($"Total to date: {currentSnapshot.TotalGames} games ({currentSnapshot.TotalWins} wins)"));
         return embed;
+    }
+
+    private static (string PeriodText, int DayDiff) ResolvePeriodText(
+        CardSnapshot? previousSnapshot,
+        DateTime currDate,
+        TimeSpan offset,
+        DateTime localGameDate
+    )
+    {
+        if (previousSnapshot == null)
+        {
+            return ($"{currDate:yyyy-MM-dd}", 0);
+        }
+
+        var prevDate = GetSnapshotGameDate(previousSnapshot, offset, localGameDate);
+        var dayDiff = (currDate - prevDate).Days;
+
+        var periodText = dayDiff switch
+        {
+            1 => $"{prevDate:yyyy-MM-dd}",
+            > 1 => $"{prevDate:yyyy-MM-dd} ~ {currDate:yyyy-MM-dd} ({dayDiff} days)",
+            _ => $"{currDate:yyyy-MM-dd} (Today)"
+        };
+
+        return (periodText, dayDiff);
+    }
+
+    private static void AddEmptyPeriodNotice(EmbedProperties embed, bool isMultiDayEmpty, CardSnapshot currentSnapshot)
+    {
+        var noticeText = isMultiDayEmpty
+            ? "No matches were recorded during this period."
+            : "No matches were recorded for this server day.";
+
+        embed.AddFields(
+            new EmbedFieldProperties()
+                .WithName("Notice")
+                .WithValue(noticeText)
+        );
+        embed.WithFooter(new EmbedFooterProperties().WithText($"Total recorded to date: {currentSnapshot.TotalGames} games ({currentSnapshot.TotalWins} wins)"));
+    }
+
+    private static void AddCharacterUsageFields(
+        EmbedProperties embed,
+        PeriodicStatsResult result,
+        IReadOnlyDictionary<string, string>? emojis
+    )
+    {
+        var charactersToDisplay = result.UsedCharacters.Count > 0 ? result.UsedCharacters : result.TopUseCharacters;
+        if (charactersToDisplay.Count == 0)
+        {
+            return;
+        }
+
+        const int maxFieldLength = 1024;
+        var currentFieldName = "Characters Used";
+        var sb = new StringBuilder();
+
+        for (var i = 0; i < charactersToDisplay.Count; i++)
+        {
+            var card = charactersToDisplay[i];
+            var emojiPrefix = emojis != null && emojis.TryGetValue(card.Id.ToString(), out var emoji)
+                ? $"{emoji} "
+                : string.Empty;
+            var line = $"{i + 1}. {emojiPrefix}**{card.Name}** - {card.UseCount} games ({FormatWinRate(card.WinRate)} - {card.Proficiency}W/{card.UseCount - card.Proficiency}L)\n";
+
+            if (sb.Length + line.Length > maxFieldLength && sb.Length > 0)
+            {
+                embed.AddFields(new EmbedFieldProperties().WithName(currentFieldName).WithValue(sb.ToString().TrimEnd()));
+                sb.Clear();
+                currentFieldName = "Characters Used (Cont.)";
+            }
+
+            sb.Append(line);
+        }
+
+        if (sb.Length > 0)
+        {
+            embed.AddFields(new EmbedFieldProperties().WithName(currentFieldName).WithValue(sb.ToString().TrimEnd()));
+        }
+    }
+
+    private static void AddTopActionsField(EmbedProperties embed, IReadOnlyList<CardDeltaStat> topUseActions)
+    {
+        if (topUseActions.Count == 0)
+        {
+            return;
+        }
+
+        var sb = new StringBuilder();
+        for (var i = 0; i < Math.Min(10, topUseActions.Count); i++)
+        {
+            var card = topUseActions[i];
+            sb.AppendLine($"{i + 1}. **{card.Name}** - {card.UseCount} times");
+        }
+
+        embed.AddFields(new EmbedFieldProperties().WithName("Top Actions").WithValue(sb.ToString().TrimEnd()));
     }
 
     internal static string FormatWinRate(float winRate) =>

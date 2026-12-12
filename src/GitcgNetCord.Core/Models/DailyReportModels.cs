@@ -1,4 +1,4 @@
-namespace GitcgNetCord.MainApp.Models;
+namespace GitcgNetCord.Core.Models;
 
 public record DailyReportTriggerRequest(
     string? Uid = null,
