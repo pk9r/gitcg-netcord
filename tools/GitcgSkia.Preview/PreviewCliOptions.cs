@@ -19,7 +19,9 @@ public sealed record PreviewCliOptions(
         "deck-gamebg",
         "deck-genshincards",
         "stats-dashboard",
-        "stats-charts"
+        "stats-charts",
+        "match-card",
+        "match-stats"
     };
 
     public static string DefaultCacheDirectory
@@ -176,7 +178,8 @@ public sealed record PreviewCliOptions(
 
         Options:
           -c, --creator <name>   Filter creator(s): all, deck-simplest, deck-gamebg,
-                                 deck-genshincards, stats-dashboard, stats-charts
+                                 deck-genshincards, stats-dashboard, stats-charts,
+                                 match-card, match-stats
                                  (comma-separated or repeatable; default: all)
           -o, --out <dir>        Output directory for PNGs and index.html (default: ./preview-output)
               --open             Open generated index.html in the default browser

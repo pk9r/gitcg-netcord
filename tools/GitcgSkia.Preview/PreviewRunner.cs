@@ -6,6 +6,7 @@ using GitcgSkia.ImageCreators.CardStats.Dashboard;
 using GitcgSkia.ImageCreators.Deck.GameBackground;
 using GitcgSkia.ImageCreators.Deck.Genshincards;
 using GitcgSkia.ImageCreators.Deck.Simplest;
+using GitcgSkia.ImageCreators.MatchTracking;
 using GitcgSkia.Preview.Fixtures;
 using HoyolabHttpClient;
 using HoyolabHttpClient.Configuration;
@@ -207,6 +208,10 @@ public static class PreviewRunner
         var alternateDeck = DeckRenderFixtures.CreateAlternateDeck();
         var standardStats = CardStatsRenderFixtures.CreateStandardStats();
         var edgeStats = CardStatsRenderFixtures.CreateEdgeCaseStats();
+        var victoryMatch = MatchTrackingRenderFixtures.CreateVictoryMatchCard();
+        var defeatEdgeMatch = MatchTrackingRenderFixtures.CreateDefeatEdgeMatchCard();
+        var standardMatchOverview = MatchTrackingRenderFixtures.CreateStandardOverview();
+        var edgeMatchOverview = MatchTrackingRenderFixtures.CreateEdgeOverview();
 
         return
         [
@@ -280,7 +285,35 @@ public static class PreviewRunner
                 "CardStats Charts (Edge Cases)",
                 "Overlapping scatter points collision resolution, failing icons, and < 2 snapshot points fallback.",
                 sp => sp.GetRequiredService<ChartsCardStatsImageCreator>()
-                    .CreateImageAsync(edgeStats))
+                    .CreateImageAsync(edgeStats)),
+            new(
+                "match-card-victory.png",
+                "match-card",
+                "Match Card (Victory)",
+                "Victory match notification card with 3v3 character avatars, names, and stats included pill.",
+                sp => sp.GetRequiredService<MatchCardImageCreator>()
+                    .CreateImageAsync(victoryMatch)),
+            new(
+                "match-card-defeat-edge.png",
+                "match-card",
+                "Match Card (Defeat & Edge Cases)",
+                "Defeat card with excluded stats badge, missing/corrupt icons, partial lineup, and long name truncation.",
+                sp => sp.GetRequiredService<MatchCardImageCreator>()
+                    .CreateImageAsync(defeatEdgeMatch)),
+            new(
+                "match-stats-overview.png",
+                "match-stats",
+                "Match Stats Overview (Standard)",
+                "KPI cards, win-rate donut, recent form blocks, mode breakdown bars, and top lineups.",
+                sp => sp.GetRequiredService<MatchStatsOverviewImageCreator>()
+                    .CreateImageAsync(standardMatchOverview)),
+            new(
+                "match-stats-overview-edge.png",
+                "match-stats",
+                "Match Stats Overview (Edge Cases)",
+                "Short recent form, empty mode breakdown, long scope truncation, and failing lineup icons.",
+                sp => sp.GetRequiredService<MatchStatsOverviewImageCreator>()
+                    .CreateImageAsync(edgeMatchOverview))
         ];
     }
 
