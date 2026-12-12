@@ -117,10 +117,10 @@ jobs:
         run: |
           set -euo pipefail
           container_id=$(docker create gitcg-netcord-matchtracker:smoke)
-          trap 'docker rm -f "$container_id" >/dev/null 2>&1 || true' EXIT
+          trap 'docker rm -f "$container_id" >/dev/null 2>&1 || true; rm -f /tmp/matchtracker-files.txt' EXIT
 
-          container_files=$(docker export "$container_id" | tar -t)
-          echo "$container_files" | grep -qx 'app/GitcgNetCord.MatchTracker.dll'
-          echo "$container_files" | grep -qx 'app/GitcgSkia.dll'
-          echo "$container_files" | grep -q '^app/.*libSkiaSharp\.so$'
+          docker export "$container_id" | tar -t > /tmp/matchtracker-files.txt
+          grep -qx 'app/GitcgNetCord.MatchTracker.dll' /tmp/matchtracker-files.txt
+          grep -qx 'app/GitcgSkia.dll' /tmp/matchtracker-files.txt
+          grep -q '^app/.*libSkiaSharp\.so$' /tmp/matchtracker-files.txt
           echo "Verified MatchTracker, GitcgSkia, and native libSkiaSharp.so in published container."
