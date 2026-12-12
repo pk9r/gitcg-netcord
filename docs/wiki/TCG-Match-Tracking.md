@@ -58,11 +58,12 @@ Not every TCG mode belongs in competitive win-rate statistics (for example, casu
   - `Arena of Champions`
   - `Teammate Invitation`
 - **Behavior for whitelisted modes:**
-  - Sends a Discord notification embed (`Victory` / `Defeat`, both character lineups, match mode, server timestamp, and UID).
+  - Delivers a rendered **Match Card** image (`Victory` / `Defeat`, match mode, player names, character portraits and names for both lineups) paired with a compact embed showing your **Current Streak**, **Today's W-L** (resetting at `04:00 AM` server time), statistics status, server timestamp, and UID (falling back to a structured text embed if image rendering fails).
   - Counts toward `/tcg-track stats` by default (`Included in tracked statistics`).
-  - Includes an interactive **Exclude from Stats** button underneath the embed so any Discord user currently linked to that UID can exclude an unwanted match (for instance, a casual `Teammate Invitation` game) at any time, turning the button into **Restore to Stats** to re-include it later.
+  - Random matchmaking modes (`Matching Mode`, `Arena of Champions`) are always counted in statistics and do not display an exclusion button.
+  - Toggleable teammate matches (`Teammate Invitation` by default) include an interactive **Exclude from Stats** button underneath the notification so any Discord user currently linked to that UID can exclude an unwanted casual match at any time, turning the button into **Restore to Stats** to re-include it later and refreshing Today's W-L and Current Streak in place.
 - **Behavior for non-whitelisted modes:**
-  - Still delivers the Discord notification embed (`Excluded from statistics (mode not tracked)`) so you see every new match, without counting it toward `/tcg-track stats` (and without a toggle button).
+  - Still delivers the match notification (`Excluded from statistics (mode not tracked)`) so you see every new match, without counting it toward `/tcg-track stats` (and without a toggle button).
 
 ---
 
@@ -82,11 +83,11 @@ Not every TCG mode belongs in competitive win-rate statistics (for example, casu
 | `min_games` | No | `3` | Minimum games required for Best/Lowest win-rate rankings (`3` or percentage like `10%`). |
 | `account` | No | Active account | Linked HoYoLAB UID via autocomplete. |
 
-Responds with **4 embeds** computed strictly from matches included in statistics:
-1. **Tracked TCG Match Statistics (Overview & Form):** Total games, wins/losses, overall win rate, current/best/worst streaks, recent form (last 10 matches), and per-mode breakdown (when `match_type` is not filtered).
-2. **Your Lineups:** Most played canonicalized 3-character lineups plus thresholded Best/Lowest win-rate lineups.
-3. **Your Characters:** Top 10 most used characters plus thresholded Best/Lowest win-rate characters.
-4. **Matchups & Opponents:** Most-faced and hardest opponent characters, most-faced opponent lineups with your win rate against them, and frequent head-to-head opponents (2+ matches).
+Responds with an **interactive single-message report** (controlled by the command invoker via **Overview**, **Lineups**, **Characters**, and **Matchups** tabs plus **7d**, **30d**, and **All** quick timeframe buttons), computed strictly from matches included in statistics:
+1. **Overview (with visual dashboard image):** Total games, W/L record, overall win rate donut gauge, current/best/worst streaks, recent form timeline (up to 10 matches), per-mode breakdown (when `match_type` is not filtered), and top lineups.
+2. **Lineups:** Most played canonicalized 3-character lineups plus thresholded Best/Lowest win-rate lineups with character names and icons.
+3. **Characters:** Top 10 most used characters plus thresholded Best/Lowest win-rate characters.
+4. **Matchups:** Most-faced and hardest opponent characters, most-faced opponent lineups with your win rate against them, and frequent head-to-head opponents (2+ matches).
 
 ### Recent Match History (`/tcg-track history`)
 

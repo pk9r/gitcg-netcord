@@ -58,11 +58,12 @@ Không phải chế độ nào cũng phù hợp để tính vào tỉ lệ thắ
   - `Arena of Champions`
   - `Teammate Invitation`
 - **Với chế độ thuộc whitelist:**
-  - Gửi embed thông báo (`Victory` / `Defeat`, đội hình nhân vật hai bên, chế độ đấu, thời gian server và UID).
+  - Gửi ảnh **Match Card** (`Victory` / `Defeat`, chế độ đấu, tên người chơi, avatar và tên 3 nhân vật mỗi bên) kèm embed gọn hiển thị **Current Streak**, **Today's W-L** (reset lúc `04:00 AM` giờ server), trạng thái thống kê, thời gian server và UID (tự động fallback về text embed nếu render ảnh lỗi).
   - Mặc định được tính vào `/tcg-track stats` (`Included in tracked statistics`).
-  - Có nút bấm **Exclude from Stats** bên dưới thông báo để người dùng Discord đang liên kết với UID đó có thể loại trừ nhanh một trận không mong muốn (ví dụ trận `Teammate Invitation` test bài); sau khi bấm, nút chuyển thành **Restore to Stats** để khôi phục lại bất cứ lúc nào.
+  - Các chế độ ghép ngẫu nhiên (`Matching Mode`, `Arena of Champions`) luôn được tính vào thống kê và không hiện nút loại trừ.
+  - Các trận giao hữu đồng đội thuộc cấu hình cho phép (`Teammate Invitation` theo mặc định) có nút **Exclude from Stats** bên dưới thông báo để người dùng Discord đang liên kết với UID đó loại trừ nhanh trận test bài; sau khi bấm, nút chuyển thành **Restore to Stats** và tự động cập nhật lại Today's W-L / Current Streak tại chỗ.
 - **Với chế độ không nằm trong whitelist:**
-  - Vẫn gửi embed thông báo (`Excluded from statistics (mode not tracked)`) để bạn theo dõi đủ các trận mới, nhưng không tính vào `/tcg-track stats` (và không kèm nút bật/tắt).
+  - Vẫn gửi thông báo (`Excluded from statistics (mode not tracked)`) để bạn theo dõi đủ các trận mới, nhưng không tính vào `/tcg-track stats` (và không kèm nút bật/tắt).
 
 ---
 
@@ -82,11 +83,11 @@ Không phải chế độ nào cũng phù hợp để tính vào tỉ lệ thắ
 | `min_games` | Không | `3` | Ngưỡng số trận tối thiểu để xét bảng Best/Lowest win rate (`3` hoặc theo phần trăm như `10%`). |
 | `account` | Không | Tài khoản active | UID HoYoLAB đã liên kết qua autocomplete. |
 
-Trả về **4 embed** được tính toán chỉ từ những trận đang bật trạng thái đưa vào thống kê:
-1. **Tracked TCG Match Statistics (Tổng quan & Phong độ):** Tổng số trận, thắng/thua, tỉ lệ thắng chung, chuỗi hiện tại/tốt nhất/tệ nhất, phong độ 10 trận gần nhất và phân tách theo từng chế độ đấu (khi không lọc `match_type`).
-2. **Your Lineups:** Các đội hình 3 nhân vật dùng nhiều nhất (gom nhóm không phân biệt thứ tự slot) cùng bảng đội hình có tỉ lệ thắng cao nhất / thấp nhất đạt ngưỡng `min_games`.
-3. **Your Characters:** Top 10 nhân vật dùng nhiều nhất cùng bảng nhân vật có tỉ lệ thắng cao nhất / thấp nhất đạt ngưỡng `min_games`.
-4. **Matchups & Opponents:** Nhân vật đối thủ gặp nhiều nhất và khó thắng nhất, đội hình đối thủ gặp nhiều nhất kèm tỉ lệ thắng của bạn khi đối đầu, và danh sách đối thủ quen hay gặp (từ 2 trận trở lên).
+Trả về **1 báo cáo tương tác duy nhất** (người gọi lệnh chuyển đổi qua các tab **Overview**, **Lineups**, **Characters**, **Matchups** và nút mốc thời gian **7d**, **30d**, **All**), tính toán chỉ từ những trận đang đưa vào thống kê:
+1. **Overview (kèm ảnh tổng quan):** Tổng số trận, thắng/thua, biểu đồ tỉ lệ thắng, chuỗi hiện tại/tốt nhất/tệ nhất, phong độ 10 trận gần nhất, phân tách theo chế độ đấu (khi không lọc `match_type`) và top đội hình hay dùng.
+2. **Lineups:** Các đội hình 3 nhân vật dùng nhiều nhất (gom nhóm không phân biệt thứ tự slot) cùng bảng đội hình có tỉ lệ thắng cao nhất / thấp nhất đạt ngưỡng `min_games` kèm đầy đủ tên nhân vật.
+3. **Characters:** Top 10 nhân vật dùng nhiều nhất cùng bảng nhân vật có tỉ lệ thắng cao nhất / thấp nhất đạt ngưỡng `min_games`.
+4. **Matchups:** Nhân vật đối thủ gặp nhiều nhất và khó thắng nhất, đội hình đối thủ gặp nhiều nhất kèm tỉ lệ thắng của bạn khi đối đầu, và danh sách đối thủ quen hay gặp (từ 2 trận trở lên).
 
 ### Lịch sử trận gần đây (`/tcg-track history`)
 
