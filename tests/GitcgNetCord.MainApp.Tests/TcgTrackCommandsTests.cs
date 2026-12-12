@@ -3,7 +3,11 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using GitcgNetCord.MainApp.Commands.Autocompletes;
+using GitcgNetCord.MainApp.Commands.Interactions;
 using GitcgNetCord.MainApp.Commands.Slash;
+using GitcgSharp.Shared.ImageCreators.MatchTracking.Abstractions;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Memory;
 using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.MainApp.Configuration;
 using GitcgNetCord.Core.Entities;
@@ -654,5 +658,183 @@ public class TcgTrackCommandsTests
         var activeThreadA = await destinationService.GetActiveDestinationsForAccountAsync(accountA.Id);
         Assert.Single(activeThreadA);
         Assert.Equal(MatchTrackingDestinationType.Thread, activeThreadA[0].DestinationType);
+    }
+
+    private sealed class StubOverviewImageCreator(bool shouldThrow = false) : IMatchStatsOverviewImageCreator
+    {
+        public MatchStatsOverviewRenderData? LastData { get; private set; }
+
+        public Task<Stream> CreateImageAsync(MatchStatsOverviewRenderData data, CancellationToken cancellationToken = default)
+        {
+            LastData = data;
+            if (shouldThrow)
+                throw new InvalidOperationException("Simulated overview render error");
+
+            return Task.FromResult<Stream>(new MemoryStream([137, 80, 78, 71, 13, 10, 26, 10]));
+        }
+    }
+
+    [Fact]
+    public async Task ToggleComponentCore_EnforcesTeammateRuleAndRefreshesStreakAndTodayContext()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        dbContext.DiscordUsers.Add(new DiscordUser { Id = 1001 });
+        dbContext.HoyolabAccounts.Add(new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = 1001,
+            GameRoleId = "865311831",
+            Region = "os_asia"
+        });
+
+        var teammateMatch = new TrackedMatch
+        {
+            Id = Guid.NewGuid(),
+            GameUid = "865311831",
+            Region = "os_asia",
+            GameId = "10",
+            MatchType = "Teammate Invitation",
+            MatchTimeUtc = DateTimeOffset.UtcNow,
+            IsWin = true,
+            SelfName = "Me",
+            OppositeName = "Friend",
+            SelfLineupCardIds = [1101, 1201, 1301],
+            OppositeLineupCardIds = [1101, 1201, 1301],
+            IsWhitelistedMode = true,
+            IsStatsIncluded = true,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        var randomMatch = new TrackedMatch
+        {
+            Id = Guid.NewGuid(),
+            GameUid = "865311831",
+            Region = "os_asia",
+            GameId = "10",
+            MatchType = "Matching Mode",
+            MatchTimeUtc = DateTimeOffset.UtcNow.AddMinutes(-5),
+            IsWin = true,
+            SelfName = "Me",
+            OppositeName = "Opp",
+            IsWhitelistedMode = true,
+            IsStatsIncluded = true,
+            CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-5)
+        };
+        dbContext.TrackedMatches.AddRange(randomMatch, teammateMatch);
+        await dbContext.SaveChangesAsync();
+
+        var whitelistFilter = new MatchTypeWhitelistFilter(Options.Create(new MatchTrackingOptions()));
+        var trackedMatchService = new TrackedMatchService(dbContext, whitelistFilter: whitelistFilter);
+        var sender = new NullNotificationSender();
+
+        var unauthorized = await TcgTrackToggleComponentInteraction.ExecuteToggleCoreAsync(
+            trackedMatchService, sender, whitelistFilter, teammateMatch.Id, requestingDiscordUserId: 9999, hasCardImage: true
+        );
+        Assert.False(unauthorized.Success);
+        Assert.Contains("Only the owner", unauthorized.ErrorMessage);
+
+        var nonToggleable = await TcgTrackToggleComponentInteraction.ExecuteToggleCoreAsync(
+            trackedMatchService, sender, whitelistFilter, randomMatch.Id, requestingDiscordUserId: 1001, hasCardImage: true
+        );
+        Assert.False(nonToggleable.Success);
+        Assert.Contains("teammate invitation", nonToggleable.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+
+        var excluded = await TcgTrackToggleComponentInteraction.ExecuteToggleCoreAsync(
+            trackedMatchService, sender, whitelistFilter, teammateMatch.Id, requestingDiscordUserId: 1001, hasCardImage: true
+        );
+        Assert.True(excluded.Success);
+        var excludedEmbed = Assert.Single(excluded.UpdatedMessage!.Embeds!);
+        Assert.Equal($"attachment://{MatchNotificationDeliveryService.MatchCardFileName}", excludedEmbed.Image?.Url);
+        Assert.Equal("W1", excludedEmbed.Fields!.First(f => f.Name == "Current Streak").Value);
+        Assert.Equal("1W - 0L", excludedEmbed.Fields!.First(f => f.Name == "Today's W-L").Value);
+        var restoreBtn = Assert.IsType<ButtonProperties>(Assert.IsType<ActionRowProperties>(excluded.UpdatedMessage.Components!.First()).First());
+        Assert.Equal("Restore to Stats", restoreBtn.Label);
+    }
+
+    [Fact]
+    public async Task BuildInteractiveStatsView_RendersOverviewImageAndTabs_WithFallbackAndLineupNames()
+    {
+        var account = new HoyolabAccount { GameRoleId = "865311831", Region = "os_asia" };
+        var charStats = new List<CharacterTrackedStat>
+        {
+            new(1101, 4, 3, 0.75f),
+            new(1201, 4, 3, 0.75f),
+            new(1301, 4, 3, 0.75f)
+        };
+        var lineupStats = new List<LineupTrackedStat>
+        {
+            new([1101, 1201, 1301], 4, 3, 0.75f)
+        };
+        var summary = new TrackedMatchStatsSummary(
+            TotalGames: 4,
+            TotalWins: 3,
+            TotalLosses: 1,
+            OverallWinRate: 0.75f,
+            CharacterStats: charStats,
+            MinGamesThreshold: 3,
+            IsPercentThreshold: false,
+            MinGamesInput: "3",
+            Form: new MatchFormSummary(true, 2, 2, 1, [true, false, true, true]),
+            ModeStats: [new ModeTrackedStat("Arena of Champions", 4, 3, 0.75f)],
+            SelfLineupStats: lineupStats,
+            BestWinRateLineups: lineupStats,
+            LowestWinRateLineups: lineupStats,
+            BestWinRateCharacters: charStats,
+            LowestWinRateCharacters: charStats,
+            OpponentCharacterStats: [new(2101, 4, 3, 0.75f)],
+            HardestOpponentCharacters: [new(2101, 4, 3, 0.75f)],
+            OpponentLineupStats: [new([2101, 2201, 2301], 4, 3, 0.75f)],
+            FrequentOpponents: [new("Rival", 3, 2, 2f / 3f)]
+        );
+        var roleMetadata = new Dictionary<int, MatchCardRoleMetadata>
+        {
+            [1101] = new("Ganyu", "https://img/1101.png"),
+            [1201] = new("Kamisato Ayaka", "https://img/1201.png"),
+            [1301] = new("Shenhe", "https://img/1301.png"),
+            [2101] = new("Bennett", "https://img/2101.png")
+        };
+        var emojis = new Dictionary<string, string>
+        {
+            ["1101"] = "<:1101:1>",
+            ["1201"] = "<:1201:2>",
+            ["1301"] = "<:1301:3>",
+            ["2101"] = "<:2101:4>"
+        };
+        var sessionId = Guid.NewGuid();
+
+        var overviewCreator = new StubOverviewImageCreator();
+        var overviewView = await TcgTrackSlashCommand.BuildInteractiveStatsViewAsync(
+            account, summary, sessionId, TcgTrackStatsTab.Overview, null, null, null, roleMetadata, emojis, overviewCreator
+        );
+        Assert.NotNull(overviewView.OverviewImageBytes);
+        Assert.Equal($"attachment://{TcgTrackSlashCommand.StatsOverviewFileName}", overviewView.Embed.Image?.Url);
+        Assert.Equal(2, overviewView.Components.Length);
+        var tabButtons = overviewView.Components[0].OfType<ButtonProperties>().ToList();
+        Assert.Equal(4, tabButtons.Count);
+        Assert.Equal(ButtonStyle.Primary, tabButtons[0].Style);
+        var rangeButtons = overviewView.Components[1].OfType<ButtonProperties>().ToList();
+        Assert.Equal(ButtonStyle.Primary, rangeButtons[2].Style); // "All" active
+
+        var fallbackView = await TcgTrackSlashCommand.BuildInteractiveStatsViewAsync(
+            account, summary, sessionId, TcgTrackStatsTab.Overview, null, 7, null, roleMetadata, emojis, new StubOverviewImageCreator(shouldThrow: true)
+        );
+        Assert.Null(fallbackView.OverviewImageBytes);
+        Assert.Null(fallbackView.Embed.Image);
+        Assert.Contains(fallbackView.Embed.Fields!, f => f.Name == "Games" && f.Value == "4");
+
+        var lineupsView = await TcgTrackSlashCommand.BuildInteractiveStatsViewAsync(
+            account, summary, sessionId, TcgTrackStatsTab.Lineups, null, 7, null, roleMetadata, emojis, overviewCreator
+        );
+        Assert.Null(lineupsView.OverviewImageBytes);
+        Assert.Equal("Your Lineups", lineupsView.Embed.Title);
+        Assert.Contains("Ganyu / Kamisato Ayaka / Shenhe", lineupsView.Embed.Fields!.First(f => f.Name == "Best Win Rate").Value);
+        Assert.Contains("Ganyu / Kamisato Ayaka / Shenhe", lineupsView.Embed.Fields!.First(f => f.Name == "Lowest Win Rate").Value);
+        Assert.Equal(ButtonStyle.Primary, lineupsView.Components[0].OfType<ButtonProperties>().ToList()[1].Style);
+        Assert.Equal(ButtonStyle.Primary, lineupsView.Components[1].OfType<ButtonProperties>().ToList()[0].Style); // "7d" active
+
+        IDistributedCache cache = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        var state = new TcgTrackStatsSessionState(1001, account.GameRoleId, account.Region, null, 7, null, "3");
+        await TcgTrackStatsComponentInteraction.SaveSessionAsync(cache, sessionId, state);
+        var loaded = await TcgTrackStatsComponentInteraction.LoadSessionAsync(cache, sessionId);
+        Assert.Equal(state, loaded);
     }
 }

@@ -389,7 +389,7 @@ public class TrackedMatchAndDestinationTests
             ["https://img/1301.png"] = 1301
         };
 
-        var replay = CreateReplay("Matching Mode", "OppA", isWin: true, hour: 20, minute: 10);
+        var replay = CreateReplay("Teammate Invitation", "OppA", isWin: true, hour: 20, minute: 10);
 
         // User 1 records match (occurrence 1), User 2 detects the same match (occurrence 1) -> reused
         var first = await service.RecordMatchAsync(accountUser1, replay, isWhitelisted: true, map, occurrenceIndex: 1);
@@ -402,9 +402,10 @@ public class TrackedMatchAndDestinationTests
         Assert.NotEqual(first.Id, secondIdentical.Id);
         Assert.Equal(2, (await dbContext.TrackedMatches.ToListAsync()).Count);
 
-        // Both linked Discord users can toggle; unlinked user cannot
+        // Both linked Discord users can toggle Teammate Invitation; unlinked user cannot
         var user2Toggle = await service.ToggleStatsInclusionAsync(first.Id, requestingDiscordUserId: 2002);
         Assert.True(user2Toggle.Authorized);
+        Assert.True(user2Toggle.IsToggleable);
         Assert.False(user2Toggle.Match!.IsStatsIncluded);
 
         // Removing user 1's account revokes user 1's toggle authorization but preserves matches for user 2 / UID
@@ -414,5 +415,87 @@ public class TrackedMatchAndDestinationTests
 
         var history = await service.GetRecentHistoryAsync("865311831");
         Assert.Equal(2, history.Count);
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
+    }
+
+    [Fact]
+    public async Task ToggleStatsInclusionAsync_RejectsRandomMatchmakingModes()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var account = SeedAccount(dbContext, discordUserId: 1001);
+        var service = new TrackedMatchService(dbContext);
+
+        var matchingMode = await service.RecordMatchAsync(
+            account,
+            CreateReplay("Matching Mode", "Opp1", isWin: true, hour: 20, minute: 0),
+            isWhitelisted: true,
+            new Dictionary<string, int>()
+        );
+        var arena = await service.RecordMatchAsync(
+            account,
+            CreateReplay("Arena of Champions", "Opp2", isWin: false, hour: 20, minute: 5),
+            isWhitelisted: true,
+            new Dictionary<string, int>()
+        );
+
+        var r1 = await service.ToggleStatsInclusionAsync(matchingMode.Id, 1001);
+        var r2 = await service.ToggleStatsInclusionAsync(arena.Id, 1001);
+
+        Assert.True(r1.Found);
+        Assert.True(r1.Authorized);
+        Assert.True(r1.IsWhitelisted);
+        Assert.False(r1.IsToggleable);
+        Assert.True(matchingMode.IsStatsIncluded);
+
+        Assert.False(r2.IsToggleable);
+        Assert.True(arena.IsStatsIncluded);
+    }
+
+    [Fact]
+    public async Task GetNotificationContextAsync_Uses0400ServerResetAndExcludesSkippedMatches()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var account = SeedAccount(dbContext, region: "os_asia"); // UTC+8
+        // 2026-12-12 10:00 +08:00 = 2026-12-12 02:00 UTC -> reset date is 2026-12-12
+        var nowUtc = new DateTimeOffset(2026, 12, 12, 2, 0, 0, TimeSpan.Zero);
+        var service = new TrackedMatchService(dbContext, new FixedTimeProvider(nowUtc));
+
+        static TrackedMatch MatchAtServerTime(string uid, int day, int hour, int minute, bool isWin, bool included = true) => new()
+        {
+            Id = Guid.NewGuid(),
+            GameUid = uid,
+            Region = "os_asia",
+            GameId = "10",
+            MatchType = "Matching Mode",
+            MatchTimeUtc = new DateTimeOffset(2026, 12, day, hour, minute, 0, TimeSpan.FromHours(8)).ToUniversalTime(),
+            IsWin = isWin,
+            SelfName = "Me",
+            OppositeName = "Opp",
+            IsWhitelistedMode = true,
+            IsStatsIncluded = included,
+            CreatedAt = new DateTimeOffset(2026, 12, day, hour, minute, 0, TimeSpan.FromHours(8)).ToUniversalTime()
+        };
+
+        dbContext.TrackedMatches.AddRange(
+            // 03:55 on Dec 12 belongs to Dec 11 reset day (counts for streak, NOT Today's W-L)
+            MatchAtServerTime(account.GameRoleId, 12, 3, 55, isWin: true),
+            // 04:05 on Dec 12 belongs to Dec 12 reset day
+            MatchAtServerTime(account.GameRoleId, 12, 4, 5, isWin: true),
+            // Excluded match ignored by both streak and Today's W-L
+            MatchAtServerTime(account.GameRoleId, 12, 5, 0, isWin: false, included: false),
+            MatchAtServerTime(account.GameRoleId, 12, 6, 0, isWin: true)
+        );
+        await dbContext.SaveChangesAsync();
+
+        var ctx = await service.GetNotificationContextAsync(account.GameRoleId, account.Region);
+
+        Assert.True(ctx.IsCurrentWinStreak);
+        Assert.Equal(3, ctx.CurrentStreakCount);
+        Assert.Equal(2, ctx.TodayWins);
+        Assert.Equal(0, ctx.TodayLosses);
     }
 }
