@@ -115,23 +115,7 @@ public class MatchNotificationDeliveryService(
         if (destinations.Count == 0)
             return 0;
 
-        MatchNotificationContext? context = null;
-        if (trackedMatchService != null)
-        {
-            try
-            {
-                context = await trackedMatchService.GetNotificationContextAsync(
-                    account.GameRoleId,
-                    account.Region,
-                    cancellationToken
-                );
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(ex, "Failed to compute match notification context for UID {UID}.", account.GameRoleId);
-            }
-        }
-
+        var context = await TryGetNotificationContextAsync(account, cancellationToken);
         byte[]? matchCardBytes = await TryRenderMatchCardBytesAsync(match, account.GameRoleId, account.Region, roleMetadata, cancellationToken);
         var isToggleable = IsToggleableMatch(match, whitelistFilter);
         var deliveredCount = 0;
@@ -141,50 +125,92 @@ public class MatchNotificationDeliveryService(
             if (cancellationToken.IsCancellationRequested)
                 break;
 
-            try
+            if (await DeliverToDestinationAsync(account, destination, match, emojis, context, isToggleable, matchCardBytes, cancellationToken))
             {
-                using var imageStream = matchCardBytes != null
-                    ? new MemoryStream(matchCardBytes, writable: false)
-                    : null;
-
-                var message = BuildMatchNotificationMessage(
-                    match,
-                    account.GameRoleId,
-                    account.Region,
-                    emojis,
-                    context,
-                    isToggleable,
-                    imageStream
-                );
-
-                await sender.SendMessageAsync(destination.DestinationId, message, cancellationToken);
                 deliveredCount++;
-            }
-            catch (RestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
-            {
-                var destType = GetDestinationLogType(destination);
-                logger.LogWarning(
-                    ex,
-                    "Match tracking {DestType} {DestinationId} is inaccessible ({StatusCode}). Disabling destination {Id}.",
-                    destType,
-                    destination.DestinationId,
-                    ex.StatusCode,
-                    destination.Id
-                );
-                await destinationService.DisableDestinationAsync(destination.Id, cancellationToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(
-                    ex,
-                    "Failed to deliver match notification for account {AccountId} to destination {DestinationId}.",
-                    account.Id,
-                    destination.DestinationId
-                );
             }
         }
 
         return deliveredCount;
+    }
+
+    private async Task<MatchNotificationContext?> TryGetNotificationContextAsync(
+        HoyolabAccount account,
+        CancellationToken cancellationToken
+    )
+    {
+        if (trackedMatchService == null)
+            return null;
+
+        try
+        {
+            return await trackedMatchService.GetNotificationContextAsync(
+                account.GameRoleId,
+                account.Region,
+                cancellationToken
+            );
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Failed to compute match notification context for UID {UID}.", account.GameRoleId);
+            return null;
+        }
+    }
+
+    private async Task<bool> DeliverToDestinationAsync(
+        HoyolabAccount account,
+        MatchTrackingDestination destination,
+        TrackedMatch match,
+        IReadOnlyDictionary<string, string>? emojis,
+        MatchNotificationContext? context,
+        bool isToggleable,
+        byte[]? matchCardBytes,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            using var imageStream = matchCardBytes != null
+                ? new MemoryStream(matchCardBytes, writable: false)
+                : null;
+
+            var message = BuildMatchNotificationMessage(
+                match,
+                account.GameRoleId,
+                account.Region,
+                emojis,
+                context,
+                isToggleable,
+                imageStream
+            );
+
+            await sender.SendMessageAsync(destination.DestinationId, message, cancellationToken);
+            return true;
+        }
+        catch (RestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
+        {
+            var destType = GetDestinationLogType(destination);
+            logger.LogWarning(
+                ex,
+                "Match tracking {DestType} {DestinationId} is inaccessible ({StatusCode}). Disabling destination {Id}.",
+                destType,
+                destination.DestinationId,
+                ex.StatusCode,
+                destination.Id
+            );
+            await destinationService.DisableDestinationAsync(destination.Id, cancellationToken);
+            return false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(
+                ex,
+                "Failed to deliver match notification for account {AccountId} to destination {DestinationId}.",
+                account.Id,
+                destination.DestinationId
+            );
+            return false;
+        }
     }
 
     private async Task<byte[]?> TryRenderMatchCardBytesAsync(

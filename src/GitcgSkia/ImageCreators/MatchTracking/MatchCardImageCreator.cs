@@ -169,11 +169,11 @@ public class MatchCardImageCreator(
         for (var i = 0; i < slotCount; i++)
         {
             var item = i < lineup.Count ? lineup[i] : null;
-            var slotCenterX = innerLeft + slotStep * i + slotStep / 2f;
+            var slotCenterX = innerLeft + (slotStep * i) + (slotStep / 2f);
             var avatarRect = new SKRect(
-                slotCenterX - AvatarSize / 2f,
+                slotCenterX - (AvatarSize / 2f),
                 avatarTop,
-                slotCenterX + AvatarSize / 2f,
+                slotCenterX + (AvatarSize / 2f),
                 avatarTop + AvatarSize
             );
 

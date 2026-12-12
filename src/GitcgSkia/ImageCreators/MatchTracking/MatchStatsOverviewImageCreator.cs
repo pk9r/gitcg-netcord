@@ -60,7 +60,7 @@ public class MatchStatsOverviewImageCreator(
 
         var headerBottom = DrawHeader(canvas, data, boldTypeface, regularTypeface);
 
-        const float fullWidth = CardStatsSkiaHelpers.CanvasWidth - CardStatsSkiaHelpers.OuterPadding * 2;
+        const float fullWidth = CardStatsSkiaHelpers.CanvasWidth - (CardStatsSkiaHelpers.OuterPadding * 2);
         var formTop = headerBottom + CardStatsSkiaHelpers.PanelGap;
         var formRect = new SKRect(CardStatsSkiaHelpers.OuterPadding, formTop, CardStatsSkiaHelpers.OuterPadding + fullWidth, formTop + RecentFormPanelHeight);
         DrawRecentFormPanel(canvas, formRect, data, boldTypeface, regularTypeface);
@@ -146,7 +146,7 @@ public class MatchStatsOverviewImageCreator(
         var kpiY = headerRect.Top + 92f;
         const float kpiHeight = 50f;
         const float kpiGap = 12f;
-        var kpiWidth = (textMaxWidth - kpiGap * 3) / 4f;
+        var kpiWidth = (textMaxWidth - (kpiGap * 3)) / 4f;
 
         var streakText = data.CurrentStreakCount > 0
             ? $"{(data.IsCurrentWinStreak ? "W" : "L")}{data.CurrentStreakCount}"
@@ -168,7 +168,7 @@ public class MatchStatsOverviewImageCreator(
         );
         CardStatsSkiaHelpers.DrawKpiMiniCard(
             canvas,
-            new SKRect(leftX + (kpiWidth + kpiGap), kpiY, leftX + kpiWidth * 2 + kpiGap, kpiY + kpiHeight),
+            new SKRect(leftX + kpiWidth + kpiGap, kpiY, leftX + (kpiWidth * 2) + kpiGap, kpiY + kpiHeight),
             "W / L",
             $"{data.TotalWins}W - {data.TotalLosses}L",
             CardStatsPalette.WinGreen,
@@ -177,7 +177,7 @@ public class MatchStatsOverviewImageCreator(
         );
         CardStatsSkiaHelpers.DrawKpiMiniCard(
             canvas,
-            new SKRect(leftX + (kpiWidth + kpiGap) * 2, kpiY, leftX + kpiWidth * 3 + kpiGap * 2, kpiY + kpiHeight),
+            new SKRect(leftX + ((kpiWidth + kpiGap) * 2), kpiY, leftX + (kpiWidth * 3) + (kpiGap * 2), kpiY + kpiHeight),
             "STREAK",
             streakText,
             streakColor,
@@ -186,7 +186,7 @@ public class MatchStatsOverviewImageCreator(
         );
         CardStatsSkiaHelpers.DrawKpiMiniCard(
             canvas,
-            new SKRect(leftX + (kpiWidth + kpiGap) * 3, kpiY, leftX + kpiWidth * 4 + kpiGap * 3, kpiY + kpiHeight),
+            new SKRect(leftX + ((kpiWidth + kpiGap) * 3), kpiY, leftX + (kpiWidth * 4) + (kpiGap * 3), kpiY + kpiHeight),
             "BEST / WORST",
             $"W{data.BestWinStreak} / L{data.WorstLossStreak}",
             CardStatsPalette.AccentPurpleLight,
@@ -240,7 +240,7 @@ public class MatchStatsOverviewImageCreator(
         var barWidth = rect.Width - 40f;
         const float gap = 10f;
         var slotCount = Math.Max(10, count);
-        var boxWidth = (barWidth - gap * (slotCount - 1)) / slotCount;
+        var boxWidth = (barWidth - (gap * (slotCount - 1))) / slotCount;
         var boxTop = rect.Top + 48f;
         const float boxHeight = 40f;
 
@@ -248,7 +248,7 @@ public class MatchStatsOverviewImageCreator(
         {
             var isWin = data.RecentResults[i];
             var boxColor = isWin ? CardStatsPalette.WinGreen : CardStatsPalette.LossCoral;
-            var x = barLeft + i * (boxWidth + gap);
+            var x = barLeft + (i * (boxWidth + gap));
             var boxRect = new SKRect(x, boxTop, x + boxWidth, boxTop + boxHeight);
             CardStatsSkiaHelpers.DrawRoundedPanel(canvas, boxRect, 10f, boxColor.WithAlpha(35), boxColor, 1.4f);
 
@@ -285,7 +285,7 @@ public class MatchStatsOverviewImageCreator(
         for (var i = 0; i < modes.Count; i++)
         {
             var mode = modes[i];
-            var y = rowTop + i * ModeRowHeight;
+            var y = rowTop + (i * ModeRowHeight);
             var rowRect = new SKRect(rect.Left + 16f, y, rect.Right - 16f, y + ModeRowHeight - 8f);
             CardStatsSkiaHelpers.DrawRoundedPanel(canvas, rowRect, 10f, CardStatsPalette.SurfaceElevated, CardStatsPalette.Border, 1f);
 
@@ -341,11 +341,11 @@ public class MatchStatsOverviewImageCreator(
         for (var i = 0; i < lineups.Count; i++)
         {
             var lineup = lineups[i];
-            var y = rowTop + i * LineupRowHeight;
+            var y = rowTop + (i * LineupRowHeight);
             var rowRect = new SKRect(rect.Left + 16f, y, rect.Right - 16f, y + LineupRowHeight - 8f);
             CardStatsSkiaHelpers.DrawRoundedPanel(canvas, rowRect, 10f, CardStatsPalette.SurfaceElevated, CardStatsPalette.Border, 1f);
 
-            var iconTop = rowRect.MidY - iconSize / 2f;
+            var iconTop = rowRect.MidY - (iconSize / 2f);
             var iconX = rowRect.Left + 12f;
 
             for (var c = 0; c < Math.Min(3, lineup.Characters.Count); c++)
