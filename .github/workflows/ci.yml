@@ -124,3 +124,25 @@ jobs:
           grep -qx 'app/GitcgSkia.dll' /tmp/matchtracker-files.txt
           grep -q '^app/.*libSkiaSharp\.so$' /tmp/matchtracker-files.txt
           echo "Verified MatchTracker, GitcgSkia, and native libSkiaSharp.so in published container."
+
+      - name: Build InternalApi Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: src/GitcgNetCord.InternalApi/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: gitcg-netcord-internalapi:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+
+      - name: Verify published InternalApi assets in container
+        run: |
+          set -euo pipefail
+          container_id=$(docker create gitcg-netcord-internalapi:smoke)
+          trap 'docker rm -f "$container_id" >/dev/null 2>&1 || true; rm -f /tmp/internalapi-files.txt' EXIT
+
+          docker export "$container_id" | tar -t > /tmp/internalapi-files.txt
+          grep -qx 'app/GitcgNetCord.InternalApi.dll' /tmp/internalapi-files.txt
+          echo "Verified GitcgNetCord.InternalApi.dll in published container."
