@@ -23,6 +23,9 @@
     <Project Path="tests/GitcgNetCord.MainApp.Tests/GitcgNetCord.MainApp.Tests.csproj" />
     <Project Path="tests\GitcgSkia.Tests\GitcgSkia.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/GitcgSkia.Preview/GitcgSkia.Preview.csproj" />
+  </Folder>
   <Project Path="src/AppHost/AppHost.csproj" />
   <Project Path="src/ServiceDefaults/ServiceDefaults.csproj" />
 </Solution>

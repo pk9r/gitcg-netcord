@@ -15,5 +15,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\GitcgSkia\GitcgSkia.csproj" />
+    <ProjectReference Include="..\..\tools\GitcgSkia.Preview\GitcgSkia.Preview.csproj" />
   </ItemGroup>
 </Project>
