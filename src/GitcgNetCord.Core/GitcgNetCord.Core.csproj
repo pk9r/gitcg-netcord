@@ -9,6 +9,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="GitcgNetCord.MainApp" />
     <InternalsVisibleTo Include="GitcgNetCord.MatchTracker" />
+    <InternalsVisibleTo Include="GitcgNetCord.InternalApi" />
     <InternalsVisibleTo Include="GitcgNetCord.MainApp.Tests" />
   </ItemGroup>
 

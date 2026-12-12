@@ -1,12 +1,10 @@
 using GitcgNetCord.Core.Infrastructure;
-using GitcgNetCord.MainApp.Infrastructure;
 using GitcgNetCord.Core.Models;
-using GitcgNetCord.MainApp.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
-namespace GitcgNetCord.MainApp.Endpoints;
+namespace GitcgNetCord.InternalApi.Endpoints;
 
 public static class DailyReportEndpoints
 {

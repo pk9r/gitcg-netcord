@@ -4,25 +4,21 @@ using System.Text;
 using GitcgNetCord.Core.Entities;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.Core.Entities.Repositories;
-using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.Core.Extensions;
-using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.Core.Models;
-using GitcgNetCord.MainApp.Models;
 using HoyolabHttpClient.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
-using NetCord.Gateway;
 using NetCord.Rest;
 
-namespace GitcgNetCord.MainApp.Infrastructure;
+namespace GitcgNetCord.Core.Infrastructure;
 
 public class DailyReportDeliveryService(
     AppDbContext dbContext,
     DiscordDailyReportService reportService,
     ICardStatsCalculator calculator,
-    GatewayClient client,
+    RestClient client,
     ILogger<DailyReportDeliveryService> logger,
     HybridCache? cache = null,
     ApplicationEmojiCacheService? emojiCacheService = null
@@ -61,7 +57,7 @@ public class DailyReportDeliveryService(
 
             try
             {
-                await client.Rest.SendMessageAsync(
+                await client.SendMessageAsync(
                     subscription.ThreadId,
                     messageProperties,
                     cancellationToken: cancellationToken
@@ -139,7 +135,8 @@ public class DailyReportDeliveryService(
                     ApplicationEmojiCacheService.CacheKey,
                     async cancel =>
                     {
-                        var appEmojis = await client.Rest.GetApplicationEmojisAsync(client.Id, cancellationToken: cancel);
+                        var appId = await ApplicationEmojiCacheService.ResolveApplicationIdAsync(client, cancel);
+                        var appEmojis = await client.GetApplicationEmojisAsync(appId, cancellationToken: cancel);
                         return ApplicationEmojiCacheService.BuildSafeEmojiMap(appEmojis);
                     },
                     ApplicationEmojiCacheService.CacheEntryOptions,
@@ -147,7 +144,8 @@ public class DailyReportDeliveryService(
                 );
             }
 
-            var emojis = await client.Rest.GetApplicationEmojisAsync(client.Id, cancellationToken: cancellationToken);
+            var applicationId = await ApplicationEmojiCacheService.ResolveApplicationIdAsync(client, cancellationToken);
+            var emojis = await client.GetApplicationEmojisAsync(applicationId, cancellationToken: cancellationToken);
             return ApplicationEmojiCacheService.BuildSafeEmojiMap(emojis);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

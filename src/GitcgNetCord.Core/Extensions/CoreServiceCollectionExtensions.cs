@@ -4,6 +4,7 @@ using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using HoyolabHttpClient.Extensions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace GitcgNetCord.Core.Extensions;
 
@@ -37,10 +38,24 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<MatchTypeWhitelistFilter>();
         services.AddScoped<TrackedMatchService>();
         services.AddScoped<MatchTrackingDestinationService>();
-        services.AddSingleton<ApplicationEmojiCacheService>();
+        services.TryAddSingleton<ApplicationEmojiCacheService>();
         services.AddSingleton<IMatchNotificationSender, DiscordMatchNotificationSender>();
         services.AddScoped<MatchNotificationDeliveryService>();
         services.AddScoped<MatchTrackingProcessor>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers shared card snapshot, stats calculation, and daily report delivery services.
+    /// </summary>
+    public static IServiceCollection AddDailyReportCoreServices(this IServiceCollection services)
+    {
+        services.TryAddScoped<CardSnapshotService>();
+        services.TryAddScoped<DiscordDailyReportService>();
+        services.TryAddSingleton<ICardStatsCalculator, CardStatsCalculator>();
+        services.TryAddSingleton<ApplicationEmojiCacheService>();
+        services.TryAddScoped<DailyReportDeliveryService>();
+        services.TryAddScoped<DailySnapshotProcessor>();
         return services;
     }
 }

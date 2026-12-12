@@ -1,15 +1,14 @@
 using GitcgNetCord.Core.Entities;
+using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.Core.Models;
-using GitcgNetCord.MainApp.Entities.Repositories;
-using GitcgNetCord.MainApp.Models;
 using HoyolabHttpClient;
 using HoyolabHttpClient.Responses.GcgCardList;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using SharedUtils;
 
-namespace GitcgNetCord.MainApp.Infrastructure;
+namespace GitcgNetCord.Core.Infrastructure;
 
 public class DailySnapshotProcessor(
     AppDbContext dbContext,

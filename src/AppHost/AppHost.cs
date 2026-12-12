@@ -10,6 +10,10 @@ var matchTracker = builder
     .AddDotnetProject("match-tracker", "../GitcgNetCord.MatchTracker/GitcgNetCord.MatchTracker.csproj")
     .WithHttpHealthCheck("/health");
 
+var internalApi = builder
+    .AddDotnetProject("internal-api", "../GitcgNetCord.InternalApi/GitcgNetCord.InternalApi.csproj")
+    .WithHttpHealthCheck("/health");
+
 var useRemoteRedis = builder.Configuration
     .GetValue<bool>("AppBuilderOptions:UseRemoteRedis");
 if (useRemoteRedis)
@@ -24,6 +28,7 @@ if (useRemoteRedis)
 
         main.WithReference(redisConnectionString);
         matchTracker.WithReference(redisConnectionString);
+        internalApi.WithReference(redisConnectionString);
     }
 }
 else
@@ -34,6 +39,7 @@ else
     
     main.WithReference(redis).WaitFor(redis);
     matchTracker.WithReference(redis).WaitFor(redis);
+    internalApi.WithReference(redis).WaitFor(redis);
 }
 
 var useRemotePostgres = builder.Configuration
@@ -52,6 +58,7 @@ if (useRemotePostgres)
 
         main.WithReference(gitcgnetcorddbConnectionString);
         matchTracker.WithReference(gitcgnetcorddbConnectionString);
+        internalApi.WithReference(gitcgnetcorddbConnectionString);
     }
 }
 else
@@ -75,6 +82,7 @@ else
 
     main.WithReference(gitcgnetcorddb).WaitFor(gitcgnetcorddb);
     matchTracker.WithReference(gitcgnetcorddb).WaitFor(gitcgnetcorddb);
+    internalApi.WithReference(gitcgnetcorddb).WaitFor(gitcgnetcorddb);
 }
 
 builder.Build().Run();

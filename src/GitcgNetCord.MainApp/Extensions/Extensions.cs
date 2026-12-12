@@ -110,25 +110,21 @@ public static class Extensions
         services.AddScoped<ActiveHoyolabAccountService>();
         services.AddScoped<DiscordCardCodeChannelService>();
         services.AddScoped<DiscordGuildConfigService>();
-        services.AddScoped<DiscordDailyReportService>();
-        services.AddScoped<DailyReportDeliveryService>();
-        services.AddScoped<DailySnapshotProcessor>();
         services.AddScoped<DiscordUserService>();
         services.AddScoped<HoyolabAccountService>();
         services.AddScoped<HoyolabWebAuthSessionStore>();
         services.AddScoped<IHoyolabLinkNotifier, DiscordHoyolabLinkNotifier>();
         services.AddScoped<HoyolabWebAuthCompletionService>();
         services.AddScoped<HoyolabWebAuthWorkflowService>();
-        services.AddScoped<CardSnapshotService>();
         services.AddScoped<GameVersionService>();
         services.AddScoped<UserDashboardService>();
+        services.AddDailyReportCoreServices();
         services.AddMatchTrackingCoreServices();
         services.AddSingleton<BotOperatorAuthorizationService>();
         services.AddScoped<CardSnapshotAutocompleteProvider>();
         services.AddScoped<HoyolabAccountAutocompleteProvider>();
         services.AddScoped<CharacterAutocompleteProvider>();
         services.AddScoped<MatchTypeAutocompleteProvider>();
-        services.AddSingleton<ICardStatsCalculator, CardStatsCalculator>();
         services.AddHostedService<VersionSnapshotWorker>();
         services.AddHostedService<DailySnapshotWorker>();
 
