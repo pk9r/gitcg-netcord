@@ -10,7 +10,15 @@ public record ToggleMatchStatsResult(
     bool Found,
     bool Authorized,
     bool IsWhitelisted,
-    TrackedMatch? Match
+    TrackedMatch? Match,
+    bool IsToggleable = true
+);
+
+public record MatchNotificationContext(
+    bool IsCurrentWinStreak,
+    int CurrentStreakCount,
+    int TodayWins,
+    int TodayLosses
 );
 
 public record CharacterTrackedStat(
@@ -93,7 +101,8 @@ public record TrackedMatchStatsSummary(
 
 public class TrackedMatchService(
     AppDbContext dbContext,
-    TimeProvider? timeProvider = null
+    TimeProvider? timeProvider = null,
+    MatchTypeWhitelistFilter? whitelistFilter = null
 )
 {
     public async Task<TrackedMatch> RecordMatchAsync(
@@ -185,13 +194,71 @@ public class TrackedMatchService(
 
         if (!match.IsWhitelistedMode)
         {
-            return new ToggleMatchStatsResult(Found: true, Authorized: true, IsWhitelisted: false, Match: match);
+            return new ToggleMatchStatsResult(Found: true, Authorized: true, IsWhitelisted: false, Match: match, IsToggleable: false);
+        }
+
+        var isToggleable = whitelistFilter?.IsToggleable(match.MatchType)
+            ?? string.Equals(match.MatchType?.Trim(), "Teammate Invitation", StringComparison.OrdinalIgnoreCase);
+
+        if (!isToggleable)
+        {
+            return new ToggleMatchStatsResult(Found: true, Authorized: true, IsWhitelisted: true, Match: match, IsToggleable: false);
         }
 
         match.IsStatsIncluded = !match.IsStatsIncluded;
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return new ToggleMatchStatsResult(Found: true, Authorized: true, IsWhitelisted: true, Match: match);
+        return new ToggleMatchStatsResult(Found: true, Authorized: true, IsWhitelisted: true, Match: match, IsToggleable: true);
+    }
+
+    public async Task<MatchNotificationContext> GetNotificationContextAsync(
+        string gameUid,
+        string region,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var rows = await dbContext.TrackedMatches
+            .AsNoTracking()
+            .Where(x => x.GameUid == gameUid && x.IsStatsIncluded)
+            .OrderBy(x => x.MatchTimeUtc)
+            .ThenBy(x => x.CreatedAt)
+            .Select(x => new { x.MatchTimeUtc, x.IsWin })
+            .ToListAsync(cancellationToken);
+
+        if (rows.Count == 0)
+            return new MatchNotificationContext(false, 0, 0, 0);
+
+        var offset = ServerTimeUtils.GetServerUtcOffset(region);
+        var todayGameDate = ((timeProvider ?? TimeProvider.System).GetUtcNow().ToOffset(offset) - TimeSpan.FromHours(4)).Date;
+
+        var todayWins = 0;
+        var todayLosses = 0;
+        foreach (var row in rows)
+        {
+            if ((row.MatchTimeUtc.ToOffset(offset) - TimeSpan.FromHours(4)).Date != todayGameDate)
+                continue;
+
+            if (row.IsWin)
+                todayWins++;
+            else
+                todayLosses++;
+        }
+
+        var lastWin = rows[^1].IsWin;
+        var streakCount = 0;
+        for (var i = rows.Count - 1; i >= 0; i--)
+        {
+            if (rows[i].IsWin != lastWin)
+                break;
+            streakCount++;
+        }
+
+        return new MatchNotificationContext(
+            IsCurrentWinStreak: lastWin,
+            CurrentStreakCount: streakCount,
+            TodayWins: todayWins,
+            TodayLosses: todayLosses
+        );
     }
 
     public static bool TryParseMinGames(

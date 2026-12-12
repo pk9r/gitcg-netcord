@@ -100,3 +100,27 @@ jobs:
           jq -e '[.Endpoints[] | select(.Route == "_framework/blazor.web.js")] | length > 0' /tmp/mainapp-smoke/endpoints.json >/dev/null
           jq -e '[.Endpoints[] | select(.Route | test("^_framework/blazor\\.web\\.[A-Za-z0-9]+\\.js$"))] | length > 0' /tmp/mainapp-smoke/endpoints.json >/dev/null
           echo "Verified _framework/blazor.web.js and fingerprinted endpoint in published container."
+
+      - name: Build MatchTracker Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: src/GitcgNetCord.MatchTracker/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: gitcg-netcord-matchtracker:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+
+      - name: Verify published MatchTracker and SkiaSharp assets in container
+        run: |
+          set -euo pipefail
+          container_id=$(docker create gitcg-netcord-matchtracker:smoke)
+          trap 'docker rm -f "$container_id" >/dev/null 2>&1 || true' EXIT
+
+          container_files=$(docker export "$container_id" | tar -t)
+          echo "$container_files" | grep -qx 'app/GitcgNetCord.MatchTracker.dll'
+          echo "$container_files" | grep -qx 'app/GitcgSkia.dll'
+          echo "$container_files" | grep -q '^app/.*libSkiaSharp\.so$'
+          echo "Verified MatchTracker, GitcgSkia, and native libSkiaSharp.so in published container."

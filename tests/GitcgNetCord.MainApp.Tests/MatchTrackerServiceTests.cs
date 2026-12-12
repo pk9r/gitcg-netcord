@@ -7,6 +7,7 @@ using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.MainApp.Infrastructure;
 using GitcgNetCord.MatchTracker;
+using GitcgSharp.Shared.ImageCreators.MatchTracking.Abstractions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -119,6 +120,7 @@ public class MatchTrackerServiceTests
 
         Assert.NotNull(app.Services.GetService<RestClient>());
         Assert.NotNull(app.Services.GetService<IMatchNotificationSender>());
+        Assert.NotNull(app.Services.GetService<IMatchCardImageCreator>());
         Assert.Null(app.Services.GetService<GatewayClient>());
 
         var hostedServices = app.Services.GetServices<IHostedService>().ToList();

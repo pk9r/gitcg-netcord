@@ -2,6 +2,7 @@ using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MatchTracker;
+using GitcgSkia.Extensions;
 using NetCord.Hosting.Rest;
 
 var app = MatchTrackerHost.Build(args);
@@ -42,6 +43,8 @@ namespace GitcgNetCord.MatchTracker
             {
                 options.Token ??= builder.Configuration["Token"];
             });
+            builder.Services.AddHttpClient();
+            builder.Services.AddGitcgSkia();
             builder.Services.AddHoyolabCoreServices();
             builder.Services.AddMatchTrackingCoreServices();
             builder.Services.AddHostedService<MatchTrackingWorker>();

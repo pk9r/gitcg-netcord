@@ -76,14 +76,19 @@ internal static class CardStatsSkiaHelpers
     public static string FormatShortWinRate(float winRate)
         => winRate.ToString("0.0%", CultureInfo.InvariantCulture);
 
-    public static async Task<LoadedCardIcons> LoadDistinctIconsAsync(
+    public static Task<LoadedCardIcons> LoadDistinctIconsAsync(
         ImageCacheService imageCacheService,
         IEnumerable<CardStatRenderItem> items,
         CancellationToken cancellationToken = default
+    ) => LoadDistinctIconsAsync(imageCacheService, items.Select(x => x.IconUrl), cancellationToken);
+
+    public static async Task<LoadedCardIcons> LoadDistinctIconsAsync(
+        ImageCacheService imageCacheService,
+        IEnumerable<string> iconUrls,
+        CancellationToken cancellationToken = default
     )
     {
-        var distinctUrls = items
-            .Select(x => x.IconUrl)
+        var distinctUrls = iconUrls
             .Where(url => !string.IsNullOrWhiteSpace(url))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
@@ -435,7 +440,7 @@ internal static class CardStatsSkiaHelpers
         return headerRect.Bottom;
     }
 
-    private static void DrawKpiMiniCard(
+    internal static void DrawKpiMiniCard(
         SKCanvas canvas,
         SKRect rect,
         string label,
@@ -454,7 +459,7 @@ internal static class CardStatsSkiaHelpers
         canvas.DrawText(value, rect.Left + 14f, rect.Top + 41f, SKTextAlign.Left, valueFont, valPaint);
     }
 
-    private static void DrawWinRateDonut(
+    internal static void DrawWinRateDonut(
         SKCanvas canvas,
         float cx,
         float cy,

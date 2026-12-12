@@ -98,5 +98,15 @@ public static class HoyolabGcgModule
             customId: MatchNotificationDeliveryService.ToggleStatsCustomId,
             handler: TcgTrackToggleComponentInteraction.ToggleAsync
         );
+
+        host.AddComponentInteraction<ButtonInteractionContext>(
+            customId: TcgTrackStatsComponentInteraction.TabCustomId,
+            handler: TcgTrackStatsComponentInteraction.SwitchTabAsync
+        );
+
+        host.AddComponentInteraction<ButtonInteractionContext>(
+            customId: TcgTrackStatsComponentInteraction.RangeCustomId,
+            handler: TcgTrackStatsComponentInteraction.SwitchRangeAsync
+        );
     }
 }
