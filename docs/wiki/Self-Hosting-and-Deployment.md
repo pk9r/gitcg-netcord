@@ -79,6 +79,10 @@ Configuration is loaded using standard ASP.NET Core configuration providers (env
 | `HoyolabWebAuth__MaxLoginAttemptsPerSession` | Optional maximum login/OTP verification attempts per single-use link (`1`–`20`, default `5`, `bot` only). |
 | `HoyolabWebAuth__UserRateLimitMaxAttempts` | Optional per-Discord-user web login attempt limit within the rate-limit window (`1`–`100`, default `10`, `bot` only). |
 | `HoyolabWebAuth__UserRateLimitWindowMinutes` | Optional per-Discord-user rate-limit window in minutes (`1`–`120`, default `10`, `bot` only). |
+| `ForwardedHeaders__TrustPrivateNetworks` | Optional boolean (`true`/`false`, default `true`, `bot` only). Trusts private/Docker subnets (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) in addition to loopback defaults; set to `false` for strict allowlist mode. |
+| `ForwardedHeaders__KnownIPNetworks__0` *(and `__1`, ...)* | Optional explicit trusted reverse-proxy CIDR ranges (`bot` only, e.g., `172.18.0.0/16`). Validated at startup. |
+| `ForwardedHeaders__KnownProxies__0` *(and `__1`, ...)* | Optional explicit trusted reverse-proxy IP addresses (`bot` only, e.g., `172.18.0.2`). Validated at startup. |
+| `ForwardedHeaders__ForwardLimit` | Optional maximum number of proxy hops processed from `X-Forwarded-For` (`>= 1`, default `1`, `bot` only). Increase for multi-hop trusted proxy chains. |
 
 *(Note: Auto-decoding card-code channels are persisted in PostgreSQL and managed dynamically per server via `/server cardcode add|remove|list`; `CardCodeModuleOptions:CardCodeChannels` is obsolete and unused.)*
 
@@ -168,6 +172,9 @@ services:
 - **Reverse proxy & Blazor WebSocket forwarding (when `HoyolabWebAuth__PublicBaseUrl` is set).**
   The `/auth/hoyolab` page runs on Blazor Interactive Server with Fluent UI static assets and maintains a SignalR circuit over `/_blazor`:
   - Configure your reverse proxy (Nginx, Caddy, Cloudflare Tunnel, Tailscale Serve, etc.) to terminate HTTPS and forward `X-Forwarded-For` and `X-Forwarded-Proto` (`Program.cs` enables `UseForwardedHeaders()`).
+  - By default (`ForwardedHeaders__TrustPrivateNetworks=true`), `MainApp` preserves loopback defaults and trusts private/Docker bridge networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) with `ForwardLimit=1`, so containerized reverse proxies on Docker bridge networks preserve per-client `"hoyolab-web-auth"` rate-limit buckets and `HTTPS` scheme detection (`Request.IsHttps` / `Secure` antiforgery cookies) automatically.
+  - **Multi-hop proxies**: If traffic passes through multiple trusted proxies before reaching `MainApp`, set `ForwardedHeaders__ForwardLimit` to the trusted hop count (for example, `2`) and add any non-private upstream proxy CIDRs or IPs via `ForwardedHeaders__KnownIPNetworks__0` / `ForwardedHeaders__KnownProxies__0`.
+  - **Strict allowlist mode**: On shared or untrusted private networks, set `ForwardedHeaders__TrustPrivateNetworks=false` and explicitly list only your reverse proxy IPs or CIDRs via `ForwardedHeaders__KnownProxies__0` / `ForwardedHeaders__KnownIPNetworks__0` (loopback defaults remain trusted).
   - Forward WebSocket upgrade headers (`Upgrade` and `Connection: upgrade`) for `/_blazor`, and allow static asset paths needed by the login page (`/auth/hoyolab`, `/_blazor`, `/_framework/`, `/_content/`, `/js/`, `/app.css`, `/GitcgNetCord.MainApp.styles.css`).
   - Keep `/api/*`, `/health`, and `/alive` unexposed on public proxies so internal operational endpoints remain private.
 

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Threading.RateLimiting;
 using GitcgNetCord.MainApp.Commands.Autocompletes;
 using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.Core.Extensions;
@@ -18,8 +20,11 @@ using GitcgNetCord.MainApp.Plugins;
 using GitcgNetCord.MainApp.Plugins.DuelAssistant;
 using GitcgSkia.Extensions;
 using HoyolabHttpClient.Extensions;
-using Microsoft.SemanticKernel;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using Microsoft.SemanticKernel;
 using NetCord;
 using NetCord.Gateway;
 using NetCord.Rest;
@@ -136,6 +141,88 @@ public static class Extensions
 
         services.AddSingleton<DeckEditorContext>();
         services.AddSingleton<GitcgGatewayHandlerContext>();
+    }
+
+    public static IServiceCollection AddForwardedHeadersConfiguration(
+        this IServiceCollection services
+    )
+    {
+        services
+            .AddOptionsWithValidateOnStart<ForwardedProxyOptions>()
+            .BindConfiguration(ForwardedProxyOptions.ConfigurationSectionName)
+            .ValidateDataAnnotations();
+
+        services
+            .AddOptions<ForwardedHeadersOptions>()
+            .Configure<IOptions<ForwardedProxyOptions>>((options, proxyOptionsAccessor) =>
+            {
+                var proxyOptions = proxyOptionsAccessor.Value;
+
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+                options.ForwardLimit = proxyOptions.ForwardLimit;
+
+                // Preserve ASP.NET Core default loopback entries in KnownIPNetworks and KnownProxies.
+                if (proxyOptions.TrustPrivateNetworks)
+                {
+                    foreach (var network in ForwardedProxyOptions.DefaultPrivateNetworks)
+                    {
+                        if (!options.KnownIPNetworks.Contains(network))
+                        {
+                            options.KnownIPNetworks.Add(network);
+                        }
+                    }
+                }
+
+                if (proxyOptions.KnownIPNetworks is not null)
+                {
+                    foreach (var cidr in proxyOptions.KnownIPNetworks)
+                    {
+                        if (System.Net.IPNetwork.TryParse(cidr.Trim(), out var network)
+                            && !options.KnownIPNetworks.Contains(network))
+                        {
+                            options.KnownIPNetworks.Add(network);
+                        }
+                    }
+                }
+
+                if (proxyOptions.KnownProxies is not null)
+                {
+                    foreach (var proxyIp in proxyOptions.KnownProxies)
+                    {
+                        if (IPAddress.TryParse(proxyIp.Trim(), out var address)
+                            && !options.KnownProxies.Contains(address))
+                        {
+                            options.KnownProxies.Add(address);
+                        }
+                    }
+                }
+            });
+
+        return services;
+    }
+
+    public static IServiceCollection AddHoyolabWebAuthRateLimiter(
+        this IServiceCollection services
+    )
+    {
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy("hoyolab-web-auth", httpContext =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 20,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    }
+                )
+            );
+        });
+
+        return services;
     }
 
     public static TBuilder AddOpenAiServices<TBuilder>(
