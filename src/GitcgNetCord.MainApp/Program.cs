@@ -1,16 +1,11 @@
-using System.Net;
-using System.Threading.RateLimiting;
 using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp;
 using GitcgNetCord.MainApp.Components;
-using GitcgNetCord.MainApp.Configuration;
 using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.MainApp.Infrastructure;
 using HoyolabHttpClient.Configuration;
-using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.FluentUI.AspNetCore.Components;
@@ -82,42 +77,8 @@ namespace GitcgNetCord.MainApp
 
             builder.Services.AddHoyolabServices(builder.Environment);
             builder.Services.AddAppServices(isHeadless);
-
-            var trustAllProxies = builder.Configuration.GetValue<bool>("ForwardedHeaders:TrustAllProxies");
-            builder.Services.Configure<ForwardedHeadersOptions>(options =>
-            {
-                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-                if (trustAllProxies)
-                {
-                    options.KnownIPNetworks.Clear();
-                    options.KnownProxies.Clear();
-                }
-                else
-                {
-                    // Trust standard private/Docker bridge subnets in addition to default loopback proxies.
-                    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("10.0.0.0"), 8));
-                    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("172.16.0.0"), 12));
-                    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("192.168.0.0"), 16));
-                    options.KnownIPNetworks.Add(new System.Net.IPNetwork(IPAddress.Parse("fc00::"), 7));
-                }
-            });
-
-            builder.Services.AddRateLimiter(options =>
-            {
-                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-                options.AddPolicy("hoyolab-web-auth", httpContext =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                        factory: _ => new FixedWindowRateLimiterOptions
-                        {
-                            PermitLimit = 20,
-                            Window = TimeSpan.FromMinutes(1),
-                            QueueLimit = 0,
-                            AutoReplenishment = true
-                        }
-                    )
-                );
-            });
+            builder.Services.AddForwardedHeadersConfiguration();
+            builder.Services.AddHoyolabWebAuthRateLimiter();
 
             // Add services to the container.
             builder.Services.AddRazorComponents()
