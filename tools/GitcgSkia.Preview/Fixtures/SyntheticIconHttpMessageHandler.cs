@@ -137,7 +137,7 @@ public sealed class SyntheticIconHttpMessageHandler : HttpMessageHandler
         var bannerHeight = isSquareAvatar ? 26f : 38f;
         canvas.DrawRect(8f, bannerTop, width - 16f, bannerHeight, textBgPaint);
 
-        var baselineY = bannerTop + bannerHeight / 2f + (isSquareAvatar ? 5.5f : 7.5f);
+        var baselineY = bannerTop + (bannerHeight / 2f) + (isSquareAvatar ? 5.5f : 7.5f);
         canvas.DrawText(label, width / 2f, baselineY, SKTextAlign.Center, font, textPaint);
     }
 

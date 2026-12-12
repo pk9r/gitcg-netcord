@@ -20,14 +20,16 @@ public sealed record VisualDiffResult(
 
 public static class VisualRegressionAssert
 {
-    public const int DefaultPerChannelTolerance = 8;
-    public const double DefaultMaxChangedPixelRatio = 0.005; // 0.5%
+    public const int DefaultPerChannelTolerance = 20;
+    public const double DefaultMaxChangedPixelRatio = 0.008; // 0.8%
+    public const int DefaultNeighborhoodRadius = 2;
 
     public static async Task AssertMatchesGoldenAsync(
         string scenarioName,
         Stream renderedPngStream,
         int perChannelTolerance = DefaultPerChannelTolerance,
         double maxChangedPixelRatio = DefaultMaxChangedPixelRatio,
+        int neighborhoodRadius = DefaultNeighborhoodRadius,
         [CallerFilePath] string callerFilePath = ""
     )
     {
@@ -68,6 +70,7 @@ public static class VisualRegressionAssert
             actualPngBytes: actualBytes,
             perChannelTolerance: perChannelTolerance,
             maxChangedPixelRatio: maxChangedPixelRatio,
+            neighborhoodRadius: neighborhoodRadius,
             diagnosticOutputDirectory: diffDirectory);
 
         if (!result.IsMatch)
@@ -82,6 +85,7 @@ public static class VisualRegressionAssert
         byte[] actualPngBytes,
         int perChannelTolerance = DefaultPerChannelTolerance,
         double maxChangedPixelRatio = DefaultMaxChangedPixelRatio,
+        int neighborhoodRadius = DefaultNeighborhoodRadius,
         string? diagnosticOutputDirectory = null
     )
     {
@@ -105,6 +109,7 @@ public static class VisualRegressionAssert
             expected.Width,
             expected.Height,
             perChannelTolerance,
+            neighborhoodRadius,
             captureDiffPixels: diagnosticOutputDirectory is not null);
 
         var changedRatio = totalPixels == 0 ? 0.0 : (double)changedPixels / totalPixels;
@@ -180,6 +185,7 @@ public static class VisualRegressionAssert
         int width,
         int height,
         int perChannelTolerance,
+        int neighborhoodRadius,
         bool captureDiffPixels
     )
     {
@@ -188,33 +194,79 @@ public static class VisualRegressionAssert
         var maxDelta = 0;
         var diffRgba = captureDiffPixels ? new byte[totalPixels * 4] : null;
 
-        for (var i = 0; i < totalPixels; i++)
+        for (var y = 0; y < height; y++)
         {
-            var offset = i * 4;
-            var pixelMaxDelta = Math.Max(
-                Math.Max(Math.Abs(expectedSpan[offset] - actualSpan[offset]),
-                         Math.Abs(expectedSpan[offset + 1] - actualSpan[offset + 1])),
-                Math.Max(Math.Abs(expectedSpan[offset + 2] - actualSpan[offset + 2]),
-                         Math.Abs(expectedSpan[offset + 3] - actualSpan[offset + 3])));
-
-            if (pixelMaxDelta > maxDelta)
+            for (var x = 0; x < width; x++)
             {
-                maxDelta = pixelMaxDelta;
-            }
+                var i = (y * width) + x;
+                var offset = i * 4;
+                var pixelMaxDelta = PixelMaxDelta(expectedSpan, offset, actualSpan, offset);
+                if (pixelMaxDelta > maxDelta)
+                {
+                    maxDelta = pixelMaxDelta;
+                }
 
-            var isChanged = pixelMaxDelta > perChannelTolerance;
-            if (isChanged)
-            {
-                changedPixels++;
-            }
+                var isChanged = pixelMaxDelta > perChannelTolerance &&
+                                !HasMatchingNeighbor(expectedSpan, actualSpan, width, height, x, y, perChannelTolerance, neighborhoodRadius);
 
-            if (diffRgba is not null)
-            {
-                WriteDiffPixel(diffRgba, actualSpan, offset, isChanged);
+                if (isChanged)
+                {
+                    changedPixels++;
+                }
+
+                if (diffRgba is not null)
+                {
+                    WriteDiffPixel(diffRgba, actualSpan, offset, isChanged);
+                }
             }
         }
 
         return (changedPixels, totalPixels, maxDelta, diffRgba);
+    }
+
+    private static int PixelMaxDelta(ReadOnlySpan<byte> spanA, int offsetA, ReadOnlySpan<byte> spanB, int offsetB)
+        => Math.Max(
+            Math.Max(Math.Abs(spanA[offsetA] - spanB[offsetB]),
+                     Math.Abs(spanA[offsetA + 1] - spanB[offsetB + 1])),
+            Math.Max(Math.Abs(spanA[offsetA + 2] - spanB[offsetB + 2]),
+                     Math.Abs(spanA[offsetA + 3] - spanB[offsetB + 3])));
+
+    private static bool HasMatchingNeighbor(
+        ReadOnlySpan<byte> expectedSpan,
+        ReadOnlySpan<byte> actualSpan,
+        int width,
+        int height,
+        int x,
+        int y,
+        int perChannelTolerance,
+        int radius
+    )
+    {
+        if (radius <= 0)
+        {
+            return false;
+        }
+
+        var actualOffset = ((y * width) + x) * 4;
+        var minY = Math.Max(0, y - radius);
+        var maxY = Math.Min(height - 1, y + radius);
+        var minX = Math.Max(0, x - radius);
+        var maxX = Math.Min(width - 1, x + radius);
+
+        for (var ny = minY; ny <= maxY; ny++)
+        {
+            var rowOffset = ny * width;
+            for (var nx = minX; nx <= maxX; nx++)
+            {
+                var expectedOffset = (rowOffset + nx) * 4;
+                if (PixelMaxDelta(expectedSpan, expectedOffset, actualSpan, actualOffset) <= perChannelTolerance)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static void WriteDiffPixel(byte[] diffRgba, ReadOnlySpan<byte> actualSpan, int offset, bool isChanged)

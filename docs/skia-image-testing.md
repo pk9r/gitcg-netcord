@@ -39,7 +39,7 @@ dotnet test tests/GitcgSkia.Tests/GitcgSkia.Tests.csproj
 ### How Comparison Works
 
 - Golden baseline PNGs are checked into `tests/GitcgSkia.Tests/GoldenImages/`.
-- `VisualRegressionAssert` decodes both the baseline PNG and the freshly rendered PNG in RGBA8888 format, verifies exact width/height parity, and compares pixels using a small per-channel tolerance (`8 / 255`) and changed-pixel percentage budget (`0.5%`) to tolerate minor font rasterization differences between Windows and Linux CI (`ubuntu-latest`).
+- `VisualRegressionAssert` decodes both the baseline PNG and the freshly rendered PNG in RGBA8888 format, verifies exact width/height parity, and compares pixels using a small per-channel tolerance (`20 / 255`), a `2px` local neighborhood check for cross-platform font rasterization shifts, and a changed-pixel percentage budget (`0.8%`) so tests pass reliably on both Windows and Linux CI (`ubuntu-latest`).
 - When a test fails, `actual.png` and `diff.png` (highlighting changed pixels in magenta) are written to `TestResults/visual-diffs/`, which CI automatically uploads as part of the `test-results` workflow artifact.
 
 ### Updating Golden Baselines

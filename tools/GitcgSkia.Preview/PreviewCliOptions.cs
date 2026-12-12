@@ -28,112 +28,129 @@ public sealed record PreviewCliOptions(
             "gitcg-skia-preview",
             "cache");
 
+    private sealed class ParseState
+    {
+        public HashSet<string> Creators { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public string OutputDirectory { get; set; } = Path.Combine(Directory.GetCurrentDirectory(), "preview-output");
+        public bool OpenBrowser { get; set; }
+        public string? LiveSharingCode { get; set; }
+        public string Language { get; set; } = "en-us";
+        public string CacheDirectory { get; set; } = DefaultCacheDirectory;
+        public bool ShowHelp { get; set; }
+    }
+
     public static (PreviewCliOptions? Options, string? Error) Parse(string[] args)
     {
-        var creators = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var outputDir = Path.Combine(Directory.GetCurrentDirectory(), "preview-output");
-        var openBrowser = false;
-        string? liveCode = null;
-        var lang = "en-us";
-        var cacheDir = DefaultCacheDirectory;
-        var showHelp = false;
+        var state = new ParseState();
 
         for (var i = 0; i < args.Length; i++)
         {
-            var arg = args[i];
-            switch (arg)
+            var error = ProcessArgument(args, ref i, state);
+            if (error is not null)
             {
-                case "-h":
-                case "--help":
-                    showHelp = true;
-                    break;
-
-                case "--open":
-                    openBrowser = true;
-                    break;
-
-                case "--creator":
-                case "-c":
-                    if (!TryReadValue(args, ref i, arg, out var creatorRaw, out var creatorErr))
-                        return (null, creatorErr);
-                    if (!TryAddCreators(creatorRaw, creators, out var invalidCreatorErr))
-                        return (null, invalidCreatorErr);
-                    break;
-
-                case "--out":
-                case "-o":
-                    if (!TryReadValue(args, ref i, arg, out var outVal, out var outErr))
-                        return (null, outErr);
-                    outputDir = Path.GetFullPath(outVal);
-                    break;
-
-                case "--live":
-                    if (!TryReadValue(args, ref i, arg, out var codeVal, out var codeErr))
-                        return (null, codeErr);
-                    liveCode = codeVal.Trim();
-                    break;
-
-                case "--lang":
-                    if (!TryReadValue(args, ref i, arg, out var langVal, out var langErr))
-                        return (null, langErr);
-                    lang = langVal.Trim();
-                    break;
-
-                case "--cache-dir":
-                    if (!TryReadValue(args, ref i, arg, out var cacheVal, out var cacheErr))
-                        return (null, cacheErr);
-                    cacheDir = Path.GetFullPath(cacheVal);
-                    break;
-
-                default:
-                    return (null, $"Unknown argument '{arg}'. Use --help for usage information.");
+                return (null, error);
             }
         }
 
-        if (liveCode is not null && liveCode.Length != SharedConstants.SharingCodeLength)
+        return FinalizeOptions(state);
+    }
+
+    private static string? ProcessArgument(string[] args, ref int index, ParseState state)
+    {
+        var arg = args[index];
+        if (arg is "-h" or "--help")
         {
-            return (null,
-                $"Sharing code must be exactly {SharedConstants.SharingCodeLength} characters long (got {liveCode.Length}).");
+            state.ShowHelp = true;
+            return null;
         }
 
-        if (creators.Count == 0 || creators.Contains("all"))
+        if (arg == "--open")
         {
-            creators.Clear();
-            creators.Add("all");
+            state.OpenBrowser = true;
+            return null;
+        }
+
+        if (!TryReadValue(args, ref index, arg, out var value, out var valueErr))
+        {
+            return valueErr;
+        }
+
+        return ApplyValueOption(arg, value, state);
+    }
+
+    private static string? ApplyValueOption(string flag, string value, ParseState state) => flag switch
+    {
+        "--creator" or "-c" => TryAddCreators(value, state.Creators),
+        "--out" or "-o" => SetPath(() => state.OutputDirectory = Path.GetFullPath(value)),
+        "--live" => SetValue(() => state.LiveSharingCode = value.Trim()),
+        "--lang" => SetValue(() => state.Language = value.Trim()),
+        "--cache-dir" => SetPath(() => state.CacheDirectory = Path.GetFullPath(value)),
+        _ => $"Unknown argument '{flag}'. Use --help for usage information."
+    };
+
+    private static string? SetPath(Action assign)
+    {
+        assign();
+        return null;
+    }
+
+    private static string? SetValue(Action assign)
+    {
+        assign();
+        return null;
+    }
+
+    private static (PreviewCliOptions? Options, string? Error) FinalizeOptions(ParseState state)
+    {
+        if (state.LiveSharingCode is not null && state.LiveSharingCode.Length != SharedConstants.SharingCodeLength)
+        {
+            return (null,
+                $"Sharing code must be exactly {SharedConstants.SharingCodeLength} characters long (got {state.LiveSharingCode.Length}).");
+        }
+
+        if (state.Creators.Count == 0 || state.Creators.Contains("all"))
+        {
+            state.Creators.Clear();
+            state.Creators.Add("all");
         }
 
         return (new PreviewCliOptions(
-            Creators: creators,
-            OutputDirectory: outputDir,
-            OpenBrowser: openBrowser,
-            LiveSharingCode: liveCode,
-            Language: lang,
-            CacheDirectory: cacheDir,
-            ShowHelp: showHelp), null);
+            Creators: state.Creators,
+            OutputDirectory: state.OutputDirectory,
+            OpenBrowser: state.OpenBrowser,
+            LiveSharingCode: state.LiveSharingCode,
+            Language: state.Language,
+            CacheDirectory: state.CacheDirectory,
+            ShowHelp: state.ShowHelp), null);
     }
 
     public bool IncludesCreator(string creatorKey)
         => Creators.Contains("all") || Creators.Contains(creatorKey);
 
-    private static bool TryAddCreators(string raw, HashSet<string> creators, out string? error)
+    private static string? TryAddCreators(string raw, HashSet<string> creators)
     {
         foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!ValidCreators.Contains(part))
             {
-                error = $"Unknown creator '{part}'. Valid values: {string.Join(", ", ValidCreators)}.";
-                return false;
+                return $"Unknown creator '{part}'. Valid values: {string.Join(", ", ValidCreators)}.";
             }
 
             creators.Add(part.ToLowerInvariant());
         }
 
-        error = null;
-        return true;
+        return null;
     }
 
     private static bool TryReadValue(string[] args, ref int index, string flag, out string value, out string? error)
     {
+        if (!IsKnownValueFlag(flag))
+        {
+            value = string.Empty;
+            error = $"Unknown argument '{flag}'. Use --help for usage information.";
+            return false;
+        }
+
         if (index + 1 >= args.Length || string.IsNullOrWhiteSpace(args[index + 1]))
         {
             value = string.Empty;
@@ -146,6 +163,9 @@ public sealed record PreviewCliOptions(
         error = null;
         return true;
     }
+
+    private static bool IsKnownValueFlag(string flag)
+        => flag is "--creator" or "-c" or "--out" or "-o" or "--live" or "--lang" or "--cache-dir";
 
     public static string GetUsageText() =>
         """
