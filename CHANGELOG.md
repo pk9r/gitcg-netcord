@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-13
+
+*(Accompanied by the coordinated standalone MatchTracker release **`tracker-v1.2.0`** and the inaugural standalone InternalApi release **`internal-api-v1.0.0`**.)*
+
+### Breaking Changes
+
+- **Daily Report Trigger API Extracted from `MainApp` into Standalone `GitcgNetCord.InternalApi` (`internal-api-v1.0.0`)**:
+  - Removed `DailyReportEndpoints` (`POST /api/reports/daily/trigger`) and OpenAPI/Scalar registration from `GitcgNetCord.MainApp` (`Program.cs`), moving them into a dedicated Gateway-free HTTP service (`src/GitcgNetCord.InternalApi`, `InternalApiHost.Build`).
+  - Self-hosted deployments and external schedulers calling `POST /api/reports/daily/trigger` MUST deploy the new `ghcr.io/pk9r/gitcg-netcord-internal-api` container (`internal-api-v1.0.0` / `:latest`) on a private/internal network (`127.0.0.1` or internal Docker network) alongside `MainApp` (`release-v3.4.0`), sharing PostgreSQL, Redis, and `Discord:Token` / OpenBao configuration. (`DailySnapshotWorker` and `VersionSnapshotWorker` remain in `MainApp`.)
+
+### Upgrade & Migration Notes
+
+- **No Database Migrations Required**: `v3.4.0` introduces no database schema changes and requires no new EF Core migrations (`dotnet ef migrations has-pending-model-changes` reports zero pending changes).
+- **Coordinated Multi-Service Upgrade (`release-v3.4.0`, `tracker-v1.2.0`, `internal-api-v1.0.0`)**:
+  - Upgrade `GitcgNetCord.MainApp` (`release-v3.4.0`) and `GitcgNetCord.MatchTracker` (`tracker-v1.2.0`) together so real-time match notifications include the new SkiaSharp match cards and Today's W-L / Streak context (`GitcgSkia` and `GitcgSharp.Shared` are now bundled in the `MatchTracker` image).
+  - Deploy `GitcgNetCord.InternalApi` (`internal-api-v1.0.0`) if your environment triggers daily reports via `POST /api/reports/daily/trigger`. See [`docs/wiki/Self-Hosting-and-Deployment.md`](docs/wiki/Self-Hosting-and-Deployment.md).
+
+### Added
+
+- **Interactive `/tcg-track stats` & Skia Match-Tracker Reports (`improve-match-tracker-reports`, `tracker-v1.2.0`)**:
+  - Added `IMatchCardImageCreator` / `MatchCardRenderData` and `IMatchStatsOverviewImageCreator` / `MatchStatsOverviewRenderData` in `GitcgSharp.Shared`, implemented by `MatchCardImageCreator` and `MatchStatsOverviewImageCreator` in `GitcgSkia` with deterministic native object disposal, offline preview scenarios (`match-card`, `match-stats`), and golden visual regression baselines in `tests/GitcgSkia.Tests/`.
+  - Consolidated `/tcg-track stats` (`TcgTrackSlashCommand`, `TcgTrackStatsComponentInteraction`) into a single public interactive message with invoker-scoped `Overview` | `Lineups` | `Characters` | `Matchups` tabs and `7d` | `30d` | `All` timeframe buttons backed by `IDistributedCache`, attaching the Skia overview PNG on `Overview` (with text-embed fallback) and showing character names alongside emojis in lineup rankings.
+  - Upgraded `MatchNotificationDeliveryService` and `MatchTrackingProcessor` in `GitcgNetCord.MatchTracker` (`AddHttpClient()`, `AddGitcgSkia()`, updated `Dockerfile`) to render Skia match cards alongside a compact **Current Streak** and **Today's W-L** (`04:00 AM` server reset boundary via `TrackedMatchService.GetNotificationContextAsync`) embed, with clean text-embed fallback.
+  - Updated bilingual player wiki guides (`docs/wiki/TCG-Match-Tracking.md`, `docs/wiki/TCG-Match-Tracking-vi.md`).
+- **Standalone InternalApi Service (`separate-internal-api`, `internal-api-v1.0.0`)**:
+  - Extracted shared daily snapshot and report delivery services (`CardSnapshotService`, `ICardStatsCalculator`/`CardStatsCalculator`, `DailyReportDeliveryService`, `DailySnapshotProcessor`, `DailyReportModels`, `PeriodicStatsResult`) into `GitcgNetCord.Core` (`AddDailyReportCoreServices()`), migrating `DailyReportDeliveryService` from `GatewayClient` to `NetCord.Rest.RestClient`.
+  - Added `src/GitcgNetCord.InternalApi` (`InternalApiHost.Build` with `AddDiscordRest`, `MapDailyReportEndpoints()`, `Development`-only OpenAPI/Scalar at `/openapi/v1.json` and `/scalar/v1`, `/health`, and `/alive`), wired `internal-api` into `src/AppHost/AppHost.cs` and `GitcgNetCord.slnx`, and added `src/GitcgNetCord.InternalApi/Dockerfile` plus `.github/workflows/internal-api-release.yml` (`internal-api-v*` -> `ghcr.io/pk9r/gitcg-netcord-internal-api`).
+- **Standalone Skia Preview CLI & Golden Visual Regression Tests (`skia-image-preview`)**:
+  - Added `tools/GitcgSkia.Preview` (registered in `GitcgNetCord.slnx`) to render `Simplest`, `GameBackground`, `Genshincards`, `Dashboard`, `Charts`, `match-card`, and `match-stats` PNGs plus a self-contained `index.html` gallery locally without PostgreSQL, Redis, Aspire, or Discord credentials (`--creator`, `--out`, `--open`, `--live`, `DiskCachingHttpMessageHandler`, `DeckRenderFixtures`, `CardStatsRenderFixtures`, `SyntheticIconHttpMessageHandler`).
+  - Added tolerant golden-image visual regression tests (`VisualRegressionAssert`, `VisualRegressionTests`, `VisualRegressionAssertTests`, `FixtureAndPreviewToolTests`, `UPDATE_GOLDEN_IMAGES=1` workflow, `TestResults/visual-diffs/` mismatch artifacts) and documented local preview testing in `docs/skia-image-testing.md`.
+
+### Changed
+
+- **Stats Inclusion Toggle Restriction (`improve-match-tracker-reports`)**:
+  - Added `MatchTrackingOptions.ToggleableMatchTypes` (default `["Teammate Invitation"]`) and `MatchTypeWhitelistFilter.IsToggleable`, hiding `ttrk-toggle` on random matchmaking modes (`Matching Mode`, `Arena of Champions`), enforcing the restriction in `TrackedMatchService.ToggleStatsInclusionAsync` and `TcgTrackToggleComponentInteraction`, and refreshing Today's W-L / Streak in-place when toggled.
+- **CI Container Smoke Checks**:
+  - Added a `docker-smoke` job in `.github/workflows/ci.yml` verifying published Blazor static assets in `MainApp` (`wwwroot/_framework/blazor.web.js` and `GitcgNetCord.MainApp.staticwebassets.endpoints.json`) and SkiaSharp runtime assets in `MatchTracker` (`GitcgSkia.dll` and native `libSkiaSharp.so`).
+
+### Fixed
+
+- **Published Blazor Web Assets (`fix-blazor-web-js-publish`)**:
+  - Added `<RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>` to `src/GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj` and updated `src/GitcgNetCord.MainApp/Components/App.razor` to reference `@Assets["_framework/blazor.web.js"]` so `dotnet restore` before copying `.razor` files in Docker builds preserves fingerprinted Blazor static web assets via `app.MapStaticAssets()`.
+
 ## [3.3.0] - 2026-12-11
 
 ### Upgrade & Migration Notes
@@ -305,7 +348,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial `1.0.0` release (merged `dev` via PR #5).
 
-[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.3.0...dev
+[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.4.0...dev
+[3.4.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.3.0...release-v3.4.0
 [3.3.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.2.0...release-v3.3.0
 [3.2.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.1.0...release-v3.2.0
 [3.1.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.0.0...release-v3.1.0
