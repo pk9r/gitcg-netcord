@@ -72,3 +72,16 @@ The system SHALL enforce rate limits on web authentication attempts and SHALL en
 - **GIVEN** a user submits credentials through the web login page
 - **WHEN** any login or verification step succeeds or fails
 - **THEN** application logs and rendered component state SHALL NOT retain or expose plaintext or encrypted passwords, `ltoken_v2`, or raw `Set-Cookie` values, and the initial HTTP response for `/auth/hoyolab` SHALL include `Cache-Control: no-store`
+
+### Requirement: Published Blazor Framework Asset Availability
+Published `MainApp` build outputs and production container images SHALL include and serve the Blazor framework script (`_framework/blazor.web.js` and its fingerprinted asset variant) so that Interactive Server circuits initialize on `/auth/hoyolab`.
+
+#### Scenario: Containerized publish restores and emits Blazor framework assets
+- **GIVEN** the `MainApp` container image is built using the multi-stage `Dockerfile` where `dotnet restore` executes before full source files are copied
+- **WHEN** the container image is published
+- **THEN** `/app/wwwroot/_framework/blazor.web.js` SHALL exist in the published image and `/app/GitcgNetCord.MainApp.staticwebassets.endpoints.json` SHALL contain endpoint mappings for `_framework/blazor.web.js` and its fingerprinted variant
+
+#### Scenario: Auth page references fingerprinted Blazor script via static asset mapping
+- **GIVEN** a user requests `/auth/hoyolab` from a published `MainApp` instance
+- **WHEN** the HTML document renders
+- **THEN** the rendered script tag SHALL resolve `_framework/blazor.web.js` through the static web asset manifest (`@Assets`) and the static asset endpoint SHALL serve the script successfully without returning `404`
