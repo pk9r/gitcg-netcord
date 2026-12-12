@@ -18,4 +18,9 @@ public class MatchTrackingOptions
         "Arena of Champions",
         "Teammate Invitation"
     ];
+
+    public List<string> ToggleableMatchTypes { get; set; } =
+    [
+        "Teammate Invitation"
+    ];
 }

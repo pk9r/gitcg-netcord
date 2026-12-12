@@ -129,4 +129,19 @@ public class MatchWindowAndWhitelistTests
 
         Assert.Equal(expected, filter.IsWhitelisted(matchType));
     }
+
+    [Theory]
+    [InlineData("Teammate Invitation", true)]
+    [InlineData("teammate invitation", true)]
+    [InlineData("Matching Mode", false)]
+    [InlineData("Arena of Champions", false)]
+    [InlineData("Duel", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void WhitelistFilter_IsToggleable_RestrictsExclusionToToggleableModes(string? matchType, bool expected)
+    {
+        var filter = new MatchTypeWhitelistFilter(Options.Create(new MatchTrackingOptions()));
+
+        Assert.Equal(expected, filter.IsToggleable(matchType));
+    }
 }

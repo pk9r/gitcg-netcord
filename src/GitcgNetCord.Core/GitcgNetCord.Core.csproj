@@ -9,10 +9,12 @@
   <ItemGroup>
     <InternalsVisibleTo Include="GitcgNetCord.MainApp" />
     <InternalsVisibleTo Include="GitcgNetCord.MatchTracker" />
+    <InternalsVisibleTo Include="GitcgNetCord.InternalApi" />
     <InternalsVisibleTo Include="GitcgNetCord.MainApp.Tests" />
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\GitcgSharp.Shared\GitcgSharp.Shared.csproj" />
     <ProjectReference Include="..\HoyolabHttpClient\HoyolabHttpClient.csproj" />
     <ProjectReference Include="..\SharedUtils\SharedUtils.csproj" />
   </ItemGroup>

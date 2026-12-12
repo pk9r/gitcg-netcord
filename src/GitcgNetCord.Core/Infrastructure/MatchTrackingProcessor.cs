@@ -67,7 +67,7 @@ public class MatchTrackingProcessor(
             return new MatchTrackingCycleResult(0, 0, 0, 0);
         }
 
-        var iconMap = await BuildIconToCardIdMapAsync();
+        var (iconMap, roleMetadata) = await BuildCardRoleMapsAsync();
         var emojis = await notificationSender.GetApplicationEmojisMapAsync(cancellationToken);
         var throttleDelay = TimeSpan.FromMilliseconds(Math.Max(0, options.Value.AccountThrottleMs));
 
@@ -137,6 +137,7 @@ public class MatchTrackingProcessor(
                         account,
                         tracked,
                         emojis,
+                        roleMetadata,
                         cancellationToken
                     );
                 }
@@ -163,20 +164,35 @@ public class MatchTrackingProcessor(
         return new MatchTrackingCycleResult(processed, newMatches, delivered, failed);
     }
 
-    private async Task<Dictionary<string, int>> BuildIconToCardIdMapAsync()
+    private async Task<(Dictionary<string, int> IconToCardId, Dictionary<int, MatchCardRoleMetadata> RoleMetadata)> BuildCardRoleMapsAsync()
     {
         try
         {
             var cardRoles = await cardRoleService.GetCardRolesAsync();
-            return cardRoles.Roles
+            var iconToCardId = cardRoles.Roles
                 .Where(x => !string.IsNullOrWhiteSpace(x.Basic.IconSmall))
                 .GroupBy(x => x.Basic.IconSmall)
                 .ToDictionary(g => g.Key, g => g.First().Basic.ItemId);
+
+            var roleMetadata = cardRoles.Roles
+                .Where(x => x.Basic.ItemId > 0)
+                .GroupBy(x => x.Basic.ItemId)
+                .ToDictionary(
+                    g => g.Key,
+                    g =>
+                    {
+                        var first = g.First().Basic;
+                        var icon = !string.IsNullOrWhiteSpace(first.IconSmall) ? first.IconSmall : first.Icon;
+                        return new MatchCardRoleMetadata(first.Name, icon);
+                    }
+                );
+
+            return (iconToCardId, roleMetadata);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Failed to resolve card role icons for match tracking; falling back to empty icon map.");
-            return [];
+            return ([], []);
         }
     }
 }

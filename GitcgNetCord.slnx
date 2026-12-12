@@ -8,6 +8,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/GitcgNetCord.Core/GitcgNetCord.Core.csproj" />
+    <Project Path="src/GitcgNetCord.InternalApi/GitcgNetCord.InternalApi.csproj" />
     <Project Path="src/GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj" />
     <Project Path="src/GitcgNetCord.MatchTracker/GitcgNetCord.MatchTracker.csproj" />
     <Project Path="src/GitcgPainter/GitcgPainter.csproj">
@@ -21,6 +22,9 @@
   <Folder Name="/tests/">
     <Project Path="tests/GitcgNetCord.MainApp.Tests/GitcgNetCord.MainApp.Tests.csproj" />
     <Project Path="tests\GitcgSkia.Tests\GitcgSkia.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/GitcgSkia.Preview/GitcgSkia.Preview.csproj" />
   </Folder>
   <Project Path="src/AppHost/AppHost.csproj" />
   <Project Path="src/ServiceDefaults/ServiceDefaults.csproj" />

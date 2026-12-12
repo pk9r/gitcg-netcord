@@ -61,3 +61,66 @@ jobs:
           path: TestResults/
           retention-days: 7
           if-no-files-found: ignore
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build MainApp Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: src/GitcgNetCord.MainApp/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: gitcg-netcord-mainapp:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+
+      - name: Verify published Blazor static web assets in container
+        run: |
+          set -euo pipefail
+          container_id=$(docker create gitcg-netcord-mainapp:smoke)
+          trap 'docker rm -f "$container_id" >/dev/null 2>&1 || true; rm -rf /tmp/mainapp-smoke' EXIT
+
+          mkdir -p /tmp/mainapp-smoke
+          docker cp "$container_id:/app/wwwroot/_framework/blazor.web.js" /tmp/mainapp-smoke/blazor.web.js
+          docker cp "$container_id:/app/GitcgNetCord.MainApp.staticwebassets.endpoints.json" /tmp/mainapp-smoke/endpoints.json
+
+          test -s /tmp/mainapp-smoke/blazor.web.js
+          jq -e '[.Endpoints[] | select(.Route == "_framework/blazor.web.js")] | length > 0' /tmp/mainapp-smoke/endpoints.json >/dev/null
+          jq -e '[.Endpoints[] | select(.Route | test("^_framework/blazor\\.web\\.[A-Za-z0-9]+\\.js$"))] | length > 0' /tmp/mainapp-smoke/endpoints.json >/dev/null
+          echo "Verified _framework/blazor.web.js and fingerprinted endpoint in published container."
+
+      - name: Build MatchTracker Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: src/GitcgNetCord.MatchTracker/Dockerfile
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: gitcg-netcord-matchtracker:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+
+      - name: Verify published MatchTracker and SkiaSharp assets in container
+        run: |
+          set -euo pipefail
+          container_id=$(docker create gitcg-netcord-matchtracker:smoke)
+          trap 'docker rm -f "$container_id" >/dev/null 2>&1 || true; rm -f /tmp/matchtracker-files.txt' EXIT
+
+          docker export "$container_id" | tar -t > /tmp/matchtracker-files.txt
+          grep -qx 'app/GitcgNetCord.MatchTracker.dll' /tmp/matchtracker-files.txt
+          grep -qx 'app/GitcgSkia.dll' /tmp/matchtracker-files.txt
+          grep -q '^app/.*libSkiaSharp\.so$' /tmp/matchtracker-files.txt
+          echo "Verified MatchTracker, GitcgSkia, and native libSkiaSharp.so in published container."

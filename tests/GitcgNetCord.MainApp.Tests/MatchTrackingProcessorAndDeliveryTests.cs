@@ -11,6 +11,7 @@ using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
+using GitcgSharp.Shared.ImageCreators.MatchTracking.Abstractions;
 using HoyolabHttpClient;
 using HoyolabHttpClient.Configuration;
 using HoyolabHttpClient.Models;
@@ -212,8 +213,188 @@ public class MatchTrackingProcessorAndDeliveryTests
 
         Assert.Contains("Matching Mode", secondEmbed.Title);
         Assert.Contains("Included in tracked statistics", secondEmbed.Fields!.First(f => f.Name == "Statistics").Value);
-        Assert.NotNull(sender.SentMessages[1].Message.Components);
-        Assert.Single(sender.SentMessages[1].Message.Components!);
+        Assert.Null(sender.SentMessages[1].Message.Components);
+        Assert.All(secondEmbed.Fields!, f => Assert.False(string.IsNullOrWhiteSpace(f.Value)));
+    }
+
+    private sealed class StubMatchCardImageCreator(bool shouldThrow = false) : IMatchCardImageCreator
+    {
+        public MatchCardRenderData? LastData { get; private set; }
+
+        public Task<Stream> CreateImageAsync(MatchCardRenderData data, CancellationToken cancellationToken = default)
+        {
+            LastData = data;
+            if (shouldThrow)
+                throw new InvalidOperationException("Simulated render failure");
+
+            return Task.FromResult<Stream>(new MemoryStream([137, 80, 78, 71, 13, 10, 26, 10]));
+        }
+    }
+
+    [Fact]
+    public async Task DeliverMatchNotificationAsync_AttachesMatchCardAndContext_AndRestrictsToggleToTeammate()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var account = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = 1001,
+            HoyolabUserId = "1",
+            Token = "tok",
+            GameRoleId = "800000001",
+            Region = "os_asia",
+            IsMatchTrackingEnabled = true
+        };
+        dbContext.DiscordUsers.Add(new DiscordUser { Id = 1001 });
+        dbContext.HoyolabAccounts.Add(account);
+        dbContext.MatchTrackingDestinations.AddRange(
+            new MatchTrackingDestination
+            {
+                DestinationId = 9001,
+                GuildId = 0,
+                DiscordUserId = 1001,
+                HoyolabAccountId = account.Id,
+                IsEnabled = true
+            },
+            new MatchTrackingDestination
+            {
+                DestinationId = 9002,
+                GuildId = 7777,
+                DiscordUserId = 1001,
+                HoyolabAccountId = account.Id,
+                DestinationType = MatchTrackingDestinationType.Channel,
+                IsEnabled = true
+            }
+        );
+
+        var teammateMatch = new TrackedMatch
+        {
+            Id = Guid.NewGuid(),
+            GameUid = account.GameRoleId,
+            Region = account.Region,
+            GameId = "10",
+            MatchType = "Teammate Invitation",
+            MatchTimeUtc = DateTimeOffset.UtcNow,
+            IsWin = true,
+            SelfName = "Me",
+            OppositeName = "Friend",
+            SelfLineupCardIds = [1101, 1201, 1301],
+            OppositeLineupCardIds = [1101, 1201, 1301],
+            IsWhitelistedMode = true,
+            IsStatsIncluded = true,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        dbContext.TrackedMatches.Add(teammateMatch);
+        await dbContext.SaveChangesAsync();
+
+        var sender = new StubMatchNotificationSender();
+        var cardCreator = new StubMatchCardImageCreator();
+        var whitelistFilter = new MatchTypeWhitelistFilter(Options.Create(new MatchTrackingOptions()));
+        var trackedMatchService = new TrackedMatchService(dbContext, whitelistFilter: whitelistFilter);
+        var delivery = new MatchNotificationDeliveryService(
+            new MatchTrackingDestinationService(dbContext),
+            sender,
+            NullLogger<MatchNotificationDeliveryService>.Instance,
+            trackedMatchService,
+            whitelistFilter,
+            cardCreator
+        );
+
+        var delivered = await delivery.DeliverMatchNotificationAsync(
+            account,
+            teammateMatch,
+            roleMetadata: new Dictionary<int, MatchCardRoleMetadata>
+            {
+                [1101] = new("Ganyu", "https://img/1101.png")
+            }
+        );
+
+        Assert.Equal(2, delivered);
+        Assert.NotNull(cardCreator.LastData);
+        Assert.Equal("Ganyu", cardCreator.LastData!.SelfLineup[0].Name);
+
+        foreach (var (_, msg) in sender.SentMessages)
+        {
+            Assert.NotNull(msg.Attachments);
+            var attachment = Assert.Single(msg.Attachments!);
+            Assert.Equal(MatchNotificationDeliveryService.MatchCardFileName, attachment.FileName);
+
+            var embed = Assert.Single(msg.Embeds!);
+            Assert.Equal($"attachment://{MatchNotificationDeliveryService.MatchCardFileName}", embed.Image?.Url);
+            Assert.Equal("W1", embed.Fields!.First(f => f.Name == "Current Streak").Value);
+            Assert.Equal("1W - 0L", embed.Fields!.First(f => f.Name == "Today's W-L").Value);
+            Assert.NotNull(msg.Components);
+            Assert.Single(msg.Components!);
+        }
+    }
+
+    [Fact]
+    public async Task DeliverMatchNotificationAsync_WhenImageRenderFails_FallsBackToStructuredTextEmbed()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var account = new HoyolabAccount
+        {
+            Id = Guid.NewGuid(),
+            DiscordUserId = 1001,
+            HoyolabUserId = "1",
+            Token = "tok",
+            GameRoleId = "800000001",
+            Region = "os_asia",
+            IsMatchTrackingEnabled = true
+        };
+        dbContext.DiscordUsers.Add(new DiscordUser { Id = 1001 });
+        dbContext.HoyolabAccounts.Add(account);
+        dbContext.MatchTrackingDestinations.Add(new MatchTrackingDestination
+        {
+            DestinationId = 9001,
+            GuildId = 0,
+            DiscordUserId = 1001,
+            HoyolabAccountId = account.Id,
+            IsEnabled = true
+        });
+        var arenaMatch = new TrackedMatch
+        {
+            Id = Guid.NewGuid(),
+            GameUid = account.GameRoleId,
+            Region = account.Region,
+            GameId = "10",
+            MatchType = "Arena of Champions",
+            MatchTimeUtc = DateTimeOffset.UtcNow,
+            IsWin = false,
+            SelfName = "Me",
+            OppositeName = "Opp",
+            SelfLineupCardIds = [1101, 1201, 1301],
+            OppositeLineupCardIds = [1101, 1201, 1301],
+            IsWhitelistedMode = true,
+            IsStatsIncluded = true,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        dbContext.TrackedMatches.Add(arenaMatch);
+        await dbContext.SaveChangesAsync();
+
+        var sender = new StubMatchNotificationSender();
+        var whitelistFilter = new MatchTypeWhitelistFilter(Options.Create(new MatchTrackingOptions()));
+        var trackedMatchService = new TrackedMatchService(dbContext, whitelistFilter: whitelistFilter);
+        var delivery = new MatchNotificationDeliveryService(
+            new MatchTrackingDestinationService(dbContext),
+            sender,
+            NullLogger<MatchNotificationDeliveryService>.Instance,
+            trackedMatchService,
+            whitelistFilter,
+            new StubMatchCardImageCreator(shouldThrow: true)
+        );
+
+        var delivered = await delivery.DeliverMatchNotificationAsync(account, arenaMatch);
+
+        Assert.Equal(1, delivered);
+        var msg = Assert.Single(sender.SentMessages).Message;
+        Assert.Null(msg.Attachments);
+        Assert.Null(msg.Components);
+        var embed = Assert.Single(msg.Embeds!);
+        Assert.Null(embed.Image);
+        Assert.Contains("Defeat", embed.Fields!.First(f => f.Name == "Result").Value);
+        Assert.Equal("L1", embed.Fields!.First(f => f.Name == "Current Streak").Value);
+        Assert.All(embed.Fields!, f => Assert.False(string.IsNullOrWhiteSpace(f.Value)));
     }
 
     [Theory]

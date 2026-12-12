@@ -31,20 +31,21 @@ This guide covers deploying **gitcg-netcord** (**Fischl TCG Bot**) on a **Bot Se
 
 ## 2. Docker Images & Runtime Overview
 
-Starting in `v3.0.0`, the deployment consists of two container images sharing the same PostgreSQL database, Redis cache, and Discord bot token (while bot updates no longer interrupt periodic match polling):
+Starting in `v3.0.0`, the deployment consists of standalone container images sharing the same PostgreSQL database, Redis cache, and Discord bot token (so bot updates no longer interrupt periodic match polling or expose internal operational APIs):
 
-1. **Bot (`GitcgNetCord.MainApp`)** — published by [`.github/workflows/docker-release.yml`](https://github.com/pk9r/gitcg-netcord/blob/main/.github/workflows/docker-release.yml) for slash commands, `/dashboard`, interactions, SkiaSharp image rendering, and daily/version snapshots.
+1. **Bot (`GitcgNetCord.MainApp`)** — published by [`.github/workflows/docker-release.yml`](https://github.com/pk9r/gitcg-netcord/blob/main/.github/workflows/docker-release.yml) for slash commands, `/dashboard`, interactions, SkiaSharp image rendering, HoYoLAB web auth (`/auth/hoyolab`), and daily/version snapshots.
 2. **MatchTracker (`GitcgNetCord.MatchTracker`)** — published by [`.github/workflows/tracker-release.yml`](https://github.com/pk9r/gitcg-netcord/blob/main/.github/workflows/tracker-release.yml) as a lightweight Gateway-free REST worker for periodic HoYoLAB match-tracking polling and notifications (`/tcg-track`). *(Optional only if you do not enable `/tcg-track` polling.)*
+3. **InternalApi (`GitcgNetCord.InternalApi`)** — published by [`.github/workflows/internal-api-release.yml`](https://github.com/pk9r/gitcg-netcord/blob/main/.github/workflows/internal-api-release.yml) as an optional Gateway-free internal HTTP service hosting `POST /api/reports/daily/trigger` (`DailyReportEndpoints.cs`) and `Development`-only OpenAPI/Scalar docs.
 
-| Property | Bot (`MainApp`) | MatchTracker (`MatchTracker`) |
-| :--- | :--- | :--- |
-| **Registry Image** | `ghcr.io/pk9r/gitcg-netcord` | `ghcr.io/pk9r/gitcg-netcord-tracker` |
-| **Tags** | `release-v<major>.<minor>.<patch>` (recommended to pin) or `latest` | `tracker-v<major>.<minor>.<patch>` (recommended to pin) or `latest` |
-| **Architecture** | `linux/amd64` | `linux/amd64` |
-| **Base Runtime** | `mcr.microsoft.com/dotnet/aspnet:11.0-alpine` | `mcr.microsoft.com/dotnet/aspnet:11.0-alpine` |
-| **Container User** | Non-root (`$APP_UID`) | Non-root (`$APP_UID`) |
-| **Exposed Ports** | `8080` (HTTP), `8081` (HTTPS) | `8080` (HTTP), `8081` (HTTPS) |
-| **Discord Connection** | Gateway WebSocket + REST | REST only (no Gateway WebSocket) |
+| Property | Bot (`MainApp`) | MatchTracker (`MatchTracker`) | InternalApi (`InternalApi`) |
+| :--- | :--- | :--- | :--- |
+| **Registry Image** | `ghcr.io/pk9r/gitcg-netcord` | `ghcr.io/pk9r/gitcg-netcord-tracker` | `ghcr.io/pk9r/gitcg-netcord-internal-api` |
+| **Tags** | `release-v<major>.<minor>.<patch>` (recommended to pin) or `latest` | `tracker-v<major>.<minor>.<patch>` (recommended to pin) or `latest` | `internal-api-v<major>.<minor>.<patch>` (recommended to pin) or `latest` |
+| **Architecture** | `linux/amd64` | `linux/amd64` | `linux/amd64` |
+| **Base Runtime** | `mcr.microsoft.com/dotnet/aspnet:11.0-alpine` | `mcr.microsoft.com/dotnet/aspnet:11.0-alpine` | `mcr.microsoft.com/dotnet/aspnet:11.0-alpine` |
+| **Container User** | Non-root (`$APP_UID`) | Non-root (`$APP_UID`) | Non-root (`$APP_UID`) |
+| **Exposed Ports** | `8080` (HTTP), `8081` (HTTPS) | `8080` (HTTP), `8081` (HTTPS) | `8080` (HTTP), `8081` (HTTPS) |
+| **Discord Connection** | Gateway WebSocket + REST | REST only (no Gateway WebSocket) | REST only (no Gateway WebSocket) |
 
 Native SkiaSharp rendering assets (`SkiaSharp.NativeAssets.Linux.NoDependencies`) are bundled in the `MainApp` image, so no extra system graphics packages are required.
 
@@ -158,10 +159,10 @@ services:
   - **Rate-limit & batch safety**: Missing icons are deduplicated by name and uploaded with bounded concurrency (`4` concurrent requests) alongside NetCord's built-in REST rate-limit retries, and the completion response is capped within Discord's 2,000-character limit.
   - **Cache & historical message behavior**: Completing `/update-emojis` immediately invalidates the shared `HybridCache` entries (`discord:application_emojis` and `card-roles:*`), so newly sent match-tracking notifications, `/tcg-track` embeds, and daily reports resolve the new emojis right away without waiting for the 1-hour cache expiration. Previously posted Discord messages showing literal `:question:` text (and historical `TrackedMatches` rows recorded with `CardId = 0` before HoYoLAB card metadata existed) are **not** retroactively rewritten.
 
-- **Do NOT expose ports `8080` or `8081` to the public internet.**
-  The web host maps `/health`, `/alive`, and `POST /api/reports/daily/trigger` (`DailyReportEndpoints.cs`) without built-in authentication. Leave container ports unpublished in `docker-compose.yml` (the Discord bot connects outbound over WebSocket/HTTPS and needs no inbound public ports), or restrict access strictly to `127.0.0.1` / a private network behind an authenticating reverse proxy.
+- **Do NOT expose internal container ports (`8080` or `8081`) directly to the public internet.**
+  All services expose `/health` and `/alive` without built-in authentication, and `GitcgNetCord.InternalApi` additionally hosts `POST /api/reports/daily/trigger` (`DailyReportEndpoints.cs`) without built-in authentication. Keep `bot`, `match-tracker`, and `internal-api` ports unpublished in `docker-compose.yml` (only expose `MainApp`'s `/auth/hoyolab` paths via an HTTPS reverse proxy when `HoyolabWebAuth__PublicBaseUrl` is enabled), and restrict `internal-api` strictly to `127.0.0.1` or a private internal network.
 - **Built-in Docker `HEALTHCHECK` (`/health` and `/alive`).**
-  In `ServiceDefaults/Extensions.cs`, `MapDefaultEndpoints()` exposes `/health` (readiness) and `/alive` (liveness) across all environments with a 5-second request timeout and no response caching. Both Docker images define a `HEALTHCHECK` probing `http://127.0.0.1:8080/health` every 30s (`--start-period=45s --retries=3`): `bot` reports `healthy` once the Discord Gateway is `READY` and PostgreSQL/Redis pass (transitioning to `unhealthy` if the Gateway disconnects or a dependency fails), while `match-tracker` reports `healthy` based on process readiness and PostgreSQL/Redis connectivity. With `restart: unless-stopped`, Docker updates the container status without killing the process; if you attach an external auto-restart watchdog (`autoheal`, Swarm, or Kubernetes `livenessProbe`), probe `/alive` for process liveness instead of `/health`. If you override the HTTP port via `ASPNETCORE_HTTP_PORTS`, override `healthcheck` in `docker-compose.yml` to match.
+  In `ServiceDefaults/Extensions.cs`, `MapDefaultEndpoints()` exposes `/health` (readiness) and `/alive` (liveness) across all environments with a 5-second request timeout and no response caching. All Docker images define a `HEALTHCHECK` probing `http://127.0.0.1:8080/health` every 30s (`--start-period=45s --retries=3`): `bot` reports `healthy` once the Discord Gateway is `READY` and PostgreSQL/Redis pass (transitioning to `unhealthy` if the Gateway disconnects or a dependency fails), while `match-tracker` and `internal-api` report `healthy` based on process readiness and PostgreSQL/Redis connectivity. With `restart: unless-stopped`, Docker updates the container status without killing the process; if you attach an external auto-restart watchdog (`autoheal`, Swarm, or Kubernetes `livenessProbe`), probe `/alive` for process liveness instead of `/health`. If you override the HTTP port via `ASPNETCORE_HTTP_PORTS`, override `healthcheck` in `docker-compose.yml` to match.
 - **HTTP-only internal serving (no HTTPS redirection).**
   `Program.cs` does not call `UseHttpsRedirection()` or `UseHsts()`, so internal probes and endpoints serve plain HTTP directly without redirect warnings. If you expose any HTTP endpoints beyond the host, terminate TLS and enforce HSTS at a reverse proxy.
 - **Reverse proxy & Blazor WebSocket forwarding (when `HoyolabWebAuth__PublicBaseUrl` is set).**

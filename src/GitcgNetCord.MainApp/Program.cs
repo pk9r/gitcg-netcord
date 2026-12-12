@@ -3,7 +3,6 @@ using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Components;
 using GitcgNetCord.MainApp.Configuration;
-using GitcgNetCord.MainApp.Endpoints;
 using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -11,7 +10,6 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.FluentUI.AspNetCore.Components;
 using NetCord.Hosting.Services.ApplicationCommands;
-using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,7 +32,6 @@ builder.AddOpenAiServices();
 builder.Services.AddNetCordServices();
 builder.Services.AddHoyolabServices();
 builder.Services.AddAppServices();
-builder.Services.AddOpenApi();
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
@@ -72,14 +69,6 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
-else
-{
-    app.MapOpenApi();
-    app.MapScalarApiReference(options =>
-    {
-        options.WithTitle("GitcgNetCord API Reference");
-    });
-}
 
 app.UseAntiforgery();
 app.UseRateLimiter();
@@ -102,8 +91,6 @@ app.MapGet(
     pattern: "/api/",
     handler: () => "Hello World!"
 );
-
-app.MapDailyReportEndpoints();
 
 app.MapDefaultEndpoints();
 

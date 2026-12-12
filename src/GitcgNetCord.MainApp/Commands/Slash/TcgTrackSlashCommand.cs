@@ -2,6 +2,7 @@ using SharedUtils;
 using System.Globalization;
 using System.Text;
 using GitcgNetCord.MainApp.Commands.Autocompletes;
+using GitcgNetCord.MainApp.Commands.Interactions;
 using GitcgNetCord.Core.Entities;
 using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.Core.Enums;
@@ -12,6 +13,9 @@ using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
+using GitcgSharp.Shared.ImageCreators.MatchTracking.Abstractions;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Logging;
 using NetCord;
 using NetCord.Gateway;
 using NetCord.Rest;
@@ -486,12 +490,23 @@ public static class TcgTrackSlashCommand
         await context.Interaction.ModifyResponseAsync(m => m.AddEmbeds(embed));
     }
 
+    public const string StatsOverviewFileName = "match-stats-overview.png";
+
+    internal sealed record InteractiveStatsViewResult(
+        EmbedProperties Embed,
+        ActionRowProperties[] Components,
+        byte[]? OverviewImageBytes
+    );
+
     public static async Task StatsAsync(
         ActiveHoyolabAccountService activeAccountService,
         HoyolabAccountService accountService,
         TrackedMatchService trackedMatchService,
         HoyolabCardRoleService cardRoleService,
         IMatchNotificationSender notificationSender,
+        IDistributedCache cache,
+        IMatchStatsOverviewImageCreator overviewImageCreator,
+        ILoggerFactory loggerFactory,
         ApplicationCommandContext context,
         [SlashCommandParameter(
             Description = "Filter by match type (e.g. Matching Mode, Arena of Champions).",
@@ -546,12 +561,53 @@ public static class TcgTrackSlashCommand
             return;
         }
 
+        var sessionId = Guid.NewGuid();
+        var sessionState = new TcgTrackStatsSessionState(
+            InvokerUserId: context.User.Id,
+            GameUid: targetAccount.GameRoleId,
+            Region: targetAccount.Region,
+            MatchTypeFilter: matchType,
+            Days: days,
+            CharacterCardId: character,
+            MinGames: minGames
+        );
+        await TcgTrackStatsComponentInteraction.SaveSessionAsync(cache, sessionId, sessionState);
+
         var summary = await trackedMatchService.GetStatsAsync(targetAccount.GameRoleId, matchType, days, character, minGames);
-        var roleNames = await TryGetRoleNamesMapAsync(cardRoleService);
+        var roleMetadata = await TryGetRoleMetadataMapAsync(cardRoleService);
         var emojis = await notificationSender.GetApplicationEmojisMapAsync();
 
-        var embeds = BuildStatsEmbeds(targetAccount, summary, matchType, days, character, roleNames, emojis);
-        await context.Interaction.ModifyResponseAsync(m => m.AddEmbeds(embeds));
+        var view = await BuildInteractiveStatsViewAsync(
+            targetAccount,
+            summary,
+            sessionId,
+            TcgTrackStatsTab.Overview,
+            matchType,
+            days,
+            character,
+            roleMetadata,
+            emojis,
+            overviewImageCreator,
+            loggerFactory.CreateLogger(typeof(TcgTrackSlashCommand))
+        );
+
+        using var overviewStream = view.OverviewImageBytes != null
+            ? new MemoryStream(view.OverviewImageBytes, writable: false)
+            : null;
+
+        await context.Interaction.ModifyResponseAsync(m =>
+        {
+            m.AddEmbeds(view.Embed);
+            if (view.Components.Length > 0)
+            {
+                m.AddComponents(view.Components);
+            }
+
+            if (overviewStream != null)
+            {
+                m.AddAttachments(new AttachmentProperties(StatsOverviewFileName, overviewStream));
+            }
+        });
     }
 
     public static async Task HistoryAsync(
@@ -724,6 +780,169 @@ public static class TcgTrackSlashCommand
         sb.AppendLine();
     }
 
+    internal static async Task<InteractiveStatsViewResult> BuildInteractiveStatsViewAsync(
+        HoyolabAccount account,
+        TrackedMatchStatsSummary summary,
+        Guid sessionId,
+        TcgTrackStatsTab activeTab,
+        string? matchTypeFilter,
+        int? days,
+        int? characterCardId = null,
+        IReadOnlyDictionary<int, MatchCardRoleMetadata>? roleMetadata = null,
+        IReadOnlyDictionary<string, string>? emojis = null,
+        IMatchStatsOverviewImageCreator? overviewImageCreator = null,
+        ILogger? logger = null
+    )
+    {
+        var roleNames = roleMetadata?.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Name);
+
+        if (summary.TotalGames == 0)
+        {
+            var emptyEmbed = BuildEmptyStatsEmbed(account, matchTypeFilter, days, characterCardId, roleNames);
+            var emptyComponents = days is > 0
+                ? BuildStatsComponents(sessionId, activeTab, days, hasData: false)
+                : [];
+            return new InteractiveStatsViewResult(emptyEmbed, emptyComponents, null);
+        }
+
+        byte[]? overviewBytes = null;
+        if (activeTab == TcgTrackStatsTab.Overview && overviewImageCreator != null)
+        {
+            try
+            {
+                var renderData = BuildOverviewRenderData(account, summary, matchTypeFilter, days, characterCardId, roleMetadata);
+                await using var stream = await overviewImageCreator.CreateImageAsync(renderData);
+                using var ms = new MemoryStream();
+                await stream.CopyToAsync(ms);
+                overviewBytes = ms.ToArray();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger?.LogWarning(ex, "Failed to render Skia match stats overview for UID {UID}; falling back to text embed.", account.GameRoleId);
+            }
+        }
+
+        var embed = activeTab switch
+        {
+            TcgTrackStatsTab.Lineups => BuildLineupsEmbed(summary, roleNames, emojis, account, matchTypeFilter, days, characterCardId),
+            TcgTrackStatsTab.Characters => BuildCharactersEmbed(summary, roleNames, emojis, account, matchTypeFilter, days, characterCardId),
+            TcgTrackStatsTab.Matchups => BuildMatchupsEmbed(summary, roleNames, emojis, account, matchTypeFilter, days, characterCardId),
+            _ => overviewBytes != null
+                ? BuildOverviewImageEmbed(account, matchTypeFilter, days, characterCardId, roleNames)
+                : BuildOverviewTextEmbed(account, summary, matchTypeFilter, days, characterCardId, roleNames)
+        };
+
+        var components = BuildStatsComponents(sessionId, activeTab, days, hasData: true);
+        return new InteractiveStatsViewResult(embed, components, overviewBytes);
+    }
+
+    internal static ActionRowProperties[] BuildStatsComponents(
+        Guid sessionId,
+        TcgTrackStatsTab activeTab,
+        int? activeDays,
+        bool hasData
+    )
+    {
+        var rows = new List<ActionRowProperties>();
+        if (hasData)
+        {
+            rows.Add(new ActionRowProperties
+            {
+                new ButtonProperties(
+                    customId: TcgTrackStatsComponentInteraction.GetTabCustomId(sessionId, TcgTrackStatsTab.Overview),
+                    label: "Overview",
+                    style: activeTab == TcgTrackStatsTab.Overview ? ButtonStyle.Primary : ButtonStyle.Secondary
+                ),
+                new ButtonProperties(
+                    customId: TcgTrackStatsComponentInteraction.GetTabCustomId(sessionId, TcgTrackStatsTab.Lineups),
+                    label: "Lineups",
+                    style: activeTab == TcgTrackStatsTab.Lineups ? ButtonStyle.Primary : ButtonStyle.Secondary
+                ),
+                new ButtonProperties(
+                    customId: TcgTrackStatsComponentInteraction.GetTabCustomId(sessionId, TcgTrackStatsTab.Characters),
+                    label: "Characters",
+                    style: activeTab == TcgTrackStatsTab.Characters ? ButtonStyle.Primary : ButtonStyle.Secondary
+                ),
+                new ButtonProperties(
+                    customId: TcgTrackStatsComponentInteraction.GetTabCustomId(sessionId, TcgTrackStatsTab.Matchups),
+                    label: "Matchups",
+                    style: activeTab == TcgTrackStatsTab.Matchups ? ButtonStyle.Primary : ButtonStyle.Secondary
+                )
+            });
+        }
+
+        rows.Add(new ActionRowProperties
+        {
+            new ButtonProperties(
+                customId: TcgTrackStatsComponentInteraction.GetRangeCustomId(sessionId, activeTab, 7),
+                label: "7d",
+                style: activeDays == 7 ? ButtonStyle.Primary : ButtonStyle.Secondary
+            ),
+            new ButtonProperties(
+                customId: TcgTrackStatsComponentInteraction.GetRangeCustomId(sessionId, activeTab, 30),
+                label: "30d",
+                style: activeDays == 30 ? ButtonStyle.Primary : ButtonStyle.Secondary
+            ),
+            new ButtonProperties(
+                customId: TcgTrackStatsComponentInteraction.GetRangeCustomId(sessionId, activeTab, 0),
+                label: "All",
+                style: activeDays is null or <= 0 ? ButtonStyle.Primary : ButtonStyle.Secondary
+            )
+        });
+
+        return rows.ToArray();
+    }
+
+    internal static MatchStatsOverviewRenderData BuildOverviewRenderData(
+        HoyolabAccount account,
+        TrackedMatchStatsSummary summary,
+        string? matchTypeFilter,
+        int? days,
+        int? characterCardId,
+        IReadOnlyDictionary<int, MatchCardRoleMetadata>? roleMetadata
+    )
+    {
+        var roleNames = roleMetadata?.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Name);
+        var scopeText = BuildScopeText(matchTypeFilter, days, characterCardId, roleNames);
+
+        var modeStats = string.IsNullOrWhiteSpace(matchTypeFilter) && summary.ModeStats != null
+            ? summary.ModeStats.Select(m => new MatchStatsModeItem(m.MatchType, m.Games, m.Wins, m.WinRate)).ToList()
+            : [];
+
+        var topLineups = (summary.SelfLineupStats ?? [])
+            .Take(4)
+            .Select(l => new MatchStatsLineupItem(
+                Characters: l.CardIds.Select(id =>
+                {
+                    if (roleMetadata != null && roleMetadata.TryGetValue(id, out var meta))
+                        return new MatchCardCharacterItem(id, meta.Name, meta.IconUrl);
+
+                    return new MatchCardCharacterItem(id, $"#{id}", string.Empty);
+                }).ToList(),
+                Games: l.Games,
+                Wins: l.Wins,
+                WinRate: l.WinRate
+            ))
+            .ToList();
+
+        return new MatchStatsOverviewRenderData(
+            Uid: account.GameRoleId,
+            Region: account.Region,
+            ScopeText: scopeText,
+            TotalGames: summary.TotalGames,
+            TotalWins: summary.TotalWins,
+            TotalLosses: summary.TotalLosses,
+            OverallWinRate: summary.OverallWinRate,
+            IsCurrentWinStreak: summary.Form?.IsCurrentWinStreak ?? false,
+            CurrentStreakCount: summary.Form?.CurrentStreakCount ?? 0,
+            BestWinStreak: summary.Form?.BestWinStreak ?? 0,
+            WorstLossStreak: summary.Form?.WorstLossStreak ?? 0,
+            RecentResults: summary.Form?.RecentResults ?? [],
+            ModeStats: modeStats,
+            TopLineups: topLineups
+        );
+    }
+
     internal static EmbedProperties[] BuildStatsEmbeds(
         HoyolabAccount account,
         TrackedMatchStatsSummary summary,
@@ -732,6 +951,74 @@ public static class TcgTrackSlashCommand
         int? characterCardId = null,
         IReadOnlyDictionary<int, string>? roleNames = null,
         IReadOnlyDictionary<string, string>? emojis = null
+    )
+    {
+        if (summary.TotalGames == 0)
+        {
+            return [BuildEmptyStatsEmbed(account, matchTypeFilter, days, characterCardId, roleNames)];
+        }
+
+        return
+        [
+            BuildOverviewTextEmbed(account, summary, matchTypeFilter, days, characterCardId, roleNames),
+            BuildLineupsEmbed(summary, roleNames, emojis),
+            BuildCharactersEmbed(summary, roleNames, emojis),
+            BuildMatchupsEmbed(summary, roleNames, emojis)
+        ];
+    }
+
+    private static EmbedProperties BuildEmptyStatsEmbed(
+        HoyolabAccount account,
+        string? matchTypeFilter,
+        int? days,
+        int? characterCardId,
+        IReadOnlyDictionary<int, string>? roleNames
+    )
+    {
+        var scopeText = BuildScopeText(matchTypeFilter, days, characterCardId, roleNames);
+        return new EmbedProperties()
+            .WithTitle("Tracked TCG Match Statistics")
+            .WithColor(Color.Purple.ToNetCordColor())
+            .AddFields(
+                new EmbedFieldProperties().WithName("UID").WithValue(account.GameRoleId).WithInline(),
+                new EmbedFieldProperties().WithName("Region").WithValue(account.Region).WithInline(),
+                new EmbedFieldProperties().WithName("Scope").WithValue(scopeText).WithInline(),
+                new EmbedFieldProperties()
+                    .WithName("Notice")
+                    .WithValue("No tracked matches are included in statistics for the selected scope.")
+            );
+    }
+
+    private static EmbedProperties BuildOverviewImageEmbed(
+        HoyolabAccount account,
+        string? matchTypeFilter,
+        int? days,
+        int? characterCardId,
+        IReadOnlyDictionary<int, string>? roleNames
+    )
+    {
+        var scopeText = BuildScopeText(matchTypeFilter, days, characterCardId, roleNames);
+        return new EmbedProperties()
+            .WithTitle("Tracked TCG Match Statistics")
+            .WithColor(Color.Purple.ToNetCordColor())
+            .WithImage($"attachment://{StatsOverviewFileName}")
+            .AddFields(
+                new EmbedFieldProperties().WithName("UID").WithValue(account.GameRoleId).WithInline(),
+                new EmbedFieldProperties().WithName("Region").WithValue(account.Region).WithInline(),
+                new EmbedFieldProperties().WithName("Scope").WithValue(scopeText).WithInline()
+            )
+            .WithFooter(new EmbedFooterProperties()
+                .WithText("Select a tab or timeframe below to explore detailed breakdowns.")
+            );
+    }
+
+    private static EmbedProperties BuildOverviewTextEmbed(
+        HoyolabAccount account,
+        TrackedMatchStatsSummary summary,
+        string? matchTypeFilter,
+        int? days,
+        int? characterCardId,
+        IReadOnlyDictionary<int, string>? roleNames
     )
     {
         var purple = Color.Purple.ToNetCordColor();
@@ -743,24 +1030,11 @@ public static class TcgTrackSlashCommand
             .AddFields(
                 new EmbedFieldProperties().WithName("UID").WithValue(account.GameRoleId).WithInline(),
                 new EmbedFieldProperties().WithName("Region").WithValue(account.Region).WithInline(),
-                new EmbedFieldProperties().WithName("Scope").WithValue(scopeText).WithInline()
+                new EmbedFieldProperties().WithName("Scope").WithValue(scopeText).WithInline(),
+                new EmbedFieldProperties().WithName("Games").WithValue(summary.TotalGames.ToString(CultureInfo.InvariantCulture)).WithInline(),
+                new EmbedFieldProperties().WithName("Wins").WithValue($"{summary.TotalWins} ({FormatWinRate(summary.OverallWinRate)})").WithInline(),
+                new EmbedFieldProperties().WithName("Losses").WithValue(summary.TotalLosses.ToString(CultureInfo.InvariantCulture)).WithInline()
             );
-
-        if (summary.TotalGames == 0)
-        {
-            overviewEmbed.AddFields(
-                new EmbedFieldProperties()
-                    .WithName("Notice")
-                    .WithValue("No tracked matches are included in statistics for the selected scope.")
-            );
-            return [overviewEmbed];
-        }
-
-        overviewEmbed.AddFields(
-            new EmbedFieldProperties().WithName("Games").WithValue(summary.TotalGames.ToString(CultureInfo.InvariantCulture)).WithInline(),
-            new EmbedFieldProperties().WithName("Wins").WithValue($"{summary.TotalWins} ({FormatWinRate(summary.OverallWinRate)})").WithInline(),
-            new EmbedFieldProperties().WithName("Losses").WithValue(summary.TotalLosses.ToString(CultureInfo.InvariantCulture)).WithInline()
-        );
 
         if (summary.Form is { RecentResults.Count: > 0 } form)
         {
@@ -797,13 +1071,30 @@ public static class TcgTrackSlashCommand
             );
         }
 
-        var thresholdNote = summary.IsPercentThreshold
-            ? $"at least {summary.MinGamesThreshold} game(s) ({summary.MinGamesInput} of {summary.TotalGames} games)."
-            : $"at least {summary.MinGamesThreshold} game(s).";
+        return overviewEmbed;
+    }
 
-        var lineupsEmbed = new EmbedProperties()
+    private static EmbedProperties BuildLineupsEmbed(
+        TrackedMatchStatsSummary summary,
+        IReadOnlyDictionary<int, string>? roleNames,
+        IReadOnlyDictionary<string, string>? emojis,
+        HoyolabAccount? account = null,
+        string? matchTypeFilter = null,
+        int? days = null,
+        int? characterCardId = null
+    )
+    {
+        var thresholdNote = BuildThresholdNote(summary);
+        var embed = new EmbedProperties()
             .WithTitle("Your Lineups")
-            .WithColor(purple)
+            .WithColor(Color.Purple.ToNetCordColor());
+
+        if (account != null)
+        {
+            embed.WithDescription($"UID `{account.GameRoleId}` ({account.Region}) • {BuildScopeText(matchTypeFilter, days, characterCardId, roleNames)}");
+        }
+
+        return embed
             .AddFields(
                 new EmbedFieldProperties()
                     .WithName("Most Played Lineups")
@@ -821,30 +1112,47 @@ public static class TcgTrackSlashCommand
                         summary.BestWinRateLineups?.Take(5) ?? [],
                         roleNames,
                         emojis,
-                        includeNames: false,
+                        includeNames: true,
                         compact: true,
                         emptyFallback: $"No lineups with at least {summary.MinGamesThreshold} game(s)."
-                    ))
-                    .WithInline(),
+                    )),
                 new EmbedFieldProperties()
                     .WithName("Lowest Win Rate")
                     .WithValue(BuildLineupListText(
                         summary.LowestWinRateLineups?.Take(5) ?? [],
                         roleNames,
                         emojis,
-                        includeNames: false,
+                        includeNames: true,
                         compact: true,
                         emptyFallback: $"No lineups with at least {summary.MinGamesThreshold} game(s)."
                     ))
-                    .WithInline()
             )
             .WithFooter(new EmbedFooterProperties()
                 .WithText($"Win rate rankings include complete lineups with {thresholdNote}")
             );
+    }
 
-        var charactersEmbed = new EmbedProperties()
+    private static EmbedProperties BuildCharactersEmbed(
+        TrackedMatchStatsSummary summary,
+        IReadOnlyDictionary<int, string>? roleNames,
+        IReadOnlyDictionary<string, string>? emojis,
+        HoyolabAccount? account = null,
+        string? matchTypeFilter = null,
+        int? days = null,
+        int? characterCardId = null
+    )
+    {
+        var thresholdNote = BuildThresholdNote(summary);
+        var embed = new EmbedProperties()
             .WithTitle("Your Characters")
-            .WithColor(purple)
+            .WithColor(Color.Purple.ToNetCordColor());
+
+        if (account != null)
+        {
+            embed.WithDescription($"UID `{account.GameRoleId}` ({account.Region}) • {BuildScopeText(matchTypeFilter, days, characterCardId, roleNames)}");
+        }
+
+        return embed
             .AddFields(
                 new EmbedFieldProperties()
                     .WithName("Most Used Characters")
@@ -879,16 +1187,34 @@ public static class TcgTrackSlashCommand
             .WithFooter(new EmbedFooterProperties()
                 .WithText($"Win rate rankings include characters with {thresholdNote}")
             );
+    }
 
+    private static EmbedProperties BuildMatchupsEmbed(
+        TrackedMatchStatsSummary summary,
+        IReadOnlyDictionary<int, string>? roleNames,
+        IReadOnlyDictionary<string, string>? emojis,
+        HoyolabAccount? account = null,
+        string? matchTypeFilter = null,
+        int? days = null,
+        int? characterCardId = null
+    )
+    {
         var oppLines = (summary.FrequentOpponents ?? [])
             .Take(5)
             .Select((opp, idx) =>
                 $"{idx + 1}. **{opp.Name}** - {opp.Games} games ({FormatWinRate(opp.WinRate)} - {opp.Wins}W/{opp.Games - opp.Wins}L)"
             );
 
-        var matchupsEmbed = new EmbedProperties()
+        var embed = new EmbedProperties()
             .WithTitle("Matchups & Opponents")
-            .WithColor(purple)
+            .WithColor(Color.Purple.ToNetCordColor());
+
+        if (account != null)
+        {
+            embed.WithDescription($"UID `{account.GameRoleId}` ({account.Region}) • {BuildScopeText(matchTypeFilter, days, characterCardId, roleNames)}");
+        }
+
+        return embed
             .AddFields(
                 new EmbedFieldProperties()
                     .WithName("Most Faced Opp. Characters")
@@ -930,9 +1256,12 @@ public static class TcgTrackSlashCommand
             .WithFooter(new EmbedFooterProperties()
                 .WithText("Win rates shown are your win rates against each opponent character, lineup, or player.")
             );
-
-        return [overviewEmbed, lineupsEmbed, charactersEmbed, matchupsEmbed];
     }
+
+    private static string BuildThresholdNote(TrackedMatchStatsSummary summary) =>
+        summary.IsPercentThreshold
+            ? $"at least {summary.MinGamesThreshold} game(s) ({summary.MinGamesInput} of {summary.TotalGames} games)."
+            : $"at least {summary.MinGamesThreshold} game(s).";
 
     private static string BuildScopeText(
         string? matchTypeFilter,
@@ -1088,19 +1417,34 @@ public static class TcgTrackSlashCommand
     internal static string FormatWinRate(float winRate) =>
         winRate.ToString("0.00%", CultureInfo.InvariantCulture);
 
-    internal static async Task<Dictionary<int, string>> TryGetRoleNamesMapAsync(HoyolabCardRoleService cardRoleService)
+    internal static async Task<Dictionary<int, MatchCardRoleMetadata>> TryGetRoleMetadataMapAsync(HoyolabCardRoleService cardRoleService)
     {
         try
         {
             var roles = await cardRoleService.GetCardRolesAsync();
             return roles.Roles
+                .Where(x => x.Basic.ItemId > 0)
                 .GroupBy(x => x.Basic.ItemId)
-                .ToDictionary(g => g.Key, g => g.First().Basic.Name);
+                .ToDictionary(
+                    g => g.Key,
+                    g =>
+                    {
+                        var first = g.First().Basic;
+                        var icon = !string.IsNullOrWhiteSpace(first.IconSmall) ? first.IconSmall : first.Icon;
+                        return new MatchCardRoleMetadata(first.Name, icon);
+                    }
+                );
         }
         catch
         {
             return [];
         }
+    }
+
+    internal static async Task<Dictionary<int, string>> TryGetRoleNamesMapAsync(HoyolabCardRoleService cardRoleService)
+    {
+        var metadata = await TryGetRoleMetadataMapAsync(cardRoleService);
+        return metadata.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Name);
     }
 
     private static Task ModifyErrorEmbedAsync(ApplicationCommandContext context, string message)

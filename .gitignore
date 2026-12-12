@@ -55,3 +55,6 @@ nunit-*.xml
 
 # Visual Studio 2015/2017 cache/options directory
 .vs/
+
+# Local Skia image preview output
+preview-output/
