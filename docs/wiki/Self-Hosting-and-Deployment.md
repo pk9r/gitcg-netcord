@@ -31,10 +31,10 @@ This guide covers deploying **gitcg-netcord** (**Fischl TCG Bot**) on a **Bot Se
 
 ## 2. Docker Images & Runtime Overview
 
-Starting in `v3.0.0`, the deployment consists of standalone container images sharing the same PostgreSQL database, Redis cache, and Discord bot token (so bot updates no longer interrupt periodic match polling or expose internal operational APIs):
+Starting in `v3.0.0`, the deployment consists of standalone container images sharing PostgreSQL and Redis (so bot updates no longer interrupt periodic match polling or expose internal operational APIs). Starting in `v4.0.0` / `tracker-v2.0.0`, `MatchTracker` publishes newly recorded match events to Redis Streams and `MainApp` handles Skia card rendering and Discord notification delivery:
 
-1. **Bot (`GitcgNetCord.MainApp`)** — published by [`.github/workflows/docker-release.yml`](https://github.com/pk9r/gitcg-netcord/blob/main/.github/workflows/docker-release.yml) for slash commands, `/dashboard`, interactions, SkiaSharp image rendering, HoYoLAB web auth (`/auth/hoyolab`), and daily/version snapshots.
-2. **MatchTracker (`GitcgNetCord.MatchTracker`)** — published by [`.github/workflows/tracker-release.yml`](https://github.com/pk9r/gitcg-netcord/blob/main/.github/workflows/tracker-release.yml) as a lightweight Gateway-free REST worker for periodic HoYoLAB match-tracking polling and notifications (`/tcg-track`). *(Optional only if you do not enable `/tcg-track` polling.)*
+1. **Bot (`GitcgNetCord.MainApp`)** — published by [`.github/workflows/docker-release.yml`](https://github.com/pk9r/gitcg-netcord/blob/main/.github/workflows/docker-release.yml) for slash commands, `/dashboard`, interactions, SkiaSharp image rendering, match-notification stream consumption and Discord delivery, HoYoLAB web auth (`/auth/hoyolab`), and daily/version snapshots.
+2. **MatchTracker (`GitcgNetCord.MatchTracker`)** — published by [`.github/workflows/tracker-release.yml`](https://github.com/pk9r/gitcg-netcord/blob/main/.github/workflows/tracker-release.yml) as a lightweight Discord-free polling worker for periodic HoYoLAB match-tracking detection and PostgreSQL/Redis-Stream event publishing (`/tcg-track`). *(Optional only if you do not enable `/tcg-track` polling.)*
 3. **InternalApi (`GitcgNetCord.InternalApi`)** — published by [`.github/workflows/internal-api-release.yml`](https://github.com/pk9r/gitcg-netcord/blob/main/.github/workflows/internal-api-release.yml) as an optional Gateway-free internal HTTP service hosting `POST /api/reports/daily/trigger` (`DailyReportEndpoints.cs`) and `Development`-only OpenAPI/Scalar docs.
 
 | Property | Bot (`MainApp`) | MatchTracker (`MatchTracker`) | InternalApi (`InternalApi`) |
@@ -45,7 +45,7 @@ Starting in `v3.0.0`, the deployment consists of standalone container images sha
 | **Base Runtime** | `mcr.microsoft.com/dotnet/aspnet:11.0-alpine` | `mcr.microsoft.com/dotnet/aspnet:11.0-alpine` | `mcr.microsoft.com/dotnet/aspnet:11.0-alpine` |
 | **Container User** | Non-root (`$APP_UID`) | Non-root (`$APP_UID`) | Non-root (`$APP_UID`) |
 | **Exposed Ports** | `8080` (HTTP), `8081` (HTTPS) | `8080` (HTTP), `8081` (HTTPS) | `8080` (HTTP), `8081` (HTTPS) |
-| **Discord Connection** | Gateway WebSocket + REST | REST only (no Gateway WebSocket) | REST only (no Gateway WebSocket) |
+| **Discord Connection** | Gateway WebSocket + REST | None (publishes match events to Redis Streams) | REST only (no Gateway WebSocket) |
 
 Native SkiaSharp rendering assets (`SkiaSharp.NativeAssets.Linux.NoDependencies`) are bundled in the `MainApp` image, so no extra system graphics packages are required.
 
@@ -59,7 +59,7 @@ Configuration is loaded using standard ASP.NET Core configuration providers (env
 
 | Environment Variable | OpenBao / JSON Key | Description |
 | :--- | :--- | :--- |
-| `Discord__Token` | `Discord:Token` | **Required.** Discord bot token. Startup fails fast with an `InvalidOperationException` if missing or empty. |
+| `Discord__Token` | `Discord:Token` | **Required (`bot` & `internal-api`).** Discord bot token. Startup fails fast with an `InvalidOperationException` if missing or empty. *(Not required by `match-tracker`.)* |
 | `ConnectionStrings__gitcgnetcorddb` | `ConnectionStrings:gitcgnetcorddb` | **Required.** Npgsql PostgreSQL connection string pointing to your Database Server. See [Connection String Formats](Database-and-Redis-Setup#3-connection-string-formats-for-the-bot-server). |
 | `ConnectionStrings__redis` | `ConnectionStrings:redis` | **Required.** StackExchange.Redis connection string pointing to your Redis server. See [Connection String Formats](Database-and-Redis-Setup#3-connection-string-formats-for-the-bot-server). |
 
