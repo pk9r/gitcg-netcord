@@ -142,12 +142,19 @@ public class GameBackgroundDeckImageCreator(
                     Size = AuthorFontSize
                 };
 
-                canvas.DrawText(
-                    text: Options.Author,
-                    p: AuthorLocation,
-                    textAlign: SKTextAlign.Left,
-                    font: authorFont,
-                    paint: authorPaint
+                using var fallbackTypeface = SkTextFallback.HasUnsupportedGlyphs(Options.Author, authorFont)
+                    ? await SkAssetsUtils.LoadNotoSansJpBoldFontAsync()
+                    : null;
+
+                SkTextFallback.DrawText(
+                    canvas,
+                    Options.Author,
+                    AuthorLocation.X,
+                    AuthorLocation.Y,
+                    SKTextAlign.Left,
+                    authorFont,
+                    authorPaint,
+                    explicitFallbackTypeface: fallbackTypeface
                 );
             }
         }

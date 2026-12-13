@@ -53,12 +53,13 @@ public class MatchStatsOverviewImageCreator(
 
         using var boldTypeface = await SkAssetsUtils.LoadRobotoBoldFontAsync();
         using var regularTypeface = await SkAssetsUtils.LoadRobotoRegularFontAsync();
+        using var fallbackFonts = await SkFallbackFontSet.LoadAsync();
 
         using var bitmap = new SKBitmap(CardStatsSkiaHelpers.CanvasWidth, totalHeight);
         using var canvas = new SKCanvas(bitmap);
         canvas.Clear(CardStatsPalette.Background);
 
-        var headerBottom = DrawHeader(canvas, data, boldTypeface, regularTypeface);
+        var headerBottom = DrawHeader(canvas, data, boldTypeface, regularTypeface, fallbackFonts);
 
         const float fullWidth = CardStatsSkiaHelpers.CanvasWidth - (CardStatsSkiaHelpers.OuterPadding * 2);
         var formTop = headerBottom + CardStatsSkiaHelpers.PanelGap;
@@ -70,8 +71,8 @@ public class MatchStatsOverviewImageCreator(
         var modesRect = new SKRect(CardStatsSkiaHelpers.OuterPadding, lowerTop, CardStatsSkiaHelpers.OuterPadding + halfWidth, lowerTop + lowerPanelHeight);
         var lineupsRect = new SKRect(modesRect.Right + CardStatsSkiaHelpers.PanelGap, lowerTop, CardStatsSkiaHelpers.OuterPadding + fullWidth, lowerTop + lowerPanelHeight);
 
-        DrawModesPanel(canvas, modesRect, modes, boldTypeface, regularTypeface);
-        DrawTopLineupsPanel(canvas, lineupsRect, lineups, icons, boldTypeface, regularTypeface);
+        DrawModesPanel(canvas, modesRect, modes, boldTypeface, regularTypeface, fallbackFonts);
+        DrawTopLineupsPanel(canvas, lineupsRect, lineups, icons, boldTypeface, regularTypeface, fallbackFonts);
 
         using var footerFont = CardStatsSkiaHelpers.CreateCrispFont(regularTypeface, 14f);
         using var footerPaint = new SKPaint { IsAntialias = true, Color = CardStatsPalette.TextMuted };
@@ -91,7 +92,8 @@ public class MatchStatsOverviewImageCreator(
         SKCanvas canvas,
         MatchStatsOverviewRenderData data,
         SKTypeface boldTypeface,
-        SKTypeface regularTypeface
+        SKTypeface regularTypeface,
+        SkFallbackFontSet fallbackFonts
     )
     {
         var headerRect = new SKRect(
@@ -139,9 +141,10 @@ public class MatchStatsOverviewImageCreator(
         var metaText = CardStatsSkiaHelpers.TruncateText(
             $"UID: {data.Uid} ({data.Region})   |   Scope: {data.ScopeText}",
             labelFont,
-            textMaxWidth
+            textMaxWidth,
+            fallbackFonts
         );
-        canvas.DrawText(metaText, leftX, headerRect.Top + 72f, SKTextAlign.Left, labelFont, secondaryPaint);
+        SkTextFallback.DrawText(canvas, metaText, leftX, headerRect.Top + 72f, SKTextAlign.Left, labelFont, secondaryPaint, fallbackFonts);
 
         var kpiY = headerRect.Top + 92f;
         const float kpiHeight = 50f;
@@ -262,7 +265,8 @@ public class MatchStatsOverviewImageCreator(
         SKRect rect,
         IReadOnlyList<MatchStatsModeItem> modes,
         SKTypeface boldTypeface,
-        SKTypeface regularTypeface
+        SKTypeface regularTypeface,
+        SkFallbackFontSet fallbackFonts
     )
     {
         CardStatsSkiaHelpers.DrawRoundedPanel(canvas, rect, 16f, CardStatsPalette.Surface, CardStatsPalette.Border);
@@ -289,8 +293,8 @@ public class MatchStatsOverviewImageCreator(
             var rowRect = new SKRect(rect.Left + 16f, y, rect.Right - 16f, y + ModeRowHeight - 8f);
             CardStatsSkiaHelpers.DrawRoundedPanel(canvas, rowRect, 10f, CardStatsPalette.SurfaceElevated, CardStatsPalette.Border, 1f);
 
-            var modeTitle = CardStatsSkiaHelpers.TruncateText(mode.MatchType, nameFont, rowRect.Width * 0.52f);
-            canvas.DrawText(modeTitle, rowRect.Left + 14f, rowRect.Top + 21f, SKTextAlign.Left, nameFont, headerPaint);
+            var modeTitle = CardStatsSkiaHelpers.TruncateText(mode.MatchType, nameFont, rowRect.Width * 0.52f, fallbackFonts);
+            SkTextFallback.DrawText(canvas, modeTitle, rowRect.Left + 14f, rowRect.Top + 21f, SKTextAlign.Left, nameFont, headerPaint, fallbackFonts);
 
             var statsText = $"{mode.Games} games  •  {mode.Wins}W/{mode.Games - mode.Wins}L  ({CardStatsSkiaHelpers.FormatWinRate(mode.WinRate)})";
             canvas.DrawText(statsText, rowRect.Right - 14f, rowRect.Top + 21f, SKTextAlign.Right, subFont, subPaint);
@@ -315,7 +319,8 @@ public class MatchStatsOverviewImageCreator(
         IReadOnlyList<MatchStatsLineupItem> lineups,
         LoadedCardIcons icons,
         SKTypeface boldTypeface,
-        SKTypeface regularTypeface
+        SKTypeface regularTypeface,
+        SkFallbackFontSet fallbackFonts
     )
     {
         CardStatsSkiaHelpers.DrawRoundedPanel(canvas, rect, 16f, CardStatsPalette.Surface, CardStatsPalette.Border);
@@ -360,7 +365,8 @@ public class MatchStatsOverviewImageCreator(
                     iconRect,
                     cornerRadius: 8f,
                     circular: true,
-                    boldTypeface
+                    boldTypeface,
+                    fallbackFonts
                 );
                 iconX += iconSize + iconGap;
             }
@@ -373,8 +379,8 @@ public class MatchStatsOverviewImageCreator(
             var wrWidth = nameFont.MeasureText(wrText);
 
             var namesText = string.Join(" / ", lineup.Characters.Select(c => string.IsNullOrWhiteSpace(c.Name) ? $"#{c.CardId}" : c.Name));
-            var truncatedNames = CardStatsSkiaHelpers.TruncateText(namesText, nameFont, rightEdge - textLeft - wrWidth - 16f);
-            canvas.DrawText(truncatedNames, textLeft, rowRect.Top + 26f, SKTextAlign.Left, nameFont, headerPaint);
+            var truncatedNames = CardStatsSkiaHelpers.TruncateText(namesText, nameFont, rightEdge - textLeft - wrWidth - 16f, fallbackFonts);
+            SkTextFallback.DrawText(canvas, truncatedNames, textLeft, rowRect.Top + 26f, SKTextAlign.Left, nameFont, headerPaint, fallbackFonts);
             canvas.DrawText(wrText, rightEdge, rowRect.Top + 26f, SKTextAlign.Right, nameFont, wrPaint);
 
             var detailText = $"{lineup.Games} games  •  {lineup.Wins}W / {lineup.Games - lineup.Wins}L";

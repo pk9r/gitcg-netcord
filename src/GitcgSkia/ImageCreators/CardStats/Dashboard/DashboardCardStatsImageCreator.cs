@@ -54,6 +54,7 @@ public class DashboardCardStatsImageCreator(
 
         using var boldTypeface = await SkAssetsUtils.LoadRobotoBoldFontAsync();
         using var regularTypeface = await SkAssetsUtils.LoadRobotoRegularFontAsync();
+        using var fallbackFonts = await SkFallbackFontSet.LoadAsync();
 
         using var bitmap = new SKBitmap(CardStatsSkiaHelpers.CanvasWidth, totalHeight);
         using var canvas = new SKCanvas(bitmap);
@@ -64,7 +65,8 @@ public class DashboardCardStatsImageCreator(
             data,
             "DASHBOARD",
             boldTypeface,
-            regularTypeface
+            regularTypeface,
+            fallbackFonts
         );
 
         const float panelWidth = (CardStatsSkiaHelpers.CanvasWidth - CardStatsSkiaHelpers.OuterPadding * 2 - CardStatsSkiaHelpers.PanelGap) / 2f;
@@ -84,7 +86,8 @@ public class DashboardCardStatsImageCreator(
             CardStatsPalette.WinGreen,
             icons,
             boldTypeface,
-            regularTypeface
+            regularTypeface,
+            fallbackFonts
         );
 
         DrawWinRatePanel(
@@ -96,7 +99,8 @@ public class DashboardCardStatsImageCreator(
             CardStatsPalette.LossCoral,
             icons,
             boldTypeface,
-            regularTypeface
+            regularTypeface,
+            fallbackFonts
         );
 
         var row2Y = row1Y + winRatePanelHeight + CardStatsSkiaHelpers.PanelGap;
@@ -113,7 +117,8 @@ public class DashboardCardStatsImageCreator(
             CardStatsPalette.UsageBlue,
             icons,
             boldTypeface,
-            regularTypeface
+            regularTypeface,
+            fallbackFonts
         );
 
         DrawUsagePanel(
@@ -126,7 +131,8 @@ public class DashboardCardStatsImageCreator(
             CardStatsPalette.ActionAmber,
             icons,
             boldTypeface,
-            regularTypeface
+            regularTypeface,
+            fallbackFonts
         );
 
         CardStatsSkiaHelpers.DrawFooter(
@@ -148,7 +154,8 @@ public class DashboardCardStatsImageCreator(
         SKColor barColor,
         LoadedCardIcons icons,
         SKTypeface boldTypeface,
-        SKTypeface regularTypeface
+        SKTypeface regularTypeface,
+        SkFallbackFontSet fallbackFonts
     )
     {
         CardStatsSkiaHelpers.DrawRoundedPanel(canvas, panelRect, 14f, CardStatsPalette.Surface, CardStatsPalette.Border);
@@ -220,14 +227,15 @@ public class DashboardCardStatsImageCreator(
                 iconRect,
                 cornerRadius: 10f,
                 circular: true,
-                boldTypeface
+                boldTypeface,
+                fallbackFonts
             );
 
             // Name
             var nameX = iconRect.Right + 12f;
             var nameMaxWidth = barLeft - nameX - 10f;
-            var truncatedName = CardStatsSkiaHelpers.TruncateText(item.Name, rowNameFont, nameMaxWidth);
-            canvas.DrawText(truncatedName, nameX, centerY + 6f, SKTextAlign.Left, rowNameFont, titlePaint);
+            var truncatedName = CardStatsSkiaHelpers.TruncateText(item.Name, rowNameFont, nameMaxWidth, fallbackFonts);
+            SkTextFallback.DrawText(canvas, truncatedName, nameX, centerY + 6f, SKTextAlign.Left, rowNameFont, titlePaint, fallbackFonts);
 
             // Bar track + fill
             var barRect = new SKRect(barLeft, centerY - 7f, barRight, centerY + 7f);
@@ -272,7 +280,8 @@ public class DashboardCardStatsImageCreator(
         SKColor barColor,
         LoadedCardIcons icons,
         SKTypeface boldTypeface,
-        SKTypeface regularTypeface
+        SKTypeface regularTypeface,
+        SkFallbackFontSet fallbackFonts
     )
     {
         CardStatsSkiaHelpers.DrawRoundedPanel(canvas, panelRect, 14f, CardStatsPalette.Surface, CardStatsPalette.Border);
@@ -351,13 +360,14 @@ public class DashboardCardStatsImageCreator(
                 iconRect,
                 cornerRadius: 4f,
                 circular: isCharacterPanel,
-                boldTypeface
+                boldTypeface,
+                fallbackFonts
             );
 
             var nameX = panelRect.Left + 46f + CharacterIconSize.Width + 12f;
             var nameMaxWidth = barLeft - nameX - 10f;
-            var truncatedName = CardStatsSkiaHelpers.TruncateText(item.Name, rowNameFont, nameMaxWidth);
-            canvas.DrawText(truncatedName, nameX, centerY + 6f, SKTextAlign.Left, rowNameFont, titlePaint);
+            var truncatedName = CardStatsSkiaHelpers.TruncateText(item.Name, rowNameFont, nameMaxWidth, fallbackFonts);
+            SkTextFallback.DrawText(canvas, truncatedName, nameX, centerY + 6f, SKTextAlign.Left, rowNameFont, titlePaint, fallbackFonts);
 
             var barRect = new SKRect(barLeft, centerY - 7f, barRight, centerY + 7f);
             canvas.DrawRoundRect(barRect, 7f, 7f, trackPaint);

@@ -134,4 +134,27 @@ public static class MatchTrackingRenderFixtures
             )
         ]
     );
+
+    public static MatchCardRenderData CreateCjkMatchCard() => new(
+        MatchType: "マッチング対戦",
+        IsWin: true,
+        SelfName: "旅人・蛍 (Traveler)",
+        OppositeName: "神里綾華とクレーの対戦テスト長文ニックネーム",
+        SelfLineup:
+        [
+            new(1211, "フリーナ", "https://example.invalid/char/hydro_furina_small.png"),
+            new(1303, "ベネット", "https://example.invalid/char/pyro_bennett_small.png"),
+            new(1703, "ナヒーダ", "https://example.invalid/char/dendro_nahida_small.png")
+        ],
+        OppositeLineup:
+        [
+            new(1105, "神里綾華", ""),
+            new(1306, "クレー", "https://example.invalid/char/broken.png"),
+            new(1503, "鍾離", "https://example.invalid/char/geo_zhongli_small.png")
+        ],
+        TimestampText: "2026/12/13 09:30",
+        Uid: "800000003",
+        IsStatsIncluded: true,
+        IsWhitelistedMode: true
+    );
 }
