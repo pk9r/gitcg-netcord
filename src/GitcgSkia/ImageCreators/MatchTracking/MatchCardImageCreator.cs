@@ -190,7 +190,7 @@ public class MatchCardImageCreator(
                 displayCharName,
                 avatarRect,
                 cornerRadius: 12f,
-                circular: false,
+                circular: true,
                 boldTypeface
             );
 

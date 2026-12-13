@@ -359,7 +359,7 @@ public class MatchStatsOverviewImageCreator(
                     charName,
                     iconRect,
                     cornerRadius: 8f,
-                    circular: false,
+                    circular: true,
                     boldTypeface
                 );
                 iconX += iconSize + iconGap;
