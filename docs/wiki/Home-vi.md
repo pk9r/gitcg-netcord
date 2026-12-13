@@ -36,5 +36,5 @@ Chọn một chủ đề bên dưới để bắt đầu sử dụng bot trong s
 
 | Trang | Nội dung | Ngôn ngữ |
 | :--- | :--- | :--- |
-| [Database & Redis Setup](Database-and-Redis-Setup) | Chuẩn bị PostgreSQL 17.x và Redis trên server riêng, cấu hình mạng/TLS và chạy migration bằng SQL script | English *(Tiếng Anh)* |
+| [Database & Redis Setup](Database-and-Redis-Setup) | Chuẩn bị PostgreSQL 18+ và Redis trên server riêng, cấu hình mạng/TLS và chạy migration bằng SQL script | English *(Tiếng Anh)* |
 | [Self-Hosting & Deployment](Self-Hosting-and-Deployment) | Triển khai container bot (`ghcr.io/pk9r/gitcg-netcord`), cấu hình Discord & OpenBao secrets và nâng cấp phiên bản | English *(Tiếng Anh)* |

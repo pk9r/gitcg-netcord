@@ -156,6 +156,10 @@ public class AppDbContext : DbContext
 
         builder.Entity<TrackedMatch>(config =>
         {
+            config.Property(x => x.Id)
+                .HasDefaultValueSql("uuidv7()")
+                .ValueGeneratedOnAdd();
+
             config.Property(x => x.GameUid).HasMaxLength(10);
             config.Property(x => x.Region).HasMaxLength(10);
             config.Property(x => x.GameId).HasMaxLength(32);

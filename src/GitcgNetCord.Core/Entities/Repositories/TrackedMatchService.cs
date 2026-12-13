@@ -145,7 +145,6 @@ public class TrackedMatchService(
 
         var entity = new TrackedMatch
         {
-            Id = Guid.NewGuid(),
             GameUid = account.GameRoleId,
             Region = account.Region,
             GameId = replay.GameId,

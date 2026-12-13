@@ -498,4 +498,43 @@ public class TrackedMatchAndDestinationTests
         Assert.Equal(2, ctx.TodayWins);
         Assert.Equal(0, ctx.TodayLosses);
     }
+
+    [Fact]
+    public async Task TrackedMatchId_UsesDatabaseUuidv7DefaultSql_AndPopulatesOnSave()
+    {
+        var npgsqlOptions = new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql("Host=localhost;Database=gitcgnetcord;Username=postgres;Password=postgres")
+            .Options;
+        using (var npgsqlContext = new AppDbContext(npgsqlOptions))
+        {
+            var entityType = npgsqlContext.Model.FindEntityType(typeof(TrackedMatch));
+            Assert.NotNull(entityType);
+
+            var idProperty = entityType!.FindProperty(nameof(TrackedMatch.Id));
+            Assert.NotNull(idProperty);
+            Assert.Equal("uuidv7()", idProperty!.GetDefaultValueSql());
+            Assert.Equal(Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.OnAdd, idProperty.ValueGenerated);
+        }
+
+        using var dbContext = CreateInMemoryDbContext();
+        var account = SeedAccount(dbContext);
+        var service = new TrackedMatchService(dbContext);
+
+        var first = await service.RecordMatchAsync(
+            account,
+            CreateReplay("Teammate Invitation", "Opp1", isWin: true, hour: 21, minute: 0),
+            isWhitelisted: true,
+            new Dictionary<string, int>()
+        );
+        var second = await service.RecordMatchAsync(
+            account,
+            CreateReplay("Teammate Invitation", "Opp2", isWin: false, hour: 21, minute: 5),
+            isWhitelisted: true,
+            new Dictionary<string, int>()
+        );
+
+        Assert.NotEqual(Guid.Empty, first.Id);
+        Assert.NotEqual(Guid.Empty, second.Id);
+        Assert.NotEqual(first.Id, second.Id);
+    }
 }

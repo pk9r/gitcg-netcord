@@ -23,6 +23,7 @@
     <PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
     <PackageReference Include="NetCord.Hosting.Services" />
+    <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="VaultSharp" />
   </ItemGroup>
 

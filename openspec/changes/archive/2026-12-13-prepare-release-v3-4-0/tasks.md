@@ -11,13 +11,13 @@
 
 ## 3. Two-Hop PR Promotion (`release/v3.4.0` -> `dev` -> `main`)
 
-- [ ] 3.1 Commit `CHANGELOG.md` and `openspec/changes/prepare-release-v3-4-0/` on `release/v3.4.0` (`docs(release): prepare v3.4.0 release`), push `origin release/v3.4.0`, open PR to `dev` (`gh pr create --base dev --head release/v3.4.0`), wait for `.github/workflows/ci.yml` and `CodeFactor` to pass, and merge via `gh pr merge --merge`.
-- [ ] 3.2 Update local `dev` from `origin/dev`, open PR from `dev` to `main` (`gh pr create --base main --head dev`), wait for `.github/workflows/ci.yml` to pass, merge with a merge commit (`gh pr merge --merge`), and verify `.github/workflows/sync-wiki.yml` succeeds on `main`.
+- [x] 3.1 Commit `CHANGELOG.md` and `openspec/changes/prepare-release-v3-4-0/` on `release/v3.4.0` (`docs(release): prepare v3.4.0 release`), push `origin release/v3.4.0`, open PR to `dev` (`gh pr create --base dev --head release/v3.4.0`), wait for `.github/workflows/ci.yml` and `CodeFactor` to pass, and merge via `gh pr merge --merge`.
+- [x] 3.2 Update local `dev` from `origin/dev`, open PR from `dev` to `main` (`gh pr create --base main --head dev`), wait for `.github/workflows/ci.yml` to pass, merge with a merge commit (`gh pr merge --merge`), and verify `.github/workflows/sync-wiki.yml` succeeds on `main`.
 
 ## 4. Tag Publication & Post-Release Sync
 
-- [ ] 4.1 Checkout `main`, pull `origin/main`, create and push annotated tags `release-v3.4.0`, `tracker-v1.2.0`, and `internal-api-v1.0.0`, and watch `.github/workflows/docker-release.yml`, `.github/workflows/tracker-release.yml`, and `.github/workflows/internal-api-release.yml` succeed.
-- [ ] 4.2 Verify all three GitHub Releases (`gh release view release-v3.4.0`, `gh release view tracker-v1.2.0`, `gh release view internal-api-v1.0.0`) and sync `origin/main` back into `dev` cleanly (`git log --oneline -n 5 origin/main origin/dev`).
+- [x] 4.1 Checkout `main`, pull `origin/main`, create and push annotated tags `release-v3.4.0`, `tracker-v1.2.0`, and `internal-api-v1.0.0`, and watch `.github/workflows/docker-release.yml`, `.github/workflows/tracker-release.yml`, and `.github/workflows/internal-api-release.yml` succeed.
+- [x] 4.2 Verify all three GitHub Releases (`gh release view release-v3.4.0`, `gh release view tracker-v1.2.0`, `gh release view internal-api-v1.0.0`) and sync `origin/main` back into `dev` cleanly (`git log --oneline -n 5 origin/main origin/dev`).
 
 ## Workflow follow-up
 

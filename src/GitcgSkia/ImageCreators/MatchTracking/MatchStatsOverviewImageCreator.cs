@@ -53,12 +53,14 @@ public class MatchStatsOverviewImageCreator(
 
         using var boldTypeface = await SkAssetsUtils.LoadRobotoBoldFontAsync();
         using var regularTypeface = await SkAssetsUtils.LoadRobotoRegularFontAsync();
+        using var fallbackFonts = await SkFallbackFontSet.LoadAsync();
+        var typefaces = new SkTypefaceBundle(boldTypeface, regularTypeface, fallbackFonts);
 
         using var bitmap = new SKBitmap(CardStatsSkiaHelpers.CanvasWidth, totalHeight);
         using var canvas = new SKCanvas(bitmap);
         canvas.Clear(CardStatsPalette.Background);
 
-        var headerBottom = DrawHeader(canvas, data, boldTypeface, regularTypeface);
+        var headerBottom = DrawHeader(canvas, data, typefaces);
 
         const float fullWidth = CardStatsSkiaHelpers.CanvasWidth - (CardStatsSkiaHelpers.OuterPadding * 2);
         var formTop = headerBottom + CardStatsSkiaHelpers.PanelGap;
@@ -70,8 +72,8 @@ public class MatchStatsOverviewImageCreator(
         var modesRect = new SKRect(CardStatsSkiaHelpers.OuterPadding, lowerTop, CardStatsSkiaHelpers.OuterPadding + halfWidth, lowerTop + lowerPanelHeight);
         var lineupsRect = new SKRect(modesRect.Right + CardStatsSkiaHelpers.PanelGap, lowerTop, CardStatsSkiaHelpers.OuterPadding + fullWidth, lowerTop + lowerPanelHeight);
 
-        DrawModesPanel(canvas, modesRect, modes, boldTypeface, regularTypeface);
-        DrawTopLineupsPanel(canvas, lineupsRect, lineups, icons, boldTypeface, regularTypeface);
+        DrawModesPanel(canvas, modesRect, modes, typefaces);
+        DrawTopLineupsPanel(canvas, lineupsRect, lineups, icons, typefaces);
 
         using var footerFont = CardStatsSkiaHelpers.CreateCrispFont(regularTypeface, 14f);
         using var footerPaint = new SKPaint { IsAntialias = true, Color = CardStatsPalette.TextMuted };
@@ -90,10 +92,12 @@ public class MatchStatsOverviewImageCreator(
     private static float DrawHeader(
         SKCanvas canvas,
         MatchStatsOverviewRenderData data,
-        SKTypeface boldTypeface,
-        SKTypeface regularTypeface
+        SkTypefaceBundle typefaces
     )
     {
+        var boldTypeface = typefaces.Bold;
+        var regularTypeface = typefaces.Regular;
+        var fallbackFonts = typefaces.FallbackFonts;
         var headerRect = new SKRect(
             CardStatsSkiaHelpers.OuterPadding,
             CardStatsSkiaHelpers.OuterPadding,
@@ -139,9 +143,10 @@ public class MatchStatsOverviewImageCreator(
         var metaText = CardStatsSkiaHelpers.TruncateText(
             $"UID: {data.Uid} ({data.Region})   |   Scope: {data.ScopeText}",
             labelFont,
-            textMaxWidth
+            textMaxWidth,
+            fallbackFonts
         );
-        canvas.DrawText(metaText, leftX, headerRect.Top + 72f, SKTextAlign.Left, labelFont, secondaryPaint);
+        SkTextFallback.DrawText(canvas, metaText, new SKPoint(leftX, headerRect.Top + 72f), SKTextAlign.Left, labelFont, secondaryPaint, fallbackFonts);
 
         var kpiY = headerRect.Top + 92f;
         const float kpiHeight = 50f;
@@ -261,15 +266,14 @@ public class MatchStatsOverviewImageCreator(
         SKCanvas canvas,
         SKRect rect,
         IReadOnlyList<MatchStatsModeItem> modes,
-        SKTypeface boldTypeface,
-        SKTypeface regularTypeface
+        SkTypefaceBundle typefaces
     )
     {
         CardStatsSkiaHelpers.DrawRoundedPanel(canvas, rect, 16f, CardStatsPalette.Surface, CardStatsPalette.Border);
 
-        using var headerFont = CardStatsSkiaHelpers.CreateCrispFont(boldTypeface, 16f);
-        using var nameFont = CardStatsSkiaHelpers.CreateCrispFont(boldTypeface, 14.5f);
-        using var subFont = CardStatsSkiaHelpers.CreateCrispFont(regularTypeface, 13.5f);
+        using var headerFont = CardStatsSkiaHelpers.CreateCrispFont(typefaces.Bold, 16f);
+        using var nameFont = CardStatsSkiaHelpers.CreateCrispFont(typefaces.Bold, 14.5f);
+        using var subFont = CardStatsSkiaHelpers.CreateCrispFont(typefaces.Regular, 13.5f);
         using var headerPaint = new SKPaint { IsAntialias = true, Color = CardStatsPalette.TextPrimary };
         using var subPaint = new SKPaint { IsAntialias = true, Color = CardStatsPalette.TextSecondary };
 
@@ -289,8 +293,8 @@ public class MatchStatsOverviewImageCreator(
             var rowRect = new SKRect(rect.Left + 16f, y, rect.Right - 16f, y + ModeRowHeight - 8f);
             CardStatsSkiaHelpers.DrawRoundedPanel(canvas, rowRect, 10f, CardStatsPalette.SurfaceElevated, CardStatsPalette.Border, 1f);
 
-            var modeTitle = CardStatsSkiaHelpers.TruncateText(mode.MatchType, nameFont, rowRect.Width * 0.52f);
-            canvas.DrawText(modeTitle, rowRect.Left + 14f, rowRect.Top + 21f, SKTextAlign.Left, nameFont, headerPaint);
+            var modeTitle = CardStatsSkiaHelpers.TruncateText(mode.MatchType, nameFont, rowRect.Width * 0.52f, typefaces.FallbackFonts);
+            SkTextFallback.DrawText(canvas, modeTitle, new SKPoint(rowRect.Left + 14f, rowRect.Top + 21f), SKTextAlign.Left, nameFont, headerPaint, typefaces.FallbackFonts);
 
             var statsText = $"{mode.Games} games  •  {mode.Wins}W/{mode.Games - mode.Wins}L  ({CardStatsSkiaHelpers.FormatWinRate(mode.WinRate)})";
             canvas.DrawText(statsText, rowRect.Right - 14f, rowRect.Top + 21f, SKTextAlign.Right, subFont, subPaint);
@@ -314,15 +318,14 @@ public class MatchStatsOverviewImageCreator(
         SKRect rect,
         IReadOnlyList<MatchStatsLineupItem> lineups,
         LoadedCardIcons icons,
-        SKTypeface boldTypeface,
-        SKTypeface regularTypeface
+        SkTypefaceBundle typefaces
     )
     {
         CardStatsSkiaHelpers.DrawRoundedPanel(canvas, rect, 16f, CardStatsPalette.Surface, CardStatsPalette.Border);
 
-        using var headerFont = CardStatsSkiaHelpers.CreateCrispFont(boldTypeface, 16f);
-        using var nameFont = CardStatsSkiaHelpers.CreateCrispFont(boldTypeface, 14f);
-        using var subFont = CardStatsSkiaHelpers.CreateCrispFont(regularTypeface, 13f);
+        using var headerFont = CardStatsSkiaHelpers.CreateCrispFont(typefaces.Bold, 16f);
+        using var nameFont = CardStatsSkiaHelpers.CreateCrispFont(typefaces.Bold, 14f);
+        using var subFont = CardStatsSkiaHelpers.CreateCrispFont(typefaces.Regular, 13f);
         using var headerPaint = new SKPaint { IsAntialias = true, Color = CardStatsPalette.TextPrimary };
         using var subPaint = new SKPaint { IsAntialias = true, Color = CardStatsPalette.TextSecondary };
 
@@ -359,8 +362,8 @@ public class MatchStatsOverviewImageCreator(
                     charName,
                     iconRect,
                     cornerRadius: 8f,
-                    circular: false,
-                    boldTypeface
+                    circular: true,
+                    typefaces
                 );
                 iconX += iconSize + iconGap;
             }
@@ -373,8 +376,8 @@ public class MatchStatsOverviewImageCreator(
             var wrWidth = nameFont.MeasureText(wrText);
 
             var namesText = string.Join(" / ", lineup.Characters.Select(c => string.IsNullOrWhiteSpace(c.Name) ? $"#{c.CardId}" : c.Name));
-            var truncatedNames = CardStatsSkiaHelpers.TruncateText(namesText, nameFont, rightEdge - textLeft - wrWidth - 16f);
-            canvas.DrawText(truncatedNames, textLeft, rowRect.Top + 26f, SKTextAlign.Left, nameFont, headerPaint);
+            var truncatedNames = CardStatsSkiaHelpers.TruncateText(namesText, nameFont, rightEdge - textLeft - wrWidth - 16f, typefaces.FallbackFonts);
+            SkTextFallback.DrawText(canvas, truncatedNames, new SKPoint(textLeft, rowRect.Top + 26f), SKTextAlign.Left, nameFont, headerPaint, typefaces.FallbackFonts);
             canvas.DrawText(wrText, rightEdge, rowRect.Top + 26f, SKTextAlign.Right, nameFont, wrPaint);
 
             var detailText = $"{lineup.Games} games  •  {lineup.Wins}W / {lineup.Games - lineup.Wins}L";

@@ -34,6 +34,8 @@ public class MatchCardImageCreator(
 
         using var boldTypeface = await SkAssetsUtils.LoadRobotoBoldFontAsync();
         using var regularTypeface = await SkAssetsUtils.LoadRobotoRegularFontAsync();
+        using var fallbackFonts = await SkFallbackFontSet.LoadAsync();
+        var typefaces = new SkTypefaceBundle(boldTypeface, regularTypeface, fallbackFonts);
 
         using var bitmap = new SKBitmap(CanvasWidth, CanvasHeight);
         using var canvas = new SKCanvas(bitmap);
@@ -49,7 +51,7 @@ public class MatchCardImageCreator(
             canvas.DrawRoundRect(stripeRect, 3f, 3f, stripePaint);
         }
 
-        DrawHeader(canvas, cardRect, data, outcomeColor, boldTypeface, regularTypeface);
+        DrawHeader(canvas, cardRect, data, outcomeColor, typefaces);
 
         var bodyTop = cardRect.Top + HeaderBarHeight + 16f;
         var bodyBottom = cardRect.Bottom - 18f;
@@ -60,22 +62,31 @@ public class MatchCardImageCreator(
         var selfRect = new SKRect(bodyLeft, bodyTop, bodyLeft + teamWidth, bodyBottom);
         var oppRect = new SKRect(bodyRight - teamWidth, bodyTop, bodyRight, bodyBottom);
 
-        DrawTeamPanel(canvas, selfRect, "YOU", data.SelfName, data.SelfLineup, CardStatsPalette.UsageBlue, icons, boldTypeface, regularTypeface);
-        DrawTeamPanel(canvas, oppRect, "OPPONENT", data.OppositeName, data.OppositeLineup, CardStatsPalette.AccentPurpleLight, icons, boldTypeface, regularTypeface);
+        DrawTeamPanel(canvas, selfRect, new TeamPanelData("YOU", data.SelfName, data.SelfLineup, CardStatsPalette.UsageBlue), icons, typefaces);
+        DrawTeamPanel(canvas, oppRect, new TeamPanelData("OPPONENT", data.OppositeName, data.OppositeLineup, CardStatsPalette.AccentPurpleLight), icons, typefaces);
         DrawVsBadge(canvas, (selfRect.Right + oppRect.Left) / 2f, (bodyTop + bodyBottom) / 2f, boldTypeface);
 
         return CardStatsSkiaHelpers.EncodePngToMemoryStream(bitmap);
     }
+
+    private readonly record struct TeamPanelData(
+        string RoleLabel,
+        string PlayerName,
+        IReadOnlyList<MatchCardCharacterItem> Lineup,
+        SKColor RoleColor
+    );
 
     private static void DrawHeader(
         SKCanvas canvas,
         SKRect cardRect,
         MatchCardRenderData data,
         SKColor outcomeColor,
-        SKTypeface boldTypeface,
-        SKTypeface regularTypeface
+        SkTypefaceBundle typefaces
     )
     {
+        var boldTypeface = typefaces.Bold;
+        var regularTypeface = typefaces.Regular;
+        var fallbackFonts = typefaces.FallbackFonts;
         var leftX = cardRect.Left + 24f;
         var rightX = cardRect.Right - 24f;
         var headerBottom = cardRect.Top + HeaderBarHeight;
@@ -116,49 +127,46 @@ public class MatchCardImageCreator(
         canvas.DrawText(statsText, statsRect.MidX, statsRect.Top + 17f, SKTextAlign.Center, pillFont, statsPaint);
 
         var metaText = $"{data.TimestampText}  |  UID {data.Uid}";
-        var metaWidth = metaFont.MeasureText(metaText);
+        var metaWidth = SkTextFallback.MeasureText(metaText, metaFont, fallbackFonts);
         var modeLeft = outcomeRect.Right + 16f;
         var modeMaxWidth = statsRect.Left - metaWidth - modeLeft - 24f;
         var modeTitle = CardStatsSkiaHelpers.TruncateText(
             string.IsNullOrWhiteSpace(data.MatchType) ? "TCG Match" : data.MatchType,
             titleFont,
-            Math.Max(120f, modeMaxWidth)
+            Math.Max(120f, modeMaxWidth),
+            fallbackFonts
         );
-        canvas.DrawText(modeTitle, modeLeft, cardRect.Top + 40f, SKTextAlign.Left, titleFont, primaryPaint);
-        canvas.DrawText(metaText, statsRect.Left - 14f, cardRect.Top + 37f, SKTextAlign.Right, metaFont, mutedPaint);
+        SkTextFallback.DrawText(canvas, modeTitle, new SKPoint(modeLeft, cardRect.Top + 40f), SKTextAlign.Left, titleFont, primaryPaint, fallbackFonts);
+        SkTextFallback.DrawText(canvas, metaText, new SKPoint(statsRect.Left - 14f, cardRect.Top + 37f), SKTextAlign.Right, metaFont, mutedPaint, fallbackFonts);
     }
 
     private static void DrawTeamPanel(
         SKCanvas canvas,
         SKRect rect,
-        string roleLabel,
-        string playerName,
-        IReadOnlyList<MatchCardCharacterItem> lineup,
-        SKColor roleColor,
+        TeamPanelData team,
         LoadedCardIcons icons,
-        SKTypeface boldTypeface,
-        SKTypeface regularTypeface
+        SkTypefaceBundle typefaces
     )
     {
         CardStatsSkiaHelpers.DrawRoundedPanel(canvas, rect, 14f, CardStatsPalette.SurfaceElevated, CardStatsPalette.Border, 1f);
 
-        using var roleFont = CardStatsSkiaHelpers.CreateCrispFont(boldTypeface, 11.5f);
-        using var nameFont = CardStatsSkiaHelpers.CreateCrispFont(boldTypeface, 18.5f);
-        using var charFont = CardStatsSkiaHelpers.CreateCrispFont(regularTypeface, 13.5f);
+        using var roleFont = CardStatsSkiaHelpers.CreateCrispFont(typefaces.Bold, 11.5f);
+        using var nameFont = CardStatsSkiaHelpers.CreateCrispFont(typefaces.Bold, 18.5f);
+        using var charFont = CardStatsSkiaHelpers.CreateCrispFont(typefaces.Regular, 13.5f);
 
-        using var rolePaint = new SKPaint { IsAntialias = true, Color = roleColor };
+        using var rolePaint = new SKPaint { IsAntialias = true, Color = team.RoleColor };
         using var namePaint = new SKPaint { IsAntialias = true, Color = CardStatsPalette.TextPrimary };
         using var charPaint = new SKPaint { IsAntialias = true, Color = CardStatsPalette.TextSecondary };
 
         var headerY = rect.Top + 26f;
-        var roleWidth = roleFont.MeasureText(roleLabel) + 16f;
+        var roleWidth = roleFont.MeasureText(team.RoleLabel) + 16f;
         var roleRect = new SKRect(rect.Left + 14f, rect.Top + 10f, rect.Left + 14f + roleWidth, rect.Top + 31f);
-        CardStatsSkiaHelpers.DrawRoundedPanel(canvas, roleRect, 8f, roleColor.WithAlpha(35), roleColor, 1f);
-        canvas.DrawText(roleLabel, roleRect.MidX, roleRect.Top + 14.5f, SKTextAlign.Center, roleFont, rolePaint);
+        CardStatsSkiaHelpers.DrawRoundedPanel(canvas, roleRect, 8f, team.RoleColor.WithAlpha(35), team.RoleColor, 1f);
+        canvas.DrawText(team.RoleLabel, roleRect.MidX, roleRect.Top + 14.5f, SKTextAlign.Center, roleFont, rolePaint);
 
-        var safeName = string.IsNullOrWhiteSpace(playerName) ? "Unknown Player" : playerName;
-        var truncatedPlayer = CardStatsSkiaHelpers.TruncateText(safeName, nameFont, rect.Right - roleRect.Right - 24f);
-        canvas.DrawText(truncatedPlayer, roleRect.Right + 10f, headerY + 1f, SKTextAlign.Left, nameFont, namePaint);
+        var safeName = string.IsNullOrWhiteSpace(team.PlayerName) ? "Unknown Player" : team.PlayerName;
+        var truncatedPlayer = CardStatsSkiaHelpers.TruncateText(safeName, nameFont, rect.Right - roleRect.Right - 24f, typefaces.FallbackFonts);
+        SkTextFallback.DrawText(canvas, truncatedPlayer, new SKPoint(roleRect.Right + 10f, headerY + 1f), SKTextAlign.Left, nameFont, namePaint, typefaces.FallbackFonts);
 
         const int slotCount = 3;
         var innerLeft = rect.Left + 16f;
@@ -168,7 +176,7 @@ public class MatchCardImageCreator(
 
         for (var i = 0; i < slotCount; i++)
         {
-            var item = i < lineup.Count ? lineup[i] : null;
+            var item = i < team.Lineup.Count ? team.Lineup[i] : null;
             var slotCenterX = innerLeft + (slotStep * i) + (slotStep / 2f);
             var avatarRect = new SKRect(
                 slotCenterX - (AvatarSize / 2f),
@@ -190,12 +198,12 @@ public class MatchCardImageCreator(
                 displayCharName,
                 avatarRect,
                 cornerRadius: 12f,
-                circular: false,
-                boldTypeface
+                circular: true,
+                typefaces
             );
 
-            var labelText = CardStatsSkiaHelpers.TruncateText(displayCharName, charFont, slotStep - 8f);
-            canvas.DrawText(labelText, slotCenterX, avatarRect.Bottom + 20f, SKTextAlign.Center, charFont, charPaint);
+            var labelText = CardStatsSkiaHelpers.TruncateText(displayCharName, charFont, slotStep - 8f, typefaces.FallbackFonts);
+            SkTextFallback.DrawText(canvas, labelText, new SKPoint(slotCenterX, avatarRect.Bottom + 20f), SKTextAlign.Center, charFont, charPaint, typefaces.FallbackFonts);
         }
     }
 
