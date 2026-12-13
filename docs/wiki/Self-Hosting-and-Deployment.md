@@ -4,7 +4,7 @@
 
 This guide covers deploying **gitcg-netcord** (**Fischl TCG Bot**) on a **Bot Server** using the pre-built Docker image published to GitHub Container Registry (`ghcr.io/pk9r/gitcg-netcord`), connecting to a separate **PostgreSQL** and **Redis** server.
 
-> **Prerequisite:** Provision PostgreSQL (`17.x`), Redis, and apply the database schema **before** starting the bot container. Follow [Database & Redis Setup](Database-and-Redis-Setup) first.
+> **Prerequisite:** Provision PostgreSQL (`18+`), Redis, and apply the database schema **before** starting the bot container. Follow [Database & Redis Setup](Database-and-Redis-Setup) first.
 >
 > Looking to run the full distributed solution locally from source for development? See the [Development section in `README.md`](https://github.com/pk9r/gitcg-netcord#6-%EF%B8%8F-development).
 
@@ -12,7 +12,7 @@ This guide covers deploying **gitcg-netcord** (**Fischl TCG Bot**) on a **Bot Se
 
 ## 1. Prerequisites
 
-- **Prepared Database & Cache Server**: PostgreSQL (`17.x`) with schema migrations applied and Redis reachable over your private network from the Bot Server (see [Database & Redis Setup](Database-and-Redis-Setup)).
+- **Prepared Database & Cache Server**: PostgreSQL (`18+`) with schema migrations applied and Redis reachable over your private network from the Bot Server (see [Database & Redis Setup](Database-and-Redis-Setup)).
 - **Docker Engine** & **Docker Compose** on the Bot Server (`linux/amd64` host or compatible runtime).
 - **A Discord Bot application** created in the [Discord Developer Portal](https://discord.com/developers/applications).
 
