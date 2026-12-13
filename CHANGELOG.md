@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-13
+
+*(Accompanied by the coordinated standalone MatchTracker release **`tracker-v2.0.0`**. `GitcgNetCord.InternalApi` is unaffected and remains on **`internal-api-v1.0.0`**.)*
+
+### Breaking Changes
+
+- **PostgreSQL `18+` Requirement & Historical `TrackedMatches.Id` Rewrite (`perf/issue-70-tracked-matches-uuidv7`, PR #72)**:
+  - Migrated `TrackedMatches.Id` from application-generated UUIDv4 (`Guid.NewGuid()`) to PostgreSQL 18+ native `DEFAULT uuidv7()` (`AppDbContext`, `TrackedMatchService.RecordMatchAsync`, migration `20261213024615_MigrateTrackedMatchesIdToUuidv7`).
+  - Self-hosted deployments still running PostgreSQL 17.x or earlier **MUST** upgrade to **PostgreSQL 18+** before applying this migration (`uuidv7([shift interval])` is built into PostgreSQL 18+, and `postgres:18+` Docker containers mount `/var/lib/postgresql`).
+  - Backfilling existing rows rewrites historical UUIDv4 primary keys to timestamp-ordered UUIDv7 values based on `CreatedAt`, which invalidates `ttrk-toggle:{matchId}` button `custom_id`s on previously sent Discord match notification messages (`TcgTrackToggleComponentInteraction` continues responding gracefully with an ephemeral not-found notice).
+- **`MatchTracker` Decoupled from `GitcgSkia` & Discord REST (`refactor/issue-71-decouple-match-tracker`, PR #73, `tracker-v2.0.0`)**:
+  - `GitcgNetCord.MatchTracker` no longer renders Skia images or sends Discord REST messages directly, and no longer requires `Discord:Token` or bundles `GitcgSkia` / `NetCord.Rest`. Instead, it persists detected matches to PostgreSQL and publishes compact `MatchDetectedEvent` payloads to Redis Streams (`gitcg:match-tracking:notifications`).
+  - Self-hosted deployments using `/tcg-track` **MUST** upgrade `GitcgNetCord.MainApp` (`release-v4.0.0`) and `GitcgNetCord.MatchTracker` (`tracker-v2.0.0`) together for this cutover so `MainApp`'s `MatchNotificationConsumerWorker` consumes the stream, renders `match-card.png`, and delivers Discord notifications. Subsequent `GitcgSkia` updates only require updating `MainApp`.
+
+### Upgrade & Migration Notes
+
+- **Database Migration (`20261213024615_MigrateTrackedMatchesIdToUuidv7`)**: Sets `DEFAULT uuidv7()` on `"TrackedMatches"."Id"` and idempotently backfills existing non-v7 rows using `uuidv7("CreatedAt" - clock_timestamp())`. Upgrade PostgreSQL to `18+` first, then apply before starting `release-v4.0.0` / `tracker-v2.0.0`:
+  ```powershell
+  dotnet ef database update --project src/GitcgNetCord.MainApp --startup-project src/GitcgNetCord.MainApp
+  ```
+  *(For dedicated Docker/database servers without the .NET SDK, generate an idempotent SQL script via `dotnet ef migrations script --idempotent` and apply with `psql`.)*
+- **Optional Post-Backfill Index Maintenance**: After applying `20261213024615_MigrateTrackedMatchesIdToUuidv7`, run the following outside a transaction block to compact `PK_TrackedMatches` and refresh planner statistics:
+  ```sql
+  REINDEX INDEX CONCURRENTLY "PK_TrackedMatches";
+  VACUUM ANALYZE "TrackedMatches";
+  ```
+- **Documentation**: Updated [`docs/wiki/Database-and-Redis-Setup.md`](docs/wiki/Database-and-Redis-Setup.md), [`docs/wiki/Self-Hosting-and-Deployment.md`](docs/wiki/Self-Hosting-and-Deployment.md), [`docs/wiki/Home.md`](docs/wiki/Home.md), and [`docs/wiki/Home-vi.md`](docs/wiki/Home-vi.md) for PostgreSQL 18+ and the Redis Streams `MatchTracker` architecture.
+
+### Changed
+
+- **Decoupled Match-Tracking Notification Pipeline (`#71`, PR #73, `tracker-v2.0.0`)**:
+  - Split `CoreServiceCollectionExtensions.AddMatchTrackingCoreServices()` into `AddMatchTrackingPollingCoreServices()`, `AddMatchTrackingDeliveryCoreServices()`, and `AddRedisStreamMatchNotificationDispatcher()`, adding `IMatchNotificationDispatcher` (`MatchDetectedEvent`, `MatchTrackingStreamSerializer`, `RedisStreamMatchNotificationDispatcher`, `DirectMatchNotificationDispatcher`, `NullMatchNotificationDispatcher`) and updating `MatchTrackingProcessor` and `MatchTrackingOptions` (`NotificationStreamKey`, `NotificationConsumerGroup`, `NotificationConsumerName`).
+  - Added `MatchNotificationConsumerWorker` in `GitcgNetCord.MainApp` using `XREADGROUP`, `XAUTOCLAIM` (reclaiming stale pending entries across container restarts), and `XACK`.
+  - Removed `GitcgSkia` and `NetCord.Hosting.Services` from `GitcgNetCord.MatchTracker` and its `Dockerfile`, and updated `.github/workflows/ci.yml` `docker-smoke` checks to assert `MatchTracker` excludes `GitcgSkia.dll` / `libSkiaSharp.so` while `MainApp` retains them.
+
+### Fixed
+
+- **Circular Character Avatars in Match Tracking Images (`#69`, PR #74)**:
+  - Passed `circular: true` to `CardStatsSkiaHelpers.DrawCardIconOrPlaceholder` in `MatchCardImageCreator` and `MatchStatsOverviewImageCreator` so circular HoYoLAB character portraits match `DashboardCardStatsImageCreator` and `MetaMatrixPanelRenderer`, and updated the 4 affected golden baselines in `tests/GitcgSkia.Tests/GoldenImages/`.
+- **Hybrid CJK Font Fallback Across Skia Image Creators (`#68`, PR #75)**:
+  - Embedded `NotoSansJP-Regular.otf` and `NotoSansJP-Bold.otf` (with SIL OFL `LICENSE`) in `src/GitcgSkia/assets/fonts/Noto_Sans_JP/` (`SkAssetsUtils`) and added `SkTextFallback` / `SkFallbackFontSet` (`SkTypefaceBundle`) to split unsupported glyphs into multi-script runs with `SKFontManager.Default.MatchCharacter(...)` fallback while preserving bit-for-bit Latin rendering.
+  - Applied fallback measurement, truncation, initials extraction, and text drawing across `CardStatsSkiaHelpers`, `MatchCardImageCreator`, `MatchStatsOverviewImageCreator`, `DashboardCardStatsImageCreator`, `ChartsCardStatsImageCreator` (`MetaMatrixPanelRenderer`, `TrendPanelRenderer`), `GameBackgroundDeckImageCreator`, and `GenshincardsDeckImageCreator`, with `match-card-cjk.png` golden baseline and unit coverage in `tests/GitcgSkia.Tests/SkTextFallbackTests.cs`.
+
 ## [3.4.0] - 2026-12-13
 
 *(Accompanied by the coordinated standalone MatchTracker release **`tracker-v1.2.0`** and the inaugural standalone InternalApi release **`internal-api-v1.0.0`**.)*
@@ -348,7 +391,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial `1.0.0` release (merged `dev` via PR #5).
 
-[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.4.0...dev
+[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v4.0.0...dev
+[4.0.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.4.0...release-v4.0.0
 [3.4.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.3.0...release-v3.4.0
 [3.3.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.2.0...release-v3.3.0
 [3.2.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.1.0...release-v3.2.0
