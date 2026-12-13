@@ -164,8 +164,7 @@ public class TcgTrackCommandsTests
             new MatchWindowDetector(),
             new MatchTypeWhitelistFilter(options),
             new TrackedMatchService(dbContext),
-            new MatchNotificationDeliveryService(new MatchTrackingDestinationService(dbContext), sender, NullLogger<MatchNotificationDeliveryService>.Instance),
-            sender,
+            new NullMatchNotificationDispatcher(),
             options,
             NullLogger<MatchTrackingProcessor>.Instance
         );

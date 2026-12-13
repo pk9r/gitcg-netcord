@@ -86,11 +86,11 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max,ignore-error=true
 
-      - name: Verify published Blazor static web assets in container
+      - name: Verify published MainApp web and SkiaSharp assets in container
         run: |
           set -euo pipefail
           container_id=$(docker create gitcg-netcord-mainapp:smoke)
-          trap 'docker rm -f "$container_id" >/dev/null 2>&1 || true; rm -rf /tmp/mainapp-smoke' EXIT
+          trap 'docker rm -f "$container_id" >/dev/null 2>&1 || true; rm -rf /tmp/mainapp-smoke /tmp/mainapp-files.txt' EXIT
 
           mkdir -p /tmp/mainapp-smoke
           docker cp "$container_id:/app/wwwroot/_framework/blazor.web.js" /tmp/mainapp-smoke/blazor.web.js
@@ -99,7 +99,11 @@ jobs:
           test -s /tmp/mainapp-smoke/blazor.web.js
           jq -e '[.Endpoints[] | select(.Route == "_framework/blazor.web.js")] | length > 0' /tmp/mainapp-smoke/endpoints.json >/dev/null
           jq -e '[.Endpoints[] | select(.Route | test("^_framework/blazor\\.web\\.[A-Za-z0-9]+\\.js$"))] | length > 0' /tmp/mainapp-smoke/endpoints.json >/dev/null
-          echo "Verified _framework/blazor.web.js and fingerprinted endpoint in published container."
+
+          docker export "$container_id" | tar -t > /tmp/mainapp-files.txt
+          grep -qx 'app/GitcgSkia.dll' /tmp/mainapp-files.txt
+          grep -q '^app/.*libSkiaSharp\.so$' /tmp/mainapp-files.txt
+          echo "Verified _framework/blazor.web.js, GitcgSkia, and native libSkiaSharp.so in published MainApp container."
 
       - name: Build MatchTracker Docker image
         uses: docker/build-push-action@v7
@@ -113,7 +117,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max,ignore-error=true
 
-      - name: Verify published MatchTracker and SkiaSharp assets in container
+      - name: Verify published MatchTracker assets and Skia decoupling in container
         run: |
           set -euo pipefail
           container_id=$(docker create gitcg-netcord-matchtracker:smoke)
@@ -121,9 +125,15 @@ jobs:
 
           docker export "$container_id" | tar -t > /tmp/matchtracker-files.txt
           grep -qx 'app/GitcgNetCord.MatchTracker.dll' /tmp/matchtracker-files.txt
-          grep -qx 'app/GitcgSkia.dll' /tmp/matchtracker-files.txt
-          grep -q '^app/.*libSkiaSharp\.so$' /tmp/matchtracker-files.txt
-          echo "Verified MatchTracker, GitcgSkia, and native libSkiaSharp.so in published container."
+          if grep -qx 'app/GitcgSkia.dll' /tmp/matchtracker-files.txt; then
+            echo "MatchTracker container should not bundle GitcgSkia.dll" >&2
+            exit 1
+          fi
+          if grep -q '^app/.*libSkiaSharp\.so$' /tmp/matchtracker-files.txt; then
+            echo "MatchTracker container should not bundle native libSkiaSharp.so" >&2
+            exit 1
+          fi
+          echo "Verified MatchTracker container excludes GitcgSkia and native libSkiaSharp.so."
 
       - name: Build InternalApi Docker image
         uses: docker/build-push-action@v7

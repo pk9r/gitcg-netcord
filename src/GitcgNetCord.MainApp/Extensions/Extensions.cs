@@ -127,6 +127,7 @@ public static class Extensions
         services.AddScoped<MatchTypeAutocompleteProvider>();
         services.AddHostedService<VersionSnapshotWorker>();
         services.AddHostedService<DailySnapshotWorker>();
+        services.AddHostedService<MatchNotificationConsumerWorker>();
 
         services.AddScoped<DeckEditorPlugin>();
 

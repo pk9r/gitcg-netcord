@@ -23,4 +23,13 @@ public class MatchTrackingOptions
     [
         "Teammate Invitation"
     ];
+
+    [Required]
+    public string NotificationStreamKey { get; set; } = "gitcg:match-tracking:notifications";
+
+    [Required]
+    public string NotificationConsumerGroup { get; set; } = "main-app";
+
+    [Required]
+    public string NotificationConsumerName { get; set; } = "main-app-primary";
 }

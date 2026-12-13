@@ -115,6 +115,7 @@ public class MatchTrackingProcessorAndDeliveryTests
         var options = Options.Create(new MatchTrackingOptions { AccountThrottleMs = 0 });
         var destService = new MatchTrackingDestinationService(dbContext);
         var deliveryService = new MatchNotificationDeliveryService(destService, sender, NullLogger<MatchNotificationDeliveryService>.Instance);
+        var dispatcher = new DirectMatchNotificationDispatcher(deliveryService, sender);
 
         return new MatchTrackingProcessor(
             dbContext,
@@ -123,8 +124,7 @@ public class MatchTrackingProcessorAndDeliveryTests
             new MatchWindowDetector(),
             new MatchTypeWhitelistFilter(options),
             new TrackedMatchService(dbContext),
-            deliveryService,
-            sender,
+            dispatcher,
             options,
             NullLogger<MatchTrackingProcessor>.Instance
         );

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using GitcgNetCord.Core.Entities;
 using GitcgNetCord.Core.Entities.Repositories;
+using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Extensions;
@@ -64,24 +65,26 @@ public class MatchTrackerServiceTests
     }
 
     [Fact]
-    public void MatchTrackerHost_WhenDiscordTokenMissing_FailsFast()
+    public void MatchTrackerHost_BuildsSuccessfullyWithoutDiscordToken()
     {
-        var ex = Assert.Throws<InvalidOperationException>(() =>
-            MatchTrackerHost.Build(
-                [],
-                builder =>
+        using var app = MatchTrackerHost.Build(
+            ["--environment", Environments.Production],
+            builder =>
+            {
+                builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Discord:Token"] = "",
-                        ["Token"] = ""
-                    });
-                },
-                useExternalBackingServices: false
-            )
+                    ["Discord:Token"] = "",
+                    ["Token"] = ""
+                });
+                builder.Services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase($"TrackerNoToken_{Guid.NewGuid()}"));
+            },
+            useExternalBackingServices: false
         );
 
-        Assert.Contains("Discord bot token is missing", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.NotNull(app);
+        Assert.Null(app.Services.GetService<RestClient>());
+        Assert.Null(app.Services.GetService<GatewayClient>());
+        Assert.Null(app.Services.GetService<IMatchCardImageCreator>());
     }
 
     [Fact]
@@ -102,26 +105,27 @@ public class MatchTrackerServiceTests
     }
 
     [Fact]
-    public void MatchTrackerHost_RegistersRestClientAndWorkerWithoutGateway()
+    public void MatchTrackerHost_RegistersPollingWorkerWithoutDiscordOrGitcgSkia()
     {
-        var token = CreateDummyBotToken();
         using var app = MatchTrackerHost.Build(
             ["--environment", Environments.Production],
             builder =>
             {
-                builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Discord:Token"] = token
-                });
                 builder.Services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase($"TrackerDi_{Guid.NewGuid()}"));
             },
             useExternalBackingServices: false
         );
 
-        Assert.NotNull(app.Services.GetService<RestClient>());
-        Assert.NotNull(app.Services.GetService<IMatchNotificationSender>());
-        Assert.NotNull(app.Services.GetService<IMatchCardImageCreator>());
+        Assert.Null(app.Services.GetService<RestClient>());
+        Assert.Null(app.Services.GetService<IMatchNotificationSender>());
+        Assert.Null(app.Services.GetService<IMatchCardImageCreator>());
         Assert.Null(app.Services.GetService<GatewayClient>());
+
+        using (var scope = app.Services.CreateScope())
+        {
+            Assert.NotNull(scope.ServiceProvider.GetService<IMatchNotificationDispatcher>());
+            Assert.NotNull(scope.ServiceProvider.GetService<MatchTrackingProcessor>());
+        }
 
         var hostedServices = app.Services.GetServices<IHostedService>().ToList();
         Assert.Contains(hostedServices, s => s is MatchTrackingWorker);
@@ -130,7 +134,6 @@ public class MatchTrackerServiceTests
     [Fact]
     public async Task MatchTrackerHost_ExposesHealthAndAliveWithoutBotTriggerRoutes()
     {
-        var token = CreateDummyBotToken();
         var isReady = true;
 
         var app = MatchTrackerHost.Build(
@@ -138,10 +141,6 @@ public class MatchTrackerServiceTests
             builder =>
             {
                 builder.WebHost.UseUrls("http://127.0.0.1:0");
-                builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["Discord:Token"] = token
-                });
                 builder.Services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase($"TrackerHttp_{Guid.NewGuid()}"));
                 builder.Services.AddHealthChecks()
                     .AddCheck("backing_store", () => isReady ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy("db down"), ["ready"]);
@@ -203,6 +202,7 @@ public class MatchTrackerServiceTests
         Assert.DoesNotContain(typeof(MatchTrackingWorker), hostedServiceTypes);
         Assert.Contains(typeof(DailySnapshotWorker), hostedServiceTypes);
         Assert.Contains(typeof(VersionSnapshotWorker), hostedServiceTypes);
+        Assert.Contains(typeof(MatchNotificationConsumerWorker), hostedServiceTypes);
     }
 
     [Fact]
@@ -385,5 +385,163 @@ public class MatchTrackerServiceTests
 
         Assert.Equal(TimeSpan.FromHours(1), HoyolabCardRoleService.CacheEntryOptions.Expiration);
         Assert.Equal(TimeSpan.FromMinutes(5), HoyolabCardRoleService.CacheEntryOptions.LocalCacheExpiration);
+    }
+
+    [Fact]
+    public void MatchTrackingStreamSerializer_RoundTripsAndRejectsMalformedEntries()
+    {
+        var evt = new MatchDetectedEvent(
+            AccountId: Guid.NewGuid(),
+            TrackedMatchId: Guid.NewGuid(),
+            GameUid: "800000001",
+            Region: "os_asia",
+            DetectedAtUtc: new DateTimeOffset(2026, 12, 13, 2, 0, 0, TimeSpan.Zero)
+        );
+
+        var entries = MatchTrackingStreamSerializer.ToNameValueEntries(evt);
+        Assert.True(MatchTrackingStreamSerializer.TryParse(entries, out var parsed));
+        Assert.Equal(evt, parsed);
+
+        Assert.False(MatchTrackingStreamSerializer.TryParse([], out _));
+        Assert.False(MatchTrackingStreamSerializer.TryParse(
+            [
+                new StackExchange.Redis.NameValueEntry(MatchTrackingStreamSerializer.AccountIdField, "not-a-guid"),
+                new StackExchange.Redis.NameValueEntry(MatchTrackingStreamSerializer.MatchIdField, Guid.NewGuid().ToString())
+            ],
+            out _
+        ));
+    }
+
+    [Fact]
+    public async Task MatchNotificationConsumerWorker_ProcessesValidAndMissingRecordsSafely()
+    {
+        var dbName = $"ConsumerWorkerDb_{Guid.NewGuid()}";
+        var handler = new StubRestRequestHandler(req =>
+        {
+            var path = req.RequestUri?.AbsolutePath ?? string.Empty;
+            if (path.Contains("/emojis", StringComparison.OrdinalIgnoreCase))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("[]", Encoding.UTF8, "application/json")
+                };
+            }
+
+            if (req.RequestUri?.ToString().Contains("roles", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"retcode":0,"message":"OK","data":{"roles":[]}}""", Encoding.UTF8, "application/json")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """{"id":"1","type":0,"channel_id":"777","author":{"id":"123456789012345678","username":"Bot","discriminator":"0","bot":true},"content":"","attachments":[],"embeds":[],"mentions":[],"mention_roles":[],"pinned":false,"mention_everyone":false,"tts":false,"timestamp":"2026-12-13T00:00:00+00:00","flags":0,"components":[]}""",
+                    Encoding.UTF8,
+                    "application/json"
+                )
+            };
+        });
+
+        using var restClient = new RestClient(
+            new BotToken(CreateDummyBotToken()),
+            new RestClientConfiguration { RequestHandler = handler }
+        );
+
+        var httpHandler = new SimpleStubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""{"retcode":0,"message":"OK","data":{"roles":[]}}""", Encoding.UTF8, "application/json")
+        });
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddLogging();
+        services.AddDistributedMemoryCache();
+        services.AddHybridCache();
+        services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase(dbName));
+        services.AddSingleton(restClient);
+        services.AddSingleton<IHttpClientFactory>(new SimpleStubHttpClientFactory(httpHandler));
+        services.AddHttpClient();
+        services.AddHoyolabCoreServices();
+        services.AddMatchTrackingCoreServices();
+
+        await using var provider = services.BuildServiceProvider();
+
+        var accountId = Guid.NewGuid();
+        var matchId = Guid.NewGuid();
+        using (var seedScope = provider.CreateScope())
+        {
+            var db = seedScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.DiscordUsers.Add(new DiscordUser { Id = 1001 });
+            db.HoyolabAccounts.Add(new HoyolabAccount
+            {
+                Id = accountId,
+                DiscordUserId = 1001,
+                HoyolabUserId = "1",
+                Token = "tok",
+                GameRoleId = "800000001",
+                Region = "os_asia",
+                IsMatchTrackingEnabled = true
+            });
+            db.MatchTrackingDestinations.Add(new MatchTrackingDestination
+            {
+                DestinationId = 777,
+                GuildId = 0,
+                DiscordUserId = 1001,
+                HoyolabAccountId = accountId,
+                IsEnabled = true
+            });
+            db.TrackedMatches.Add(new TrackedMatch
+            {
+                Id = matchId,
+                GameUid = "800000001",
+                Region = "os_asia",
+                GameId = "10",
+                MatchType = "Matching Mode",
+                MatchTimeUtc = DateTimeOffset.UtcNow,
+                IsWin = true,
+                SelfName = "Player",
+                OppositeName = "Opponent",
+                IsWhitelistedMode = true,
+                IsStatsIncluded = true
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var worker = new MatchNotificationConsumerWorker(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            Microsoft.Extensions.Options.Options.Create(new Core.Configuration.MatchTrackingOptions()),
+            NullLogger<MatchNotificationConsumerWorker>.Instance
+        );
+
+        var deliveredHandled = await worker.ProcessEventAsync(
+            new MatchDetectedEvent(accountId, matchId, "800000001", "os_asia", DateTimeOffset.UtcNow),
+            CancellationToken.None
+        );
+        Assert.True(deliveredHandled);
+        Assert.Contains(handler.Requests, r => r.Method == HttpMethod.Post && r.Uri.Contains("/channels/777/messages"));
+
+        // Missing account / missing match should ACK (return true) rather than poison-looping.
+        Assert.True(await worker.ProcessEventAsync(
+            new MatchDetectedEvent(Guid.NewGuid(), matchId, "800000001", "os_asia", DateTimeOffset.UtcNow),
+            CancellationToken.None
+        ));
+        Assert.True(await worker.ProcessEventAsync(
+            new MatchDetectedEvent(accountId, Guid.NewGuid(), "800000001", "os_asia", DateTimeOffset.UtcNow),
+            CancellationToken.None
+        ));
+    }
+
+    private sealed class SimpleStubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(handler(request));
+    }
+
+    private sealed class SimpleStubHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 }

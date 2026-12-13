@@ -25,9 +25,9 @@ public static class CoreServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers shared TCG match tracking domain, repository, and notification delivery services.
+    /// Registers HoYoLAB match-polling, detection, and <see cref="Entities.TrackedMatch"/> persistence services without Discord or Skia dependencies.
     /// </summary>
-    public static IServiceCollection AddMatchTrackingCoreServices(this IServiceCollection services)
+    public static IServiceCollection AddMatchTrackingPollingCoreServices(this IServiceCollection services)
     {
         services
             .AddOptionsWithValidateOnStart<MatchTrackingOptions>()
@@ -37,11 +37,39 @@ public static class CoreServiceCollectionExtensions
         services.AddSingleton<MatchWindowDetector>();
         services.AddSingleton<MatchTypeWhitelistFilter>();
         services.AddScoped<TrackedMatchService>();
+        services.AddScoped<MatchTrackingProcessor>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers Discord match-notification delivery services and the in-process <see cref="DirectMatchNotificationDispatcher"/>.
+    /// </summary>
+    public static IServiceCollection AddMatchTrackingDeliveryCoreServices(this IServiceCollection services)
+    {
         services.AddScoped<MatchTrackingDestinationService>();
         services.TryAddSingleton<ApplicationEmojiCacheService>();
-        services.AddSingleton<IMatchNotificationSender, DiscordMatchNotificationSender>();
+        services.TryAddSingleton<IMatchNotificationSender, DiscordMatchNotificationSender>();
         services.AddScoped<MatchNotificationDeliveryService>();
-        services.AddScoped<MatchTrackingProcessor>();
+        services.TryAddScoped<IMatchNotificationDispatcher, DirectMatchNotificationDispatcher>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers Redis Streams event publishing for decoupled match-tracking producers such as <c>GitcgNetCord.MatchTracker</c>.
+    /// </summary>
+    public static IServiceCollection AddRedisStreamMatchNotificationDispatcher(this IServiceCollection services)
+    {
+        services.AddScoped<IMatchNotificationDispatcher, RedisStreamMatchNotificationDispatcher>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers shared TCG match tracking domain, repository, and notification delivery services.
+    /// </summary>
+    public static IServiceCollection AddMatchTrackingCoreServices(this IServiceCollection services)
+    {
+        services.AddMatchTrackingPollingCoreServices();
+        services.AddMatchTrackingDeliveryCoreServices();
         return services;
     }
 

@@ -23,8 +23,7 @@ public class MatchTrackingProcessor(
     MatchWindowDetector windowDetector,
     MatchTypeWhitelistFilter whitelistFilter,
     TrackedMatchService trackedMatchService,
-    MatchNotificationDeliveryService deliveryService,
-    IMatchNotificationSender notificationSender,
+    IMatchNotificationDispatcher notificationDispatcher,
     IOptions<MatchTrackingOptions> options,
     ILogger<MatchTrackingProcessor> logger
 )
@@ -67,8 +66,7 @@ public class MatchTrackingProcessor(
             return new MatchTrackingCycleResult(0, 0, 0, 0);
         }
 
-        var (iconMap, roleMetadata) = await BuildCardRoleMapsAsync();
-        var emojis = await notificationSender.GetApplicationEmojisMapAsync(cancellationToken);
+        var (iconMap, roleMetadata) = await BuildCardRoleMapsAsync(cardRoleService, logger);
         var throttleDelay = TimeSpan.FromMilliseconds(Math.Max(0, options.Value.AccountThrottleMs));
 
         var processed = 0;
@@ -133,12 +131,12 @@ public class MatchTrackingProcessor(
                         occurrenceIndex
                     );
                     newMatches++;
-                    delivered += await deliveryService.DeliverMatchNotificationAsync(
+                    delivered += await notificationDispatcher.DispatchMatchDetectedAsync(
                         account,
                         tracked,
-                        emojis,
-                        roleMetadata,
-                        cancellationToken
+                        emojis: null,
+                        roleMetadata: roleMetadata,
+                        cancellationToken: cancellationToken
                     );
                 }
 
@@ -164,7 +162,10 @@ public class MatchTrackingProcessor(
         return new MatchTrackingCycleResult(processed, newMatches, delivered, failed);
     }
 
-    private async Task<(Dictionary<string, int> IconToCardId, Dictionary<int, MatchCardRoleMetadata> RoleMetadata)> BuildCardRoleMapsAsync()
+    public static async Task<(Dictionary<string, int> IconToCardId, Dictionary<int, MatchCardRoleMetadata> RoleMetadata)> BuildCardRoleMapsAsync(
+        HoyolabCardRoleService cardRoleService,
+        ILogger logger
+    )
     {
         try
         {

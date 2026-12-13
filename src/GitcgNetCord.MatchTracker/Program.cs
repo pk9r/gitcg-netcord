@@ -2,8 +2,7 @@ using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MatchTracker;
-using GitcgSkia.Extensions;
-using NetCord.Hosting.Rest;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var app = MatchTrackerHost.Build(args);
 app.Run();
@@ -25,8 +24,6 @@ namespace GitcgNetCord.MatchTracker
             builder.Configuration.AddOpenBaoConfiguration();
             configureBuilder?.Invoke(builder);
 
-            builder.Configuration.ValidateDiscordConfiguration();
-
             if (useExternalBackingServices)
             {
                 builder.AddRedisDistributedCache("redis");
@@ -39,14 +36,19 @@ namespace GitcgNetCord.MatchTracker
                 builder.Services.AddHybridCache();
             }
 
-            builder.Services.AddDiscordRest(options =>
-            {
-                options.Token ??= builder.Configuration["Token"];
-            });
             builder.Services.AddHttpClient();
-            builder.Services.AddGitcgSkia();
             builder.Services.AddHoyolabCoreServices();
-            builder.Services.AddMatchTrackingCoreServices();
+            builder.Services.AddMatchTrackingPollingCoreServices();
+
+            if (useExternalBackingServices)
+            {
+                builder.Services.AddRedisStreamMatchNotificationDispatcher();
+            }
+            else
+            {
+                builder.Services.TryAddScoped<IMatchNotificationDispatcher, NullMatchNotificationDispatcher>();
+            }
+
             builder.Services.AddHostedService<MatchTrackingWorker>();
 
             var app = builder.Build();
