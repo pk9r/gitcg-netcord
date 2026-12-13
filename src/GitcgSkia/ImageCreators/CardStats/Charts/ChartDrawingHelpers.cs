@@ -2,7 +2,11 @@ using SkiaSharp;
 
 namespace GitcgSkia.ImageCreators.CardStats.Charts;
 
-internal readonly record struct ChartTypefaces(SKTypeface Bold, SKTypeface Regular);
+internal readonly record struct ChartTypefaces(
+    SKTypeface Bold,
+    SKTypeface Regular,
+    SkFallbackFontSet? FallbackFonts = null
+);
 
 internal sealed class ChartPanelContext : IDisposable
 {

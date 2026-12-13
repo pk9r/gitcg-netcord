@@ -210,6 +210,7 @@ public static class PreviewRunner
         var edgeStats = CardStatsRenderFixtures.CreateEdgeCaseStats();
         var victoryMatch = MatchTrackingRenderFixtures.CreateVictoryMatchCard();
         var defeatEdgeMatch = MatchTrackingRenderFixtures.CreateDefeatEdgeMatchCard();
+        var cjkMatch = MatchTrackingRenderFixtures.CreateCjkMatchCard();
         var standardMatchOverview = MatchTrackingRenderFixtures.CreateStandardOverview();
         var edgeMatchOverview = MatchTrackingRenderFixtures.CreateEdgeOverview();
 
@@ -300,6 +301,13 @@ public static class PreviewRunner
                 "Defeat card with excluded stats badge, missing/corrupt icons, partial lineup, and long name truncation.",
                 sp => sp.GetRequiredService<MatchCardImageCreator>()
                     .CreateImageAsync(defeatEdgeMatch)),
+            new(
+                "match-card-cjk.png",
+                "match-card",
+                "Match Card (CJK / Japanese)",
+                "Japanese and mixed Latin+CJK player names, mode titles, and placeholder initials.",
+                sp => sp.GetRequiredService<MatchCardImageCreator>()
+                    .CreateImageAsync(cjkMatch)),
             new(
                 "match-stats-overview.png",
                 "match-stats",

@@ -260,8 +260,21 @@ internal static class TrendPanelRenderer
         PointLabelStyle style
     )
     {
-        var xLabel = CardStatsSkiaHelpers.TruncateText(pointData.Label, style.Context.AxisFont, 88f);
-        canvas.DrawText(xLabel, pt.X, plotRect.Bottom + 18f, SKTextAlign.Center, style.Context.AxisFont, style.Context.MutedPaint);
+        var xLabel = CardStatsSkiaHelpers.TruncateText(
+            pointData.Label,
+            style.Context.AxisFont,
+            88f,
+            style.Context.Typefaces.FallbackFonts
+        );
+        SkTextFallback.DrawText(
+            canvas,
+            xLabel,
+            new SKPoint(pt.X, plotRect.Bottom + 18f),
+            SKTextAlign.Center,
+            style.Context.AxisFont,
+            style.Context.MutedPaint,
+            style.Context.Typefaces.FallbackFonts
+        );
 
         var yOffset = pt.Y - plotRect.Top < 26f ? 18f : -10f;
         var gamesText = style.IsIntervalTrend ? $"+{pointData.TotalGames}g" : $"{pointData.TotalGames}g";

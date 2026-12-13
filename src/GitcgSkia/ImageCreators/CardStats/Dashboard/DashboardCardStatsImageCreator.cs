@@ -54,6 +54,8 @@ public class DashboardCardStatsImageCreator(
 
         using var boldTypeface = await SkAssetsUtils.LoadRobotoBoldFontAsync();
         using var regularTypeface = await SkAssetsUtils.LoadRobotoRegularFontAsync();
+        using var fallbackFonts = await SkFallbackFontSet.LoadAsync();
+        var typefaces = new SkTypefaceBundle(boldTypeface, regularTypeface, fallbackFonts);
 
         using var bitmap = new SKBitmap(CardStatsSkiaHelpers.CanvasWidth, totalHeight);
         using var canvas = new SKCanvas(bitmap);
@@ -63,8 +65,7 @@ public class DashboardCardStatsImageCreator(
             canvas,
             data,
             "DASHBOARD",
-            boldTypeface,
-            regularTypeface
+            typefaces
         );
 
         const float panelWidth = (CardStatsSkiaHelpers.CanvasWidth - CardStatsSkiaHelpers.OuterPadding * 2 - CardStatsSkiaHelpers.PanelGap) / 2f;
@@ -78,25 +79,17 @@ public class DashboardCardStatsImageCreator(
         DrawWinRatePanel(
             canvas,
             bestRect,
-            "BEST WIN RATE",
-            data.BestWinRateCharacters,
-            data.OverallWinRate,
-            CardStatsPalette.WinGreen,
+            new WinRatePanelSpec("BEST WIN RATE", data.BestWinRateCharacters, data.OverallWinRate, CardStatsPalette.WinGreen),
             icons,
-            boldTypeface,
-            regularTypeface
+            typefaces
         );
 
         DrawWinRatePanel(
             canvas,
             lowestRect,
-            "LOWEST WIN RATE",
-            data.LowestWinRateCharacters,
-            data.OverallWinRate,
-            CardStatsPalette.LossCoral,
+            new WinRatePanelSpec("LOWEST WIN RATE", data.LowestWinRateCharacters, data.OverallWinRate, CardStatsPalette.LossCoral),
             icons,
-            boldTypeface,
-            regularTypeface
+            typefaces
         );
 
         var row2Y = row1Y + winRatePanelHeight + CardStatsSkiaHelpers.PanelGap;
@@ -106,27 +99,17 @@ public class DashboardCardStatsImageCreator(
         DrawUsagePanel(
             canvas,
             topCharsRect,
-            "TOP USED CHARACTERS",
-            data.TopUseCharacters,
-            data.TotalGames,
-            isCharacterPanel: true,
-            CardStatsPalette.UsageBlue,
+            new UsagePanelSpec("TOP USED CHARACTERS", data.TopUseCharacters, data.TotalGames, IsCharacterPanel: true, CardStatsPalette.UsageBlue),
             icons,
-            boldTypeface,
-            regularTypeface
+            typefaces
         );
 
         DrawUsagePanel(
             canvas,
             topActionsRect,
-            "TOP USED ACTIONS",
-            data.TopUseActions,
-            data.TotalGames,
-            isCharacterPanel: false,
-            CardStatsPalette.ActionAmber,
+            new UsagePanelSpec("TOP USED ACTIONS", data.TopUseActions, data.TotalGames, IsCharacterPanel: false, CardStatsPalette.ActionAmber),
             icons,
-            boldTypeface,
-            regularTypeface
+            typefaces
         );
 
         CardStatsSkiaHelpers.DrawFooter(
@@ -139,18 +122,37 @@ public class DashboardCardStatsImageCreator(
         return CardStatsSkiaHelpers.EncodePngToMemoryStream(bitmap);
     }
 
+    private readonly record struct WinRatePanelSpec(
+        string Title,
+        IReadOnlyList<CardStatRenderItem> Items,
+        float OverallWinRate,
+        SKColor BarColor
+    );
+
+    private readonly record struct UsagePanelSpec(
+        string Title,
+        IReadOnlyList<CardStatRenderItem> Items,
+        int TotalGames,
+        bool IsCharacterPanel,
+        SKColor BarColor
+    );
+
     private static void DrawWinRatePanel(
         SKCanvas canvas,
         SKRect panelRect,
-        string title,
-        IReadOnlyList<CardStatRenderItem> items,
-        float overallWinRate,
-        SKColor barColor,
+        WinRatePanelSpec spec,
         LoadedCardIcons icons,
-        SKTypeface boldTypeface,
-        SKTypeface regularTypeface
+        SkTypefaceBundle typefaces
     )
     {
+        var title = spec.Title;
+        var items = spec.Items;
+        var overallWinRate = spec.OverallWinRate;
+        var barColor = spec.BarColor;
+        var boldTypeface = typefaces.Bold;
+        var regularTypeface = typefaces.Regular;
+        var fallbackFonts = typefaces.FallbackFonts;
+
         CardStatsSkiaHelpers.DrawRoundedPanel(canvas, panelRect, 14f, CardStatsPalette.Surface, CardStatsPalette.Border);
 
         using var titleFont = CardStatsSkiaHelpers.CreateCrispFont(boldTypeface, 18f);
@@ -220,14 +222,14 @@ public class DashboardCardStatsImageCreator(
                 iconRect,
                 cornerRadius: 10f,
                 circular: true,
-                boldTypeface
+                typefaces
             );
 
             // Name
             var nameX = iconRect.Right + 12f;
             var nameMaxWidth = barLeft - nameX - 10f;
-            var truncatedName = CardStatsSkiaHelpers.TruncateText(item.Name, rowNameFont, nameMaxWidth);
-            canvas.DrawText(truncatedName, nameX, centerY + 6f, SKTextAlign.Left, rowNameFont, titlePaint);
+            var truncatedName = CardStatsSkiaHelpers.TruncateText(item.Name, rowNameFont, nameMaxWidth, fallbackFonts);
+            SkTextFallback.DrawText(canvas, truncatedName, new SKPoint(nameX, centerY + 6f), SKTextAlign.Left, rowNameFont, titlePaint, fallbackFonts);
 
             // Bar track + fill
             var barRect = new SKRect(barLeft, centerY - 7f, barRight, centerY + 7f);
@@ -265,16 +267,20 @@ public class DashboardCardStatsImageCreator(
     private static void DrawUsagePanel(
         SKCanvas canvas,
         SKRect panelRect,
-        string title,
-        IReadOnlyList<CardStatRenderItem> items,
-        int totalGames,
-        bool isCharacterPanel,
-        SKColor barColor,
+        UsagePanelSpec spec,
         LoadedCardIcons icons,
-        SKTypeface boldTypeface,
-        SKTypeface regularTypeface
+        SkTypefaceBundle typefaces
     )
     {
+        var title = spec.Title;
+        var items = spec.Items;
+        var totalGames = spec.TotalGames;
+        var isCharacterPanel = spec.IsCharacterPanel;
+        var barColor = spec.BarColor;
+        var boldTypeface = typefaces.Bold;
+        var regularTypeface = typefaces.Regular;
+        var fallbackFonts = typefaces.FallbackFonts;
+
         CardStatsSkiaHelpers.DrawRoundedPanel(canvas, panelRect, 14f, CardStatsPalette.Surface, CardStatsPalette.Border);
 
         using var titleFont = CardStatsSkiaHelpers.CreateCrispFont(boldTypeface, 18f);
@@ -351,13 +357,13 @@ public class DashboardCardStatsImageCreator(
                 iconRect,
                 cornerRadius: 4f,
                 circular: isCharacterPanel,
-                boldTypeface
+                typefaces
             );
 
             var nameX = panelRect.Left + 46f + CharacterIconSize.Width + 12f;
             var nameMaxWidth = barLeft - nameX - 10f;
-            var truncatedName = CardStatsSkiaHelpers.TruncateText(item.Name, rowNameFont, nameMaxWidth);
-            canvas.DrawText(truncatedName, nameX, centerY + 6f, SKTextAlign.Left, rowNameFont, titlePaint);
+            var truncatedName = CardStatsSkiaHelpers.TruncateText(item.Name, rowNameFont, nameMaxWidth, fallbackFonts);
+            SkTextFallback.DrawText(canvas, truncatedName, new SKPoint(nameX, centerY + 6f), SKTextAlign.Left, rowNameFont, titlePaint, fallbackFonts);
 
             var barRect = new SKRect(barLeft, centerY - 7f, barRight, centerY + 7f);
             canvas.DrawRoundRect(barRect, 7f, 7f, trackPaint);

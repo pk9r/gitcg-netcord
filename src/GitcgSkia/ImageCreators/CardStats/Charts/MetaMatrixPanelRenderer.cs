@@ -48,7 +48,7 @@ internal static class MetaMatrixPanelRenderer
         DrawDividers(canvas, plotRect, metrics);
         DrawQuadrantLabels(canvas, plotRect, typefaces.Bold);
         DrawReferenceTags(canvas, plotRect, metrics, input.OverallWinRate, typefaces.Bold);
-        DrawCharacterIcons(canvas, plotRect, metrics.XMax, input, typefaces.Bold);
+        DrawCharacterIcons(canvas, plotRect, metrics.XMax, input, typefaces);
     }
 
     private static void DrawEmptyNotice(SKCanvas canvas, SKRect plotRect, ChartPanelContext context)
@@ -152,7 +152,7 @@ internal static class MetaMatrixPanelRenderer
         SKRect plotRect,
         float xMax,
         MetaMatrixInput input,
-        SKTypeface boldTypeface
+        ChartTypefaces typefaces
     )
     {
         var placedCenters = new List<SKPoint>(input.Characters.Count);
@@ -184,7 +184,7 @@ internal static class MetaMatrixPanelRenderer
                 iconRect,
                 cornerRadius: IconRadius,
                 circular: true,
-                boldTypeface
+                new SkTypefaceBundle(typefaces.Bold, typefaces.Regular, typefaces.FallbackFonts)
             );
         }
     }

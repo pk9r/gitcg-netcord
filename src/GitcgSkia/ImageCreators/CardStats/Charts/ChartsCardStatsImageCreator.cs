@@ -31,7 +31,8 @@ public class ChartsCardStatsImageCreator(
 
         using var boldTypeface = await SkAssetsUtils.LoadRobotoBoldFontAsync();
         using var regularTypeface = await SkAssetsUtils.LoadRobotoRegularFontAsync();
-        var typefaces = new ChartTypefaces(boldTypeface, regularTypeface);
+        using var fallbackFonts = await SkFallbackFontSet.LoadAsync();
+        var typefaces = new ChartTypefaces(boldTypeface, regularTypeface, fallbackFonts);
 
         using var bitmap = new SKBitmap(CardStatsSkiaHelpers.CanvasWidth, CanvasHeight);
         using var canvas = new SKCanvas(bitmap);
@@ -42,7 +43,8 @@ public class ChartsCardStatsImageCreator(
             data,
             "ANALYTICS",
             boldTypeface,
-            regularTypeface
+            regularTypeface,
+            fallbackFonts
         );
 
         const float panelLeft = CardStatsSkiaHelpers.OuterPadding;

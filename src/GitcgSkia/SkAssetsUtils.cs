@@ -59,6 +59,12 @@ public static class SkAssetsUtils
     public static readonly string RobotoBoldFontPath
         = $"{typeof(Utils).Namespace}.assets.fonts.Roboto.Roboto-Bold.ttf";
 
+    public static readonly string NotoSansJpRegularFontPath
+        = $"{typeof(Utils).Namespace}.assets.fonts.Noto_Sans_JP.NotoSansJP-Regular.otf";
+
+    public static readonly string NotoSansJpBoldFontPath
+        = $"{typeof(Utils).Namespace}.assets.fonts.Noto_Sans_JP.NotoSansJP-Bold.otf";
+
     public static ValueTask<SKTypeface> LoadAntonRegularFontAsync()
         => LoadTypefaceFromManifestResourceAsync(AntonRegularFontPath);
 
@@ -67,6 +73,12 @@ public static class SkAssetsUtils
 
     public static ValueTask<SKTypeface> LoadRobotoBoldFontAsync()
         => LoadTypefaceFromManifestResourceAsync(RobotoBoldFontPath);
+
+    public static ValueTask<SKTypeface> LoadNotoSansJpRegularFontAsync()
+        => LoadTypefaceFromManifestResourceAsync(NotoSansJpRegularFontPath);
+
+    public static ValueTask<SKTypeface> LoadNotoSansJpBoldFontAsync()
+        => LoadTypefaceFromManifestResourceAsync(NotoSansJpBoldFontPath);
 
     public static ValueTask<SKBitmap> LoadCardBorderAsync()
         => LoadImageFromManifestResourceAsync(CardBorderPath);
