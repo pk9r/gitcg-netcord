@@ -2,7 +2,7 @@
 
 # Database & Redis Setup (Separate Host)
 
-**gitcg-netcord** requires **PostgreSQL** (`17.x`) for persistent data storage and **Redis** for distributed caching (`HybridCache`). Because the application is designed to work cleanly when the **Database/Cache Server is separate from the Bot Server**, this guide walks through provisioning, securing, and migrating PostgreSQL and Redis on a dedicated host before deploying the bot container.
+**gitcg-netcord** requires **PostgreSQL** (`18+`) for persistent data storage and **Redis** for distributed caching (`HybridCache`) and match-tracking event streaming. Because the application is designed to work cleanly when the **Database/Cache Server is separate from the Bot Server**, this guide walks through provisioning, securing, and migrating PostgreSQL and Redis on a dedicated host before deploying the bot container.
 
 > Once PostgreSQL and Redis are ready and migrated, continue to [Self-Hosting & Deployment](Self-Hosting-and-Deployment) to start the bot container on your Bot Server.
 
@@ -14,7 +14,7 @@
 +--------------------------------------+      Private Network / TLS      +---------------------------------------+
 |              BOT SERVER              | ------------------------------> |       DATABASE & CACHE SERVER         |
 |                                      |   TCP 5432 (PostgreSQL)         |                                       |
-|  - ghcr.io/pk9r/gitcg-netcord        |   TCP 6379 (Redis)              |  - PostgreSQL 17.6 ("gitcgnetcord")   |
+|  - ghcr.io/pk9r/gitcg-netcord        |   TCP 6379 (Redis)              |  - PostgreSQL 18.3 ("gitcgnetcord")   |
 |  - Connects outbound to DB & Redis   |                                 |  - Redis 7 (HybridCache)              |
 +--------------------------------------+                                 +---------------------------------------+
 ```
@@ -37,7 +37,7 @@ Create a `docker-compose.yml` on your **Database Server**. Bind ports `5432` and
 ```yaml
 services:
   postgres:
-    image: postgres:17.6
+    image: postgres:18.3
     restart: unless-stopped
     environment:
       POSTGRES_USER: gitcgnetcord
@@ -46,7 +46,7 @@ services:
     ports:
       - "<db-private-ip>:5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U gitcgnetcord -d gitcgnetcord"]
       interval: 10s
@@ -87,7 +87,7 @@ docker compose up -d
 
 If you use native OS packages or a managed database service:
 
-1. **PostgreSQL (`17.x`)**:
+1. **PostgreSQL (`18+`)**:
    - Create a dedicated database (`gitcgnetcord`) and role (e.g., `gitcgnetcord`) owning that database.
    - Set `listen_addresses` in `postgresql.conf` to the private interface IP (or `'*'` if gated by firewall) and add a rule in `pg_hba.conf` scoped to the Bot Server IP:
      ```text
@@ -153,6 +153,8 @@ Because `ghcr.io/pk9r/gitcg-netcord` is a runtime-only image (`mcr.microsoft.com
 
    *(For upgrades where you know your current migration name, you can generate an incremental script with `dotnet ef migrations script <FromMigration> <ToMigration> ...`, or keep `--idempotent` so migrations already recorded in `__EFMigrationsHistory` are safely skipped.)*
 
+> **PostgreSQL 18+ Upgrade Note (`MigrateTrackedMatchesIdToUuidv7`):** The `TrackedMatches` UUIDv7 primary key migration uses PostgreSQL 18's native `uuidv7()` function (`DEFAULT uuidv7()` and in-place backfill of existing rows). If your existing server still runs PostgreSQL 17.x or earlier, upgrade your PostgreSQL instance to **18+** before applying this migration. Also note that `postgres:18+` Docker images use `/var/lib/postgresql` as the data volume mount path instead of `/var/lib/postgresql/data`.
+
 2. **Copy `migrations.sql` to the Database Server** (for example with `scp`) and review it before execution.
 
 3. **Apply `migrations.sql` with `psql`** on the Database Server:
@@ -164,6 +166,13 @@ Because `ghcr.io/pk9r/gitcg-netcord` is a runtime-only image (`mcr.microsoft.com
 
    # Or if PostgreSQL is installed natively / using local psql on the Database Server:
    psql -v ON_ERROR_STOP=1 -U gitcgnetcord -d gitcgnetcord -f migrations.sql
+   ```
+
+4. **Optional post-backfill index maintenance (after `MigrateTrackedMatchesIdToUuidv7`):** To compact the `PK_TrackedMatches` B-tree and refresh planner statistics after rewriting historical primary keys, run:
+
+   ```sql
+   REINDEX INDEX CONCURRENTLY "PK_TrackedMatches";
+   VACUUM ANALYZE "TrackedMatches";
    ```
 
 <details>

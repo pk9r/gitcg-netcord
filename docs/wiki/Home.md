@@ -36,5 +36,5 @@ Choose a topic below to learn how to use the bot in Discord servers or Direct Me
 
 | Page | Description | Language |
 | :--- | :--- | :--- |
-| [Database & Redis Setup](Database-and-Redis-Setup) | Provision PostgreSQL 17.x and Redis on a separate server, configure TLS/firewall rules, and apply SQL migrations | English |
+| [Database & Redis Setup](Database-and-Redis-Setup) | Provision PostgreSQL 18+ and Redis on a separate server, configure TLS/firewall rules, and apply SQL migrations | English |
 | [Self-Hosting & Deployment](Self-Hosting-and-Deployment) | Deploy the bot container (`ghcr.io/pk9r/gitcg-netcord`), configure Discord & OpenBao secrets, and manage upgrades | English |
