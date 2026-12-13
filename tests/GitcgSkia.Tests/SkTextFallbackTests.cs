@@ -68,7 +68,7 @@ public class SkTextFallbackTests
         using (var canvas = new SKCanvas(fallbackBmp))
         {
             canvas.Clear(SKColors.Black);
-            SkTextFallback.DrawText(canvas, jpText, 12f, 40f, SKTextAlign.Left, font, paint, fallbackFonts);
+            SkTextFallback.DrawText(canvas, jpText, new SKPoint(12f, 40f), SKTextAlign.Left, font, paint, fallbackFonts);
         }
 
         using var rawBmp = new SKBitmap(420, 64);

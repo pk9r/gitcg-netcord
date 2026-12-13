@@ -184,8 +184,7 @@ internal static class MetaMatrixPanelRenderer
                 iconRect,
                 cornerRadius: IconRadius,
                 circular: true,
-                typefaces.Bold,
-                typefaces.FallbackFonts
+                new SkTypefaceBundle(typefaces.Bold, typefaces.Regular, typefaces.FallbackFonts)
             );
         }
     }

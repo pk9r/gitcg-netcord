@@ -4,6 +4,15 @@ using SkiaSharp;
 namespace GitcgSkia;
 
 /// <summary>
+/// Bundles primary Bold/Regular typefaces with optional CJK fallback fonts.
+/// </summary>
+public readonly record struct SkTypefaceBundle(
+    SKTypeface Bold,
+    SKTypeface Regular,
+    SkFallbackFontSet? FallbackFonts = null
+);
+
+/// <summary>
 /// Holds embedded CJK fallback typefaces and any OS-matched fallback typefaces for deterministic disposal.
 /// </summary>
 public sealed class SkFallbackFontSet : IDisposable
@@ -11,18 +20,19 @@ public sealed class SkFallbackFontSet : IDisposable
     private readonly List<SKTypeface> _systemFallbacks = [];
     private readonly Dictionary<int, SKTypeface?> _systemGlyphCache = [];
     private readonly Dictionary<SKTypeface, SKFont> _probeFonts = new(ReferenceEqualityComparer.Instance);
-    private readonly SKFont _regularProbe;
-    private readonly SKFont _boldProbe;
+    private readonly bool _ownsSingleOnly;
     private bool _disposed;
 
-    private SkFallbackFontSet(SKTypeface regularCjk, SKTypeface boldCjk)
+    private SkFallbackFontSet(SKTypeface regularCjk, SKTypeface boldCjk, bool ownsSingleOnly = false)
     {
         RegularCjk = regularCjk;
         BoldCjk = boldCjk;
-        _regularProbe = new SKFont(regularCjk);
-        _boldProbe = new SKFont(boldCjk);
-        _probeFonts[regularCjk] = _regularProbe;
-        _probeFonts[boldCjk] = _boldProbe;
+        _ownsSingleOnly = ownsSingleOnly;
+        _probeFonts[regularCjk] = new SKFont(regularCjk);
+        if (!ReferenceEquals(boldCjk, regularCjk))
+        {
+            _probeFonts[boldCjk] = new SKFont(boldCjk);
+        }
     }
 
     public SKTypeface RegularCjk { get; }
@@ -42,6 +52,9 @@ public sealed class SkFallbackFontSet : IDisposable
             throw;
         }
     }
+
+    public static SkFallbackFontSet FromSingle(SKTypeface typeface)
+        => new(typeface, typeface, ownsSingleOnly: true);
 
     public SKTypeface GetEmbeddedFallback(bool preferBold)
         => preferBold ? BoldCjk : RegularCjk;
@@ -90,8 +103,13 @@ public sealed class SkFallbackFontSet : IDisposable
             probe.Dispose();
         }
         _probeFonts.Clear();
+
         RegularCjk.Dispose();
-        BoldCjk.Dispose();
+        if (!_ownsSingleOnly)
+        {
+            BoldCjk.Dispose();
+        }
+
         foreach (var typeface in _systemFallbacks)
         {
             typeface.Dispose();
@@ -129,8 +147,7 @@ public static class SkTextFallback
     public static float MeasureText(
         string text,
         SKFont primaryFont,
-        SkFallbackFontSet? fallbackFonts = null,
-        SKTypeface? explicitFallbackTypeface = null
+        SkFallbackFontSet? fallbackFonts = null
     )
     {
         if (string.IsNullOrEmpty(text))
@@ -139,24 +156,10 @@ public static class SkTextFallback
         if (!HasUnsupportedGlyphs(text, primaryFont))
             return primaryFont.MeasureText(text);
 
-        using var ownedFallback = CreateFallbackSetIfNeeded(fallbackFonts, explicitFallbackTypeface);
-        var activeSet = fallbackFonts ?? ownedFallback;
-        var runs = SplitRuns(text, primaryFont, explicitFallbackTypeface, activeSet);
-
-        var totalWidth = 0f;
-        foreach (var run in runs)
-        {
-            if (run.IsPrimary || run.Typeface == null)
-            {
-                totalWidth += primaryFont.MeasureText(run.Text);
-            }
-            else
-            {
-                using var runFont = CloneFontWithTypeface(primaryFont, run.Typeface);
-                totalWidth += runFont.MeasureText(run.Text);
-            }
-        }
-
+        using var ownedFallback = fallbackFonts == null ? LoadFallbackSync() : null;
+        var activeSet = fallbackFonts ?? ownedFallback!;
+        var runs = SplitRuns(text, primaryFont, activeSet);
+        var (_, totalWidth) = MeasureRuns(runs, primaryFont);
         return totalWidth;
     }
 
@@ -165,8 +168,7 @@ public static class SkTextFallback
         SKFont primaryFont,
         SKPaint paint,
         out SKRect bounds,
-        SkFallbackFontSet? fallbackFonts = null,
-        SKTypeface? explicitFallbackTypeface = null
+        SkFallbackFontSet? fallbackFonts = null
     )
     {
         if (string.IsNullOrEmpty(text))
@@ -178,7 +180,7 @@ public static class SkTextFallback
         if (!HasUnsupportedGlyphs(text, primaryFont))
             return primaryFont.MeasureText(text, out bounds, paint);
 
-        var width = MeasureText(text, primaryFont, fallbackFonts, explicitFallbackTypeface);
+        var width = MeasureText(text, primaryFont, fallbackFonts);
         primaryFont.GetFontMetrics(out var metrics);
         bounds = new SKRect(0f, metrics.Ascent, width, metrics.Descent);
         return width;
@@ -187,13 +189,11 @@ public static class SkTextFallback
     public static void DrawText(
         SKCanvas canvas,
         string text,
-        float x,
-        float y,
+        SKPoint position,
         SKTextAlign align,
         SKFont primaryFont,
         SKPaint paint,
-        SkFallbackFontSet? fallbackFonts = null,
-        SKTypeface? explicitFallbackTypeface = null
+        SkFallbackFontSet? fallbackFonts = null
     )
     {
         if (string.IsNullOrEmpty(text))
@@ -201,75 +201,35 @@ public static class SkTextFallback
 
         if (!HasUnsupportedGlyphs(text, primaryFont))
         {
-            canvas.DrawText(text, x, y, align, primaryFont, paint);
+            canvas.DrawText(text, position.X, position.Y, align, primaryFont, paint);
             return;
         }
 
-        using var ownedFallback = CreateFallbackSetIfNeeded(fallbackFonts, explicitFallbackTypeface);
-        var activeSet = fallbackFonts ?? ownedFallback;
-        var runs = SplitRuns(text, primaryFont, explicitFallbackTypeface, activeSet);
+        using var ownedFallback = fallbackFonts == null ? LoadFallbackSync() : null;
+        var activeSet = fallbackFonts ?? ownedFallback!;
+        var runs = SplitRuns(text, primaryFont, activeSet);
+        var (runWidths, totalWidth) = MeasureRuns(runs, primaryFont);
+        var cursorX = ResolveAlignedStartX(position.X, totalWidth, align);
 
-        var totalWidth = 0f;
-        var runWidths = new float[runs.Count];
-        for (var i = 0; i < runs.Count; i++)
-        {
-            var run = runs[i];
-            float width;
-            if (run.IsPrimary || run.Typeface == null)
-            {
-                width = primaryFont.MeasureText(run.Text);
-            }
-            else
-            {
-                using var runFont = CloneFontWithTypeface(primaryFont, run.Typeface);
-                width = runFont.MeasureText(run.Text);
-            }
-
-            runWidths[i] = width;
-            totalWidth += width;
-        }
-
-        var cursorX = align switch
-        {
-            SKTextAlign.Center => x - (totalWidth / 2f),
-            SKTextAlign.Right => x - totalWidth,
-            _ => x
-        };
-
-        for (var i = 0; i < runs.Count; i++)
-        {
-            var run = runs[i];
-            if (run.IsPrimary || run.Typeface == null)
-            {
-                canvas.DrawText(run.Text, cursorX, y, SKTextAlign.Left, primaryFont, paint);
-            }
-            else
-            {
-                using var runFont = CloneFontWithTypeface(primaryFont, run.Typeface);
-                canvas.DrawText(run.Text, cursorX, y, SKTextAlign.Left, runFont, paint);
-            }
-
-            cursorX += runWidths[i];
-        }
+        DrawRuns(canvas, runs, runWidths, cursorX, position.Y, primaryFont, paint);
     }
 
     public static string TruncateText(
         string text,
         SKFont primaryFont,
         float maxWidth,
-        SkFallbackFontSet? fallbackFonts = null,
-        SKTypeface? explicitFallbackTypeface = null
+        SkFallbackFontSet? fallbackFonts = null
     )
     {
         if (string.IsNullOrEmpty(text) || maxWidth <= 0f)
             return string.Empty;
 
-        using var ownedFallback = HasUnsupportedGlyphs(text, primaryFont)
-            ? CreateFallbackSetIfNeeded(fallbackFonts, explicitFallbackTypeface)
+        using var ownedFallback = HasUnsupportedGlyphs(text, primaryFont) && fallbackFonts == null
+            ? LoadFallbackSync()
             : null;
         var activeSet = fallbackFonts ?? ownedFallback;
 
-        if (MeasureText(text, primaryFont, activeSet, explicitFallbackTypeface) <= maxWidth)
+        if (MeasureText(text, primaryFont, activeSet) <= maxWidth)
             return text;
 
         const string ellipsis = "...";
@@ -277,7 +237,76 @@ public static class SkTextFallback
         if (ellipsisWidth >= maxWidth)
             return ellipsis;
 
-        // Collect valid scalar boundaries so binary search never splits UTF-16 surrogate pairs.
+        var boundaries = CollectScalarBoundaries(text);
+        var best = FindMaxFittingBoundary(text, boundaries, primaryFont, maxWidth - ellipsisWidth, activeSet);
+        return best <= 0 ? ellipsis : $"{text[..boundaries[best]].TrimEnd()}{ellipsis}";
+    }
+
+    private static SkFallbackFontSet LoadFallbackSync()
+        => SkFallbackFontSet.LoadAsync().AsTask().GetAwaiter().GetResult();
+
+    private static float ResolveAlignedStartX(float x, float totalWidth, SKTextAlign align) => align switch
+    {
+        SKTextAlign.Center => x - (totalWidth / 2f),
+        SKTextAlign.Right => x - totalWidth,
+        _ => x
+    };
+
+    private static (float[] RunWidths, float TotalWidth) MeasureRuns(
+        List<TextRun> runs,
+        SKFont primaryFont
+    )
+    {
+        var widths = new float[runs.Count];
+        var total = 0f;
+        for (var i = 0; i < runs.Count; i++)
+        {
+            widths[i] = MeasureSingleRun(runs[i], primaryFont);
+            total += widths[i];
+        }
+
+        return (widths, total);
+    }
+
+    private static float MeasureSingleRun(TextRun run, SKFont primaryFont)
+    {
+        if (run.IsPrimary || run.Typeface == null)
+            return primaryFont.MeasureText(run.Text);
+
+        using var runFont = CloneFontWithTypeface(primaryFont, run.Typeface);
+        return runFont.MeasureText(run.Text);
+    }
+
+    private static void DrawRuns(
+        SKCanvas canvas,
+        List<TextRun> runs,
+        float[] runWidths,
+        float startX,
+        float baselineY,
+        SKFont primaryFont,
+        SKPaint paint
+    )
+    {
+        var cursorX = startX;
+        for (var i = 0; i < runs.Count; i++)
+        {
+            var run = runs[i];
+            if (run.IsPrimary || run.Typeface == null)
+            {
+                canvas.DrawText(run.Text, cursorX, baselineY, SKTextAlign.Left, primaryFont, paint);
+            }
+            else
+            {
+                using var runFont = CloneFontWithTypeface(primaryFont, run.Typeface);
+                canvas.DrawText(run.Text, cursorX, baselineY, SKTextAlign.Left, runFont, paint);
+            }
+
+            cursorX += runWidths[i];
+        }
+    }
+
+    private static List<int> CollectScalarBoundaries(string text)
+    {
         var boundaries = new List<int>(text.Length + 1) { 0 };
         for (var i = 0; i < text.Length;)
         {
@@ -285,159 +314,130 @@ public static class SkTextFallback
             boundaries.Add(i);
         }
 
+        return boundaries;
+    }
+
+    private static int FindMaxFittingBoundary(
+        string text,
+        List<int> boundaries,
+        SKFont primaryFont,
+        float availableWidth,
+        SkFallbackFontSet? activeSet
+    )
+    {
         var low = 0;
         var high = boundaries.Count - 1;
         while (low < high)
         {
             var mid = (low + high + 1) / 2;
             var candidate = text[..boundaries[mid]];
-            if (MeasureText(candidate, primaryFont, activeSet, explicitFallbackTypeface) + ellipsisWidth <= maxWidth)
+            if (MeasureText(candidate, primaryFont, activeSet) <= availableWidth)
                 low = mid;
             else
                 high = mid - 1;
         }
 
-        return low <= 0 ? ellipsis : $"{text[..boundaries[low]].TrimEnd()}{ellipsis}";
-    }
-
-    private static SkFallbackFontSet? CreateFallbackSetIfNeeded(
-        SkFallbackFontSet? fallbackFonts,
-        SKTypeface? explicitFallbackTypeface
-    )
-    {
-        if (fallbackFonts != null || explicitFallbackTypeface != null)
-            return null;
-
-        return SkFallbackFontSet.LoadAsync().AsTask().GetAwaiter().GetResult();
+        return low;
     }
 
     private static List<TextRun> SplitRuns(
         string text,
         SKFont primaryFont,
-        SKTypeface? explicitFallbackTypeface,
-        SkFallbackFontSet? fallbackFonts
+        SkFallbackFontSet fallbackFonts
     )
     {
         var runs = new List<TextRun>();
-        if (string.IsNullOrEmpty(text))
-            return runs;
-
         var primaryTypeface = primaryFont.Typeface;
-        var preferBold = primaryTypeface?.IsBold == true ||
-                         (primaryTypeface?.FontStyle.Weight ?? 400) >= (int)SKFontStyleWeight.SemiBold;
-        var embeddedFallback = explicitFallbackTypeface ?? fallbackFonts?.GetEmbeddedFallback(preferBold);
+        var preferBold = IsBoldTypeface(primaryTypeface);
+        var embeddedFallback = fallbackFonts.GetEmbeddedFallback(preferBold);
 
-        SKFont? explicitProbe = explicitFallbackTypeface != null
-            ? new SKFont(explicitFallbackTypeface)
-            : null;
-        try
+        SKTypeface? currentTypeface = null;
+        var currentIsPrimary = true;
+        var sb = new StringBuilder();
+
+        foreach (var rune in text.EnumerateRunes())
         {
-            SKTypeface? currentTypeface = null;
-            var currentIsPrimary = true;
-            var sb = new StringBuilder();
+            var (resolved, isPrimary) = ResolveRuneForRun(
+                rune,
+                sb.Length > 0,
+                currentTypeface,
+                currentIsPrimary,
+                primaryFont,
+                embeddedFallback,
+                fallbackFonts
+            );
 
-            foreach (var rune in text.EnumerateRunes())
-            {
-                SKTypeface? resolved;
-                bool isPrimary;
-
-                if (Rune.IsWhiteSpace(rune) && sb.Length > 0 && currentTypeface != null &&
-                    ContainsGlyph(currentTypeface, currentIsPrimary, primaryFont, explicitProbe, fallbackFonts, rune.Value))
-                {
-                    resolved = currentTypeface;
-                    isPrimary = currentIsPrimary;
-                }
-                else
-                {
-                    (resolved, isPrimary) = ResolveTypeface(
-                        rune.Value,
-                        primaryFont,
-                        primaryTypeface,
-                        embeddedFallback,
-                        explicitProbe,
-                        fallbackFonts
-                    );
-                }
-
-                if (sb.Length > 0 && !ReferenceEquals(resolved, currentTypeface))
-                {
-                    runs.Add(new TextRun(sb.ToString(), currentTypeface, currentIsPrimary));
-                    sb.Clear();
-                }
-
-                currentTypeface = resolved;
-                currentIsPrimary = isPrimary;
-                sb.Append(rune.ToString());
-            }
-
-            if (sb.Length > 0)
+            if (sb.Length > 0 && !ReferenceEquals(resolved, currentTypeface))
             {
                 runs.Add(new TextRun(sb.ToString(), currentTypeface, currentIsPrimary));
+                sb.Clear();
             }
 
-            return runs;
+            currentTypeface = resolved;
+            currentIsPrimary = isPrimary;
+            sb.Append(rune.ToString());
         }
-        finally
+
+        if (sb.Length > 0)
         {
-            explicitProbe?.Dispose();
+            runs.Add(new TextRun(sb.ToString(), currentTypeface, currentIsPrimary));
         }
+
+        return runs;
     }
 
-    private static bool ContainsGlyph(
-        SKTypeface typeface,
-        bool isPrimary,
+    private static bool IsBoldTypeface(SKTypeface? typeface)
+        => typeface?.IsBold == true || (typeface?.FontStyle.Weight ?? 400) >= (int)SKFontStyleWeight.SemiBold;
+
+    private static (SKTypeface? Typeface, bool IsPrimary) ResolveRuneForRun(
+        Rune rune,
+        bool hasActiveRun,
+        SKTypeface? currentTypeface,
+        bool currentIsPrimary,
         SKFont primaryFont,
-        SKFont? explicitProbe,
-        SkFallbackFontSet? fallbackFonts,
-        int codepoint
+        SKTypeface embeddedFallback,
+        SkFallbackFontSet fallbackFonts
     )
     {
-        if (isPrimary)
-            return primaryFont.ContainsGlyph(codepoint);
+        if (hasActiveRun && Rune.IsWhiteSpace(rune) && currentTypeface != null)
+        {
+            var currentHasGlyph = currentIsPrimary
+                ? primaryFont.ContainsGlyph(rune.Value)
+                : fallbackFonts.ContainsGlyph(currentTypeface, rune.Value);
+            if (currentHasGlyph)
+                return (currentTypeface, currentIsPrimary);
+        }
 
-        if (fallbackFonts != null)
-            return fallbackFonts.ContainsGlyph(typeface, codepoint);
-
-        return explicitProbe != null && explicitProbe.ContainsGlyph(codepoint);
+        return ResolveTypeface(rune.Value, primaryFont, embeddedFallback, fallbackFonts);
     }
 
     private static (SKTypeface? Typeface, bool IsPrimary) ResolveTypeface(
         int codepoint,
         SKFont primaryFont,
-        SKTypeface? primaryTypeface,
-        SKTypeface? embeddedFallback,
-        SKFont? explicitProbe,
-        SkFallbackFontSet? fallbackFonts
+        SKTypeface embeddedFallback,
+        SkFallbackFontSet fallbackFonts
     )
     {
+        var primaryTypeface = primaryFont.Typeface;
         if (primaryTypeface == null || primaryFont.ContainsGlyph(codepoint))
             return (primaryTypeface, true);
 
-        if (embeddedFallback != null)
-        {
-            var hasGlyph = fallbackFonts != null
-                ? fallbackFonts.ContainsGlyph(embeddedFallback, codepoint)
-                : explicitProbe != null && explicitProbe.ContainsGlyph(codepoint);
-            if (hasGlyph)
-                return (embeddedFallback, false);
-        }
+        if (fallbackFonts.ContainsGlyph(embeddedFallback, codepoint))
+            return (embeddedFallback, false);
 
-        var systemFallback = fallbackFonts?.MatchSystemCharacter(codepoint, primaryTypeface.FontStyle);
-        if (systemFallback != null && fallbackFonts!.ContainsGlyph(systemFallback, codepoint))
+        var systemFallback = fallbackFonts.MatchSystemCharacter(codepoint, primaryTypeface.FontStyle);
+        if (systemFallback != null && fallbackFonts.ContainsGlyph(systemFallback, codepoint))
             return (systemFallback, false);
 
         return (primaryTypeface, true);
     }
 
-    private static SKFont CloneFontWithTypeface(SKFont source, SKTypeface typeface)
+    private static SKFont CloneFontWithTypeface(SKFont source, SKTypeface typeface) => new(typeface, source.Size)
     {
-        return new SKFont(typeface, source.Size)
-        {
-            Edging = source.Edging,
-            Subpixel = source.Subpixel,
-            Hinting = source.Hinting,
-            ScaleX = source.ScaleX,
-            SkewX = source.SkewX
-        };
-    }
+        Edging = source.Edging,
+        Subpixel = source.Subpixel,
+        Hinting = source.Hinting,
+        ScaleX = source.ScaleX,
+        SkewX = source.SkewX
+    };
 }

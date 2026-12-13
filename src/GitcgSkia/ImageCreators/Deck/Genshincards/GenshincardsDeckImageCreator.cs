@@ -278,7 +278,7 @@ public class GenshincardsDeckImageCreator(
         };
 
         using var cardNameFallback = SkTextFallback.HasUnsupportedGlyphs(actionCard.Basic.Name, cardNameFont)
-            ? await SkAssetsUtils.LoadNotoSansJpRegularFontAsync()
+            ? SkFallbackFontSet.FromSingle(await SkAssetsUtils.LoadNotoSansJpRegularFontAsync())
             : null;
 
         using var cardNamePaint = new SKPaint
@@ -307,7 +307,7 @@ public class GenshincardsDeckImageCreator(
                     cardNameFont,
                     cardNamePaint,
                     out var b,
-                    explicitFallbackTypeface: cardNameFallback
+                    cardNameFallback
                 );
 
                 if (b.Width > ActionCardNameWrappingLength)
@@ -339,12 +339,11 @@ public class GenshincardsDeckImageCreator(
             SkTextFallback.DrawText(
                 cardNameCanvas,
                 run,
-                0f,
-                cardNameRunOffsetY,
+                new SKPoint(0f, cardNameRunOffsetY),
                 SKTextAlign.Left,
                 cardNameFont,
                 cardNamePaint,
-                explicitFallbackTypeface: cardNameFallback
+                cardNameFallback
             );
         }
 

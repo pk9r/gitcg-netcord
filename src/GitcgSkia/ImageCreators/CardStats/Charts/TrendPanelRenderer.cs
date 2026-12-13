@@ -269,8 +269,7 @@ internal static class TrendPanelRenderer
         SkTextFallback.DrawText(
             canvas,
             xLabel,
-            pt.X,
-            plotRect.Bottom + 18f,
+            new SKPoint(pt.X, plotRect.Bottom + 18f),
             SKTextAlign.Center,
             style.Context.AxisFont,
             style.Context.MutedPaint,

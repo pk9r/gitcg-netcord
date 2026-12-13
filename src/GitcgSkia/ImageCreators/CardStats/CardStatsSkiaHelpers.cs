@@ -178,8 +178,26 @@ internal static class CardStatsSkiaHelpers
         SKRect destRect,
         float cornerRadius,
         bool circular,
-        SKTypeface boldTypeface,
-        SkFallbackFontSet? fallbackFonts = null
+        SKTypeface boldTypeface
+    )
+        => DrawCardIconOrPlaceholder(
+            canvas,
+            bitmap,
+            cardName,
+            destRect,
+            cornerRadius,
+            circular,
+            new SkTypefaceBundle(boldTypeface, boldTypeface)
+        );
+
+    public static void DrawCardIconOrPlaceholder(
+        SKCanvas canvas,
+        SKBitmap? bitmap,
+        string cardName,
+        SKRect destRect,
+        float cornerRadius,
+        bool circular,
+        SkTypefaceBundle typefaces
     )
     {
         using var bgPaint = new SKPaint
@@ -224,7 +242,7 @@ internal static class CardStatsSkiaHelpers
             }
             else
             {
-                DrawPlaceholderInitials(canvas, cardName, snappedDest, boldTypeface, fallbackFonts);
+                DrawPlaceholderInitials(canvas, cardName, snappedDest, typefaces);
             }
 
             canvas.DrawCircle(cx, cy, radius, borderPaint);
@@ -243,7 +261,7 @@ internal static class CardStatsSkiaHelpers
         }
         else
         {
-            DrawPlaceholderInitials(canvas, cardName, snappedDest, boldTypeface, fallbackFonts);
+            DrawPlaceholderInitials(canvas, cardName, snappedDest, typefaces);
         }
 
         canvas.DrawRoundRect(snappedDest, cornerRadius, cornerRadius, borderPaint);
@@ -316,13 +334,12 @@ internal static class CardStatsSkiaHelpers
         SKCanvas canvas,
         string name,
         SKRect destRect,
-        SKTypeface boldTypeface,
-        SkFallbackFontSet? fallbackFonts
+        SkTypefaceBundle typefaces
     )
     {
         var initials = ExtractInitials(name);
         var fontSize = Math.Max(10f, destRect.Height * 0.38f);
-        using var font = new SKFont(boldTypeface, fontSize);
+        using var font = new SKFont(typefaces.Bold, fontSize);
         using var textPaint = new SKPaint
         {
             IsAntialias = true,
@@ -330,8 +347,8 @@ internal static class CardStatsSkiaHelpers
         };
 
         font.GetFontMetrics(out var metrics);
-        var baselineY = destRect.MidY - (metrics.Ascent + metrics.Descent) / 2f;
-        SkTextFallback.DrawText(canvas, initials, destRect.MidX, baselineY, SKTextAlign.Center, font, textPaint, fallbackFonts);
+        var baselineY = destRect.MidY - ((metrics.Ascent + metrics.Descent) / 2f);
+        SkTextFallback.DrawText(canvas, initials, new SKPoint(destRect.MidX, baselineY), SKTextAlign.Center, font, textPaint, typefaces.FallbackFonts);
     }
 
     private static string ExtractInitials(string name)
@@ -370,7 +387,18 @@ internal static class CardStatsSkiaHelpers
         SKTypeface regularTypeface,
         SkFallbackFontSet? fallbackFonts = null
     )
+        => DrawHeaderWithDonut(canvas, data, subtitleTag, new SkTypefaceBundle(boldTypeface, regularTypeface, fallbackFonts));
+
+    public static float DrawHeaderWithDonut(
+        SKCanvas canvas,
+        CardStatsRenderData data,
+        string subtitleTag,
+        SkTypefaceBundle typefaces
+    )
     {
+        var boldTypeface = typefaces.Bold;
+        var regularTypeface = typefaces.Regular;
+        var fallbackFonts = typefaces.FallbackFonts;
         var headerRect = new SKRect(OuterPadding, OuterPadding, CanvasWidth - OuterPadding, OuterPadding + HeaderHeight);
         DrawRoundedPanel(canvas, headerRect, 18f, CardStatsPalette.Surface, CardStatsPalette.Border);
 
@@ -397,7 +425,7 @@ internal static class CardStatsSkiaHelpers
 
         var displayName = string.IsNullOrWhiteSpace(data.Nickname) ? "Traveler" : data.Nickname;
         var truncatedName = TruncateText(displayName, titleFont, textMaxWidth - 170f, fallbackFonts);
-        SkTextFallback.DrawText(canvas, truncatedName, leftX, headerRect.Top + 44f, SKTextAlign.Left, titleFont, primaryPaint, fallbackFonts);
+        SkTextFallback.DrawText(canvas, truncatedName, new SKPoint(leftX, headerRect.Top + 44f), SKTextAlign.Left, titleFont, primaryPaint, fallbackFonts);
 
         // Subtitle pill next to nickname
         var nameWidth = SkTextFallback.MeasureText(truncatedName, titleFont, fallbackFonts);
@@ -412,7 +440,7 @@ internal static class CardStatsSkiaHelpers
 
         // UID & Time Period
         var metaText = TruncateText($"UID: {data.Uid}   |   Period: {data.PeriodDescription}", labelFont, textMaxWidth, fallbackFonts);
-        SkTextFallback.DrawText(canvas, metaText, leftX, headerRect.Top + 74f, SKTextAlign.Left, labelFont, secondaryPaint, fallbackFonts);
+        SkTextFallback.DrawText(canvas, metaText, new SKPoint(leftX, headerRect.Top + 74f), SKTextAlign.Left, labelFont, secondaryPaint, fallbackFonts);
 
         // KPI pills row: Total Games / Wins / Losses
         var losses = Math.Max(0, data.TotalGames - data.TotalWins);
