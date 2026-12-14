@@ -19,6 +19,26 @@ public interface IHoyolabLinkNotifier
     );
 }
 
+public sealed class NoOpHoyolabLinkNotifier(
+    ILogger<NoOpHoyolabLinkNotifier> logger
+) : IHoyolabLinkNotifier
+{
+    public Task<bool> NotifyAccountLinkedAsync(
+        HoyolabWebAuthSession session,
+        GameRecord gameRecord,
+        Guid addedAccountId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        logger.LogInformation(
+            "Headless Development mode active; skipping Discord link notification for user {DiscordUserId} (UID {GameRoleId}).",
+            session.DiscordUserId,
+            gameRecord.GameRoleId
+        );
+        return Task.FromResult(false);
+    }
+}
+
 public sealed class DiscordHoyolabLinkNotifier(
     RestClient restClient,
     ILogger<DiscordHoyolabLinkNotifier> logger

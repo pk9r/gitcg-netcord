@@ -93,7 +93,8 @@ public static class Extensions
     }
 
     public static void AddAppServices(
-        this IServiceCollection services
+        this IServiceCollection services,
+        bool includeDiscordServices = true
     )
     {
         services
@@ -113,22 +114,31 @@ public static class Extensions
         services.AddScoped<DiscordUserService>();
         services.AddScoped<HoyolabAccountService>();
         services.AddScoped<HoyolabWebAuthSessionStore>();
-        services.AddScoped<IHoyolabLinkNotifier, DiscordHoyolabLinkNotifier>();
+        if (includeDiscordServices)
+        {
+            services.AddScoped<IHoyolabLinkNotifier, DiscordHoyolabLinkNotifier>();
+        }
+        else
+        {
+            services.AddScoped<IHoyolabLinkNotifier, NoOpHoyolabLinkNotifier>();
+        }
         services.AddScoped<HoyolabWebAuthCompletionService>();
         services.AddScoped<HoyolabWebAuthWorkflowService>();
         services.AddScoped<GameVersionService>();
         services.AddScoped<UserDashboardService>();
         services.AddDailyReportCoreServices();
         services.AddMatchTrackingCoreServices();
-        services.AddSingleton<BotOperatorAuthorizationService>();
+        if (includeDiscordServices)
+        {
+            services.AddSingleton<BotOperatorAuthorizationService>();
+            services.AddScoped<DeckEditorPlugin>();
+        }
         services.AddScoped<CardSnapshotAutocompleteProvider>();
         services.AddScoped<HoyolabAccountAutocompleteProvider>();
         services.AddScoped<CharacterAutocompleteProvider>();
         services.AddScoped<MatchTypeAutocompleteProvider>();
         services.AddHostedService<VersionSnapshotWorker>();
         services.AddHostedService<DailySnapshotWorker>();
-
-        services.AddScoped<DeckEditorPlugin>();
 
         services.AddGitcgSkia();
         services.AddTransient<DeckImageCreatorCollection>();

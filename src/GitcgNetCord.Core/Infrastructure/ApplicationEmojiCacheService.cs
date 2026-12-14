@@ -44,6 +44,20 @@ public class ApplicationEmojiCacheService
     {
     }
 
+    public ApplicationEmojiCacheService(
+        HybridCache cache,
+        ILogger<ApplicationEmojiCacheService> logger,
+        HoyolabCardRoleService? cardRoleService = null
+    )
+        : this(
+            cache,
+            logger,
+            static _ => Task.FromResult(new Dictionary<string, string>(StringComparer.Ordinal)),
+            cardRoleService
+        )
+    {
+    }
+
     internal static async Task<ulong> ResolveApplicationIdAsync(
         RestClient client,
         CancellationToken cancellationToken = default

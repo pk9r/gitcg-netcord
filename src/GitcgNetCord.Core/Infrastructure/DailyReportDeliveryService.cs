@@ -14,16 +14,47 @@ using NetCord.Rest;
 
 namespace GitcgNetCord.Core.Infrastructure;
 
-public class DailyReportDeliveryService(
-    AppDbContext dbContext,
-    DiscordDailyReportService reportService,
-    ICardStatsCalculator calculator,
-    RestClient client,
-    ILogger<DailyReportDeliveryService> logger,
-    HybridCache? cache = null,
-    ApplicationEmojiCacheService? emojiCacheService = null
-)
+public class DailyReportDeliveryService
 {
+    private readonly AppDbContext dbContext;
+    private readonly DiscordDailyReportService reportService;
+    private readonly ICardStatsCalculator calculator;
+    private readonly RestClient? client;
+    private readonly ILogger<DailyReportDeliveryService> logger;
+    private readonly HybridCache? cache;
+    private readonly ApplicationEmojiCacheService? emojiCacheService;
+
+    public DailyReportDeliveryService(
+        AppDbContext dbContext,
+        DiscordDailyReportService reportService,
+        ICardStatsCalculator calculator,
+        RestClient? client,
+        ILogger<DailyReportDeliveryService> logger,
+        HybridCache? cache = null,
+        ApplicationEmojiCacheService? emojiCacheService = null
+    )
+    {
+        this.dbContext = dbContext;
+        this.reportService = reportService;
+        this.calculator = calculator;
+        this.client = client;
+        this.logger = logger;
+        this.cache = cache;
+        this.emojiCacheService = emojiCacheService;
+    }
+
+    public DailyReportDeliveryService(
+        AppDbContext dbContext,
+        DiscordDailyReportService reportService,
+        ICardStatsCalculator calculator,
+        ILogger<DailyReportDeliveryService> logger,
+        HybridCache? cache = null,
+        ApplicationEmojiCacheService? emojiCacheService = null
+    )
+        : this(dbContext, reportService, calculator, null, logger, cache, emojiCacheService)
+    {
+    }
+
     public virtual async Task<int> DeliverReportsAsync(
         HoyolabAccount account,
         IReadOnlyCollection<Card> allCardsMetadata,
@@ -32,6 +63,16 @@ public class DailyReportDeliveryService(
         CancellationToken cancellationToken = default
     )
     {
+        if (client is null)
+        {
+            logger.LogWarning(
+                "Skipping Discord daily report delivery for account {AccountId} (UID: {UID}) because Discord RestClient is unavailable (headless mode).",
+                account.Id,
+                account.GameRoleId
+            );
+            return 0;
+        }
+
         var subscriptions = await reportService.GetActiveSubscriptionsForAccountAsync(account.Id, cancellationToken);
         if (subscriptions.Count == 0) return 0;
 
@@ -125,6 +166,11 @@ public class DailyReportDeliveryService(
         if (emojiCacheService != null)
         {
             return await emojiCacheService.GetEmojiMapAsync(cancellationToken);
+        }
+
+        if (client is null)
+        {
+            return [];
         }
 
         try

@@ -26,7 +26,8 @@ namespace GitcgNetCord.InternalApi
             builder.Configuration.AddOpenBaoConfiguration();
             configureBuilder?.Invoke(builder);
 
-            builder.Configuration.ValidateDiscordConfiguration();
+            builder.Configuration.ValidateDiscordConfiguration(builder.Environment);
+            var isHeadlessDev = builder.Configuration.IsHeadlessDevelopmentMode(builder.Environment);
 
             if (useExternalBackingServices)
             {
@@ -40,15 +41,25 @@ namespace GitcgNetCord.InternalApi
                 builder.Services.AddHybridCache();
             }
 
-            builder.Services.AddDiscordRest(options =>
+            if (!isHeadlessDev)
             {
-                options.Token ??= builder.Configuration["Token"];
-            });
+                builder.Services.AddDiscordRest(options =>
+                {
+                    options.Token ??= builder.Configuration["Token"];
+                });
+            }
             builder.Services.AddHoyolabCoreServices();
             builder.Services.AddDailyReportCoreServices();
             builder.Services.AddOpenApi();
 
             var app = builder.Build();
+
+            if (isHeadlessDev)
+            {
+                app.Logger.LogWarning(
+                    "InternalApi started in headless Development mode (Discord:AllowHeadlessInDevelopment=true without Discord:Token). Discord REST delivery is disabled."
+                );
+            }
 
             if (app.Environment.IsDevelopment())
             {

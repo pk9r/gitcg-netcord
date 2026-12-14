@@ -25,7 +25,8 @@ namespace GitcgNetCord.MatchTracker
             builder.Configuration.AddOpenBaoConfiguration();
             configureBuilder?.Invoke(builder);
 
-            builder.Configuration.ValidateDiscordConfiguration();
+            builder.Configuration.ValidateDiscordConfiguration(builder.Environment);
+            var isHeadlessDev = builder.Configuration.IsHeadlessDevelopmentMode(builder.Environment);
 
             if (useExternalBackingServices)
             {
@@ -39,17 +40,30 @@ namespace GitcgNetCord.MatchTracker
                 builder.Services.AddHybridCache();
             }
 
-            builder.Services.AddDiscordRest(options =>
+            if (!isHeadlessDev)
             {
-                options.Token ??= builder.Configuration["Token"];
-            });
+                builder.Services.AddDiscordRest(options =>
+                {
+                    options.Token ??= builder.Configuration["Token"];
+                });
+            }
+
             builder.Services.AddHttpClient();
             builder.Services.AddGitcgSkia();
             builder.Services.AddHoyolabCoreServices();
             builder.Services.AddMatchTrackingCoreServices();
-            builder.Services.AddHostedService<MatchTrackingWorker>();
+            if (!isHeadlessDev)
+            {
+                builder.Services.AddHostedService<MatchTrackingWorker>();
+            }
 
             var app = builder.Build();
+            if (isHeadlessDev)
+            {
+                app.Logger.LogWarning(
+                    "MatchTracker started in headless Development mode (Discord:AllowHeadlessInDevelopment=true without Discord:Token). Discord REST client and MatchTrackingWorker are disabled."
+                );
+            }
             app.UseRequestTimeouts();
             app.MapDefaultEndpoints();
             return app;

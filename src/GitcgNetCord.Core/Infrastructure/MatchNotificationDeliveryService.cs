@@ -31,19 +31,50 @@ public interface IMatchNotificationSender
     );
 }
 
-public class DiscordMatchNotificationSender(
-    RestClient client,
-    ILogger<DiscordMatchNotificationSender> logger,
-    HybridCache? cache = null,
-    ApplicationEmojiCacheService? emojiCacheService = null
-) : IMatchNotificationSender
+public class DiscordMatchNotificationSender : IMatchNotificationSender
 {
+    private readonly RestClient? client;
+    private readonly ILogger<DiscordMatchNotificationSender> logger;
+    private readonly HybridCache? cache;
+    private readonly ApplicationEmojiCacheService? emojiCacheService;
+
+    public DiscordMatchNotificationSender(
+        RestClient? client,
+        ILogger<DiscordMatchNotificationSender> logger,
+        HybridCache? cache = null,
+        ApplicationEmojiCacheService? emojiCacheService = null
+    )
+    {
+        this.client = client;
+        this.logger = logger;
+        this.cache = cache;
+        this.emojiCacheService = emojiCacheService;
+    }
+
+    public DiscordMatchNotificationSender(
+        ILogger<DiscordMatchNotificationSender> logger,
+        HybridCache? cache = null,
+        ApplicationEmojiCacheService? emojiCacheService = null
+    )
+        : this(null, logger, cache, emojiCacheService)
+    {
+    }
+
     public async Task SendMessageAsync(
         ulong channelId,
         MessageProperties message,
         CancellationToken cancellationToken = default
     )
     {
+        if (client is null)
+        {
+            logger.LogWarning(
+                "Skipping Discord match notification to channel {ChannelId} because Discord RestClient is unavailable (headless mode).",
+                channelId
+            );
+            return;
+        }
+
         await client.SendMessageAsync(
             channelId,
             message,
@@ -58,6 +89,11 @@ public class DiscordMatchNotificationSender(
         if (emojiCacheService != null)
         {
             return await emojiCacheService.GetEmojiMapAsync(cancellationToken);
+        }
+
+        if (client is null)
+        {
+            return [];
         }
 
         try
