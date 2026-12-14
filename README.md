@@ -105,6 +105,10 @@ dotnet build GitcgNetCord.slnx --configuration Release --no-restore
 dotnet test GitcgNetCord.slnx --configuration Release --no-build
 ```
 
+### Containerized E2E & Staging Stack
+
+For a self-contained Docker Compose stack (`postgres`, `redis`, EF Core `db-migrate`, `--seed`, `main`, `match-tracker`, `internal-api`, and TLS `haproxy`) supporting both local **Dev** (no OpenBao required, optional headless mode) and **Staging** (with OpenBao and HoYoLAB mock mode), see [`docs/e2e-staging-setup.md`](docs/e2e-staging-setup.md) and [`docker-compose.e2e.yml`](docker-compose.e2e.yml).
+
 ### AI Agent Environment & Skills Optimization
 
 For full workstation and Agent-Computer Interface (ACI) setup instructions—covering required CLI tools, MCP servers (`aspire`, `context7`, `dbx`), skill context budgets, and Aspire/EF Core operational guardrails—see [`docs/aci-setup.md`](docs/aci-setup.md) and [`AGENTS.md`](AGENTS.md).
