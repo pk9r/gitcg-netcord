@@ -21,6 +21,11 @@ namespace GitcgNetCord.MatchTracker
 
             builder.AddServiceDefaults();
 
+            if (!useExternalBackingServices)
+            {
+                ((IConfigurationBuilder)builder.Configuration).RemoveUserSecretsSources();
+            }
+
             builder.Configuration.AddOpenBaoConfiguration();
             configureBuilder?.Invoke(builder);
 
@@ -37,7 +42,7 @@ namespace GitcgNetCord.MatchTracker
             }
 
             builder.Services.AddHttpClient();
-            builder.Services.AddHoyolabCoreServices();
+            builder.Services.AddHoyolabCoreServices(builder.Environment);
             builder.Services.AddMatchTrackingPollingCoreServices();
 
             if (useExternalBackingServices)

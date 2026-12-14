@@ -17,7 +17,10 @@ using GitcgNetCord.MainApp.Modules.Feats;
 using GitcgNetCord.MainApp.Plugins;
 using GitcgNetCord.MainApp.Plugins.DuelAssistant;
 using GitcgSkia.Extensions;
+using HoyolabHttpClient.Configuration;
 using HoyolabHttpClient.Extensions;
+using HoyolabHttpClient.Responses.GameRecordCard;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.SemanticKernel;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NetCord;
@@ -85,15 +88,25 @@ public static class Extensions
     }
 
     public static void AddHoyolabServices(
-        this IServiceCollection services
+        this IServiceCollection services,
+        IHostEnvironment? environment = null
     )
     {
-        services.AddHoyolabCoreServices();
+        if (environment is not null)
+        {
+            services.AddHoyolabCoreServices(environment);
+        }
+        else
+        {
+            services.AddHoyolabCoreServices();
+        }
+
         services.AddSingleton<HoyolabDecoder>();
     }
 
     public static void AddAppServices(
-        this IServiceCollection services
+        this IServiceCollection services,
+        bool isHeadless = false
     )
     {
         services
@@ -113,14 +126,34 @@ public static class Extensions
         services.AddScoped<DiscordUserService>();
         services.AddScoped<HoyolabAccountService>();
         services.AddScoped<HoyolabWebAuthSessionStore>();
-        services.AddScoped<IHoyolabLinkNotifier, DiscordHoyolabLinkNotifier>();
+        if (isHeadless)
+        {
+            services.AddScoped<IHoyolabLinkNotifier, HeadlessHoyolabLinkNotifier>();
+        }
+        else
+        {
+            services.AddScoped<IHoyolabLinkNotifier, DiscordHoyolabLinkNotifier>();
+        }
         services.AddScoped<HoyolabWebAuthCompletionService>();
         services.AddScoped<HoyolabWebAuthWorkflowService>();
         services.AddScoped<GameVersionService>();
         services.AddScoped<UserDashboardService>();
         services.AddDailyReportCoreServices();
         services.AddMatchTrackingCoreServices();
-        services.AddSingleton<BotOperatorAuthorizationService>();
+        if (isHeadless)
+        {
+            services.AddHeadlessDailyReportCoreServices();
+            services.Replace(ServiceDescriptor.Singleton<IMatchNotificationSender, HeadlessMatchNotificationSender>());
+            services.AddSingleton(sp => new BotOperatorAuthorizationService(
+                sp.GetRequiredService<IConfiguration>(),
+                sp.GetRequiredService<ILogger<BotOperatorAuthorizationService>>(),
+                _ => throw new InvalidOperationException("Discord gateway is disabled in headless development mode.")
+            ));
+        }
+        else
+        {
+            services.AddSingleton<BotOperatorAuthorizationService>();
+        }
         services.AddScoped<CardSnapshotAutocompleteProvider>();
         services.AddScoped<HoyolabAccountAutocompleteProvider>();
         services.AddScoped<CharacterAutocompleteProvider>();
@@ -129,7 +162,10 @@ public static class Extensions
         services.AddHostedService<DailySnapshotWorker>();
         services.AddHostedService<MatchNotificationConsumerWorker>();
 
-        services.AddScoped<DeckEditorPlugin>();
+        if (!isHeadless)
+        {
+            services.AddScoped<DeckEditorPlugin>();
+        }
 
         services.AddGitcgSkia();
         services.AddTransient<DeckImageCreatorCollection>();
