@@ -146,36 +146,38 @@ To point your local `dbx` MCP server at the database:
 
 ### Workspace & Plugin Layers
 
-- **Workspace Skills (`.agents/skills/`)**: 12 repository-scoped skills committed in git:
-  - **Aspire**: `aspire`, `aspire-init`, `aspire-orchestration`, `aspire-deployment`, `aspire-monitoring`
+- **Workspace Skills (`.agents/skills/`)**: 9 repository-scoped skills committed in git:
+  - **Aspire**: `aspire-orchestration`, `aspire-monitoring`
   - **OpenSpec**: `openspec-explore`, `openspec-propose`, `openspec-apply-change`, `openspec-update-change`, `openspec-sync-specs`, `openspec-archive-change`
   - **Docs lookup**: `context7-mcp`
 - **Claude Code Plugin Marketplace ([`.claude/settings.json`](../.claude/settings.json))**: Enables `aspire@aspire-skills` from `microsoft/aspire-skills`.
 - **Antigravity Global Plugins (`dotnet/skills`)**: Managed per workstation via [`scripts/optimize-agent-skills.ps1`](../scripts/optimize-agent-skills.ps1).
 
-### Avoiding Context Truncation (Strategy B)
+### Avoiding Context Truncation
 
-Antigravity enforces an active skill budget (~65 active plugin skills before dropping skills from prompt context). Keeping all 18 global `.NET` plugins active (~136 skills) causes critical `aspire` and `msbuild` skills to be truncated.
+Antigravity enforces an active skill budget (~68–70 total active skills across plugins, workspace `.agents/skills/`, user-global `~/.agents/skills/`, and built-ins before excluding skills from prompt context). Keeping heavy build/diagnostic plugins (`dotnet-msbuild` + `dotnet-diag`) always enabled alongside workspace and global skills exceeds that budget.
 
-Use [`scripts/optimize-agent-skills.ps1`](../scripts/optimize-agent-skills.ps1) to apply **Strategy B (Zero-Truncation)**, which keeps **6 core plugins (61 skills)** active and disables **12 unused/auxiliary plugins**:
+Use [`scripts/optimize-agent-skills.ps1`](../scripts/optimize-agent-skills.ps1) to apply the repository's zero-truncation profile, which keeps **6 core plugins (45 plugin skills)** active (`~63` total including `9` workspace skills, user-global skills, and built-ins) and disables **12 auxiliary / on-demand plugins**:
 
-- **Active Core Profile (6 plugins / 61 skills)**:
-  - `dotnet11` (2), `dotnet-data` (2), `dotnet` (5), `dotnet-msbuild` (21), `dotnet-test` (24), `dotnet-diag` (7)
-- **Disabled Auxiliary Plugins (12 plugins / 75 skills)**:
-  - `azure`, `dotnet-maui`, `dotnet-winforms`, `dotnet-template-engine`, `dotnet-nuget`, `dotnet-test-migration`, `dotnet-upgrade`, `dotnet-advanced`, `dotnet-aspnetcore`, `dotnet-ai`, `dotnet-experimental`, `dotnet-blazor`
+- **Active Core Profile (6 plugins / 45 skills)**:
+  - `dotnet` (5), `dotnet11` (2), `dotnet-data` (2), `dotnet-test` (24), `dotnet-blazor` (10), `dotnet-aspnetcore` (2)
+- **Disabled Auxiliary & On-Demand Plugins (12 plugins)**:
+  - `azure`, `dotnet-maui`, `dotnet-winforms`, `dotnet-template-engine`, `dotnet-nuget`, `dotnet-test-migration`, `dotnet-upgrade`, `dotnet-advanced`, `dotnet-ai`, `dotnet-experimental`, `dotnet-msbuild` (21 — enable on-demand for binlog/MSBuild diagnostics), `dotnet-diag` (7 — enable on-demand for profiling/dumps)
 
 ```powershell
-# Inspect current plugin status and active skill budget
+# Inspect current plugin status plus workspace/global skill totals
 pwsh scripts/optimize-agent-skills.ps1 -Status
 
-# Apply Strategy B (6 core plugins / 61 skills, 0 truncation)
+# Apply the clean zero-truncation profile (45 plugin skills, ~63 total)
 pwsh scripts/optimize-agent-skills.ps1 -Apply
 
-# Toggle Blazor support on-demand when working on Razor/web components
-pwsh scripts/optimize-agent-skills.ps1 -EnableBlazor
-pwsh scripts/optimize-agent-skills.ps1 -DisableBlazor
+# Toggle heavy diagnostic plugins on-demand when investigating builds or performance
+pwsh scripts/optimize-agent-skills.ps1 -EnableMsbuild
+pwsh scripts/optimize-agent-skills.ps1 -DisableMsbuild
+pwsh scripts/optimize-agent-skills.ps1 -EnableDiag
+pwsh scripts/optimize-agent-skills.ps1 -DisableDiag
 
-# Re-enable all 12 disabled plugins when switching to another repository
+# Re-enable all plugins when switching to another repository workload
 pwsh scripts/optimize-agent-skills.ps1 -Restore
 ```
 
@@ -185,9 +187,9 @@ pwsh scripts/optimize-agent-skills.ps1 -Restore
 
 These rules in [`openspec/config.yaml`](../openspec/config.yaml) prevent common agent failures in this codebase:
 
-1. **Aspire AppHost Ownership (`aspire resource main stop/start`)**
-   - **Why**: The developer owns the running AppHost (`aspire run`). If an agent runs `aspire stop` or `aspire start`, it disrupts containers and dashboard sessions; conversely, building or testing while `main` is running causes Windows file locks (`MSB3491` / `CS2012`).
-   - **How**: Agents check `aspire ps`. When active, they run `aspire resource main stop` once at the start of implementation/testing, then `aspire resource main start` once edits and verification finish.
+1. **Aspire AppHost Lifecycle & File Locks (`aspire-orchestration`)**
+   - **Why**: Building or testing while Aspire is running holds Windows file locks (`MSB3491` / `CS2012`) on `main`, `match-tracker`, or `internal-api` outputs.
+   - **How**: Check `aspire` MCP or `aspire ps` first. If a developer-started AppHost (`aspire run`) is running, stop the affected project resources (`aspire resource <name> stop`) across edits/tests and restart them afterward (`aspire resource <name> start`). When no AppHost is running, agents may run `aspire start --isolated --non-interactive` for verification and clean up with `aspire stop --non-interactive`.
 
 2. **EF Core CLI-Only Migrations**
    - **Why**: Application startup intentionally never executes `Database.Migrate()`, `Database.EnsureCreated()`, or runtime DDL.

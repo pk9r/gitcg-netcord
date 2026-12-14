@@ -7,7 +7,7 @@ For workstation setup (CLI baseline, user-local MCP configuration, and Antigravi
 
 - Solution: `GitcgNetCord.slnx`
 - AppHost & defaults: `src/AppHost/AppHost.csproj`, `src/ServiceDefaults/ServiceDefaults.csproj`
-- Discord bot & EF Core app: `src/GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj`
+- Discord bot, Core & services: `src/GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj`, `src/GitcgNetCord.MatchTracker`, `src/GitcgNetCord.InternalApi`, `src/GitcgNetCord.Core`
 - Core & rendering libraries: `src/GitcgSkia`, `src/HoyolabHttpClient`, `src/SharedUtils`, `src/GitcgSharp.Shared`
 - Test projects (xUnit): `tests/GitcgNetCord.MainApp.Tests/GitcgNetCord.MainApp.Tests.csproj`, `tests/GitcgSkia.Tests/GitcgSkia.Tests.csproj`
 - Public player wiki: `docs/wiki/` (keep contributor/agent docs out of `docs/wiki/`)
@@ -31,7 +31,7 @@ dotnet test GitcgNetCord.slnx --configuration Release --no-build
 
 ## Operational Guardrails
 
-- **Aspire AppHost ownership**: The developer manages the AppHost process (`aspire run`). Do not invoke `aspire start` or `aspire stop`. Before building or running tests when `aspire ps` shows an active AppHost, stop only the `main` resource with `aspire resource main stop` to avoid file-lock errors (`MSB3491`/`CS2012`), then restart it once work finishes with `aspire resource main start`.
+- **Aspire AppHost lifecycle**: Check `aspire` MCP (`list_apphosts` / `list_resources`) or `aspire ps` before building or testing. If a developer-managed AppHost is active, prefer stopping the affected project resources (`main`, `match-tracker`, `internal-api`) via `aspire` MCP or `aspire resource <name> stop` to prevent `MSB3491`/`CS2012` file locks, then restart them when done. Agents may run `aspire start [--isolated] --non-interactive` when no AppHost is running and should stop agent-started instances with `aspire stop --non-interactive` afterward.
 - **EF Core migrations**: Application startup never runs runtime migrations. Always generate and apply migrations via `dotnet ef` with explicit `--project` and `--startup-project` flags pointing to `src/GitcgNetCord.MainApp`.
 - **MCP tooling**: Use the `aspire` MCP (`aspire agent mcp`) for AppHost status, logs, and telemetry; `context7` for current `.NET 11`, `NetCord`, `SkiaSharp`, `EF Core`, and `Aspire` docs; and `dbx` (when configured locally) to inspect PostgreSQL schema and `__EFMigrationsHistory`.
 - **Code & UI invariants**: Ensure all SkiaSharp native objects (`SKBitmap`, `SKCanvas`, `SKImage`, `SKPaint`) are deterministically disposed, keep all user-facing Discord bot text in English, and follow Conventional Commits (`feat`, `fix`, `refactor`, `docs`).

@@ -27,8 +27,7 @@ rules:
 operations:
   apply:
     guidance:
-      - "Aspire Process Ownership: NEVER run `aspire stop` or `aspire start`. The developer owns the Aspire AppHost lifecycle"
-      - "Session-Level Aspire Resource Lifecycle: If Aspire is active (`aspire ps`), proactively stop the application resource once at the very beginning of the apply session using `aspire resource main stop` to avoid file locks (MSB3491/CS2012). Restart it once when tasks complete using `aspire resource main start`"
+      - "Aspire Lifecycle & File-Lock Management: Follow `aspire-orchestration`. Check `aspire` MCP (`list_apphosts`/`list_resources`) or `aspire ps` before building or testing. If a developer-started AppHost is active, stop affected resources (`main`, `match-tracker`, `internal-api`) once at the start of the apply session and restart them when tasks complete to avoid `MSB3491`/`CS2012` locks. When no AppHost is running, agents may manage one with `aspire start [--isolated] --non-interactive` and `aspire stop --non-interactive`"
       - "Database Schema Migrations: NEVER execute migrations at runtime in `Program.cs`. ALWAYS use: `dotnet ef migrations add <MigrationName> --project src/GitcgNetCord.MainApp --startup-project src/GitcgNetCord.MainApp` and apply with `dotnet ef database update --project src/GitcgNetCord.MainApp --startup-project src/GitcgNetCord.MainApp`"
       - "Database State Inspection: Use `dbx` MCP tools (`dbx_describe_table`, `dbx_list_tables`, `dbx_execute_query`) to verify existing schemas and check `__EFMigrationsHistory` out-of-band"
       - "Scoped Testing: Prefer scoping `dotnet test` to the target test project using `run-tests` rather than running solution-wide tests"
