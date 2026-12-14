@@ -58,3 +58,10 @@ nunit-*.xml
 
 # Local Skia image preview output
 preview-output/
+
+# Environment secrets and E2E local TLS certificates
+.env
+.env.*
+!.env.*.example
+!.env.e2e.example
+deploy/e2e/certs/

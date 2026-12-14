@@ -1,0 +1,23 @@
+FROM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS build
+ARG BUILD_CONFIGURATION=Release
+WORKDIR /src
+
+COPY ["Directory.Packages.props", "."]
+COPY ["src/GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj", "src/GitcgNetCord.MainApp/"]
+COPY ["src/GitcgNetCord.Core/GitcgNetCord.Core.csproj", "src/GitcgNetCord.Core/"]
+COPY ["src/GitcgSharp.Shared/GitcgSharp.Shared.csproj", "src/GitcgSharp.Shared/"]
+COPY ["src/HoyolabHttpClient/HoyolabHttpClient.csproj", "src/HoyolabHttpClient/"]
+COPY ["src/GitcgSkia/GitcgSkia.csproj", "src/GitcgSkia/"]
+COPY ["src/ServiceDefaults/ServiceDefaults.csproj", "src/ServiceDefaults/"]
+COPY ["src/SharedUtils/SharedUtils.csproj", "src/SharedUtils/"]
+
+RUN dotnet restore "./src/GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj"
+
+COPY . .
+
+RUN dotnet build "./src/GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj" -c $BUILD_CONFIGURATION --no-restore
+RUN dotnet tool install --global dotnet-ef --version 11.0.0
+
+ENV PATH="${PATH}:/root/.dotnet/tools"
+
+ENTRYPOINT ["dotnet", "ef", "database", "update", "--project", "src/GitcgNetCord.MainApp", "--startup-project", "src/GitcgNetCord.MainApp", "--configuration", "Release", "--no-build"]

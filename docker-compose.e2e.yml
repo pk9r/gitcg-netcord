@@ -1,0 +1,173 @@
+x-app-env: &app-env
+  ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+  ASPNETCORE_HTTP_PORTS: "8080"
+  ConnectionStrings__gitcgnetcorddb: Host=postgres;Port=5432;Database=${POSTGRES_DB:-gitcgnetcorddb};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres-e2e-local}
+  ConnectionStrings__redis: redis:6379
+  Discord__Token: ${Discord__Token:-}
+  Discord__AllowHeadlessInDevelopment: ${Discord__AllowHeadlessInDevelopment:-false}
+  OPENBAO_ADDR: ${OPENBAO_ADDR:-}
+  OPENBAO_MOUNT: ${OPENBAO_MOUNT:-secret}
+  OPENBAO_PATH: ${OPENBAO_PATH:-bot}
+  OPENBAO_NAMESPACE: ${OPENBAO_NAMESPACE:-}
+  OPENBAO_TOKEN: ${OPENBAO_TOKEN:-}
+  OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID:-}
+  OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID:-}
+  HoyolabMock__Enabled: ${HOYOLAB_MOCK_ENABLED:-false}
+  HoyolabMock__MockToken: ${HOYOLAB_MOCK_TOKEN:-dev-mock-token}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gitcgnetcorddb}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres-e2e-local}
+    volumes:
+      - postgres_e2e_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-gitcgnetcorddb}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    volumes:
+      - redis_e2e_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  db-migrate:
+    build:
+      context: .
+      dockerfile: deploy/e2e/Dockerfile.migrator
+    environment:
+      ConnectionStrings__gitcgnetcorddb: Host=postgres;Port=5432;Database=${POSTGRES_DB:-gitcgnetcorddb};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres-e2e-local}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  db-seed:
+    build:
+      context: .
+      dockerfile: src/GitcgNetCord.MainApp/Dockerfile
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        if [ "$${DEV_SEED_ENABLED:-false}" = "true" ]; then
+          exec dotnet GitcgNetCord.MainApp.dll --seed
+        else
+          echo "DEV_SEED_ENABLED is not 'true'; skipping database seeding."
+          exit 0
+        fi
+    environment:
+      <<: *app-env
+      DEV_SEED_ENABLED: ${DEV_SEED_ENABLED:-false}
+      DevSeed__DiscordUserId: ${DEV_SEED_DISCORD_USER_ID:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  main:
+    build:
+      context: .
+      dockerfile: src/GitcgNetCord.MainApp/Dockerfile
+    environment:
+      <<: *app-env
+      HoyolabWebAuth__PublicBaseUrl: ${HoyolabWebAuth__PublicBaseUrl:-https://localhost:8443}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+      db-seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  match-tracker:
+    build:
+      context: .
+      dockerfile: src/GitcgNetCord.MatchTracker/Dockerfile
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+      db-seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  internal-api:
+    build:
+      context: .
+      dockerfile: src/GitcgNetCord.InternalApi/Dockerfile
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+      db-seed:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  haproxy:
+    image: haproxy:3.1-alpine
+    user: root
+    ports:
+      - "${HAPROXY_HTTP_PORT:-8080}:8080"
+      - "${HAPROXY_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ./deploy/e2e/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+      - ./deploy/e2e/haproxy-entrypoint.sh:/usr/local/bin/haproxy-entrypoint.sh:ro
+      - ./deploy/e2e/certs:/usr/local/etc/haproxy/certs
+    entrypoint: ["sh", "/usr/local/bin/haproxy-entrypoint.sh"]
+    depends_on:
+      main:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "haproxy -c -f /usr/local/etc/haproxy/haproxy.cfg >/dev/null && nc -z 127.0.0.1 8080"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+volumes:
+  postgres_e2e_data:
+  redis_e2e_data:

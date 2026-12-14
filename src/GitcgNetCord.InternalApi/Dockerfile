@@ -12,6 +12,7 @@ WORKDIR /src
 COPY ["Directory.Packages.props", "."]
 COPY ["src/GitcgNetCord.InternalApi/GitcgNetCord.InternalApi.csproj", "src/GitcgNetCord.InternalApi/"]
 COPY ["src/GitcgNetCord.Core/GitcgNetCord.Core.csproj", "src/GitcgNetCord.Core/"]
+COPY ["src/GitcgSharp.Shared/GitcgSharp.Shared.csproj", "src/GitcgSharp.Shared/"]
 COPY ["src/HoyolabHttpClient/HoyolabHttpClient.csproj", "src/HoyolabHttpClient/"]
 COPY ["src/ServiceDefaults/ServiceDefaults.csproj", "src/ServiceDefaults/"]
 COPY ["src/SharedUtils/SharedUtils.csproj", "src/SharedUtils/"]
