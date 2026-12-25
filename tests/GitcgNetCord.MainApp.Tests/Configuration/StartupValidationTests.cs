@@ -2,6 +2,8 @@ using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.MainApp.Configuration;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Xunit;
 
@@ -108,5 +110,60 @@ public class StartupValidationTests
 
         using var provider = services.BuildServiceProvider();
         Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<MatchTrackingOptions>>().Value);
+    }
+
+    [Fact]
+    public void ValidateDiscordConfiguration_WhenHeadlessOptInInDevelopment_DoesNotThrow()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [StartupValidationExtensions.AllowHeadlessInDevelopmentKey] = "true"
+            })
+            .Build();
+        var env = new TestHostEnvironment(Environments.Development);
+
+        var exception = Record.Exception(() => config.ValidateDiscordConfiguration(env));
+
+        Assert.Null(exception);
+        Assert.True(config.ShouldRunHeadless(env));
+    }
+
+    [Theory]
+    [InlineData("Staging")]
+    [InlineData("Production")]
+    public void ValidateDiscordConfiguration_WhenHeadlessOptInOutsideDevelopment_ThrowsInvalidOperationException(string environmentName)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [StartupValidationExtensions.AllowHeadlessInDevelopmentKey] = "true"
+            })
+            .Build();
+        var env = new TestHostEnvironment(environmentName);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => config.ValidateDiscordConfiguration(env));
+        Assert.Contains("Discord bot token is missing", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(config.ShouldRunHeadless(env));
+    }
+
+    [Fact]
+    public void ValidateDiscordConfiguration_InDevelopmentWithoutOptIn_ThrowsInvalidOperationException()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>())
+            .Build();
+        var env = new TestHostEnvironment(Environments.Development);
+
+        Assert.Throws<InvalidOperationException>(() => config.ValidateDiscordConfiguration(env));
+        Assert.False(config.ShouldRunHeadless(env));
+    }
+
+    private sealed class TestHostEnvironment(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "GitcgNetCord.MainApp.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 }

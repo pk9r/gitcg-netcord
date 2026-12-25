@@ -11,16 +11,39 @@ public static class Extensions
     public static void AddHoyolabHttpClient(
         this IServiceCollection services
     )
+        => AddHoyolabHttpClient(services, isProduction: true);
+
+    public static void AddHoyolabHttpClient(
+        this IServiceCollection services,
+        bool isProduction
+    )
     {
         services
             .AddOptionsWithValidateOnStart<HoyolabHttpClientOptions>()
             .BindConfiguration(HoyolabHttpClientOptions.ConfigurationSectionName);
 
-        services.AddHttpClient("HoyolabHttpClient")
+        services
+            .AddOptions<HoyolabMockOptions>()
+            .BindConfiguration(HoyolabMockOptions.ConfigurationSectionName);
+
+        var namedBuilder = services.AddHttpClient("HoyolabHttpClient")
             .ConfigurePrimaryHttpMessageHandler(ConfigureHandler);
 
-        services.AddHttpClient<HoyolabHttpClientService>()
+        var typedBuilder = services.AddHttpClient<HoyolabHttpClientService>()
             .ConfigurePrimaryHttpMessageHandler(ConfigureHandler);
+
+        if (!isProduction)
+        {
+            namedBuilder.AddHttpMessageHandler(sp => new MockHoyolabDelegatingHandler(
+                sp.GetRequiredService<IOptions<HoyolabMockOptions>>(),
+                isProduction
+            ));
+
+            typedBuilder.AddHttpMessageHandler(sp => new MockHoyolabDelegatingHandler(
+                sp.GetRequiredService<IOptions<HoyolabMockOptions>>(),
+                isProduction
+            ));
+        }
     }
 
     private static HttpMessageHandler ConfigureHandler(

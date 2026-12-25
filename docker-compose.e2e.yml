@@ -1,0 +1,192 @@
+services:
+  postgres:
+    image: postgres:18.3-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-gitcgnetcord}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-PGPASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-gitcgnetcord}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  db-migrate:
+    build:
+      context: .
+      dockerfile: src/GitcgNetCord.MainApp/Dockerfile.migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__gitcgnetcorddb: ${ConnectionStrings__gitcgnetcorddb:-Host=postgres;Port=5432;Database=gitcgnetcord;Username=postgres;Password=PGPASSWORD}
+    command:
+      - "--connection"
+      - "${ConnectionStrings__gitcgnetcorddb:-Host=postgres;Port=5432;Database=gitcgnetcord;Username=postgres;Password=PGPASSWORD}"
+    restart: "no"
+
+  db-seed:
+    build:
+      context: .
+      dockerfile: src/GitcgNetCord.MainApp/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
+      DOTNET_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
+      ConnectionStrings__gitcgnetcorddb: ${ConnectionStrings__gitcgnetcorddb:-Host=postgres;Port=5432;Database=gitcgnetcord;Username=postgres;Password=PGPASSWORD}
+      Discord__Token: ${Discord__Token:-}
+      HoyolabMock__Enabled: ${HoyolabMock__Enabled:-false}
+      DEV_SEED_ENABLED: ${DEV_SEED_ENABLED:-false}
+      DEV_SEED_USER_ID: ${DEV_SEED_USER_ID:-}
+      OPENBAO_ADDR: ${OPENBAO_ADDR:-}
+      OPENBAO_NAMESPACE: ${OPENBAO_NAMESPACE:-}
+      OPENBAO_MOUNT: ${OPENBAO_MOUNT:-secret}
+      OPENBAO_PATH: ${OPENBAO_PATH:-gitcg-netcord/staging}
+      OPENBAO_APPROLE_MOUNT: ${OPENBAO_APPROLE_MOUNT:-approle}
+      OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID:-}
+      OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID:-}
+      OPENBAO_TOKEN: ${OPENBAO_TOKEN:-}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ "$${DEV_SEED_ENABLED:-false}" = "true" ]; then
+          if [ -n "$${DEV_SEED_USER_ID:-}" ]; then
+            exec dotnet GitcgNetCord.MainApp.dll --seed --discord-user-id "$${DEV_SEED_USER_ID}"
+          fi
+          exec dotnet GitcgNetCord.MainApp.dll --seed
+        fi
+        echo "DEV_SEED_ENABLED is false; skipping seed."
+    restart: "no"
+
+  main:
+    build:
+      context: .
+      dockerfile: src/GitcgNetCord.MainApp/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+      db-seed:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
+      DOTNET_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__gitcgnetcorddb: ${ConnectionStrings__gitcgnetcorddb:-Host=postgres;Port=5432;Database=gitcgnetcord;Username=postgres;Password=PGPASSWORD}
+      ConnectionStrings__redis: ${ConnectionStrings__redis:-redis:6379,abortConnect=false}
+      Discord__Token: ${Discord__Token:-}
+      Discord__AllowHeadlessInDevelopment: ${Discord__AllowHeadlessInDevelopment:-false}
+      HoyolabMock__Enabled: ${HoyolabMock__Enabled:-false}
+      HoyolabWebAuth__PublicBaseUrl: ${HoyolabWebAuth__PublicBaseUrl:-}
+      OPENBAO_ADDR: ${OPENBAO_ADDR:-}
+      OPENBAO_NAMESPACE: ${OPENBAO_NAMESPACE:-}
+      OPENBAO_MOUNT: ${OPENBAO_MOUNT:-secret}
+      OPENBAO_PATH: ${OPENBAO_PATH:-gitcg-netcord/staging}
+      OPENBAO_APPROLE_MOUNT: ${OPENBAO_APPROLE_MOUNT:-approle}
+      OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID:-}
+      OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID:-}
+      OPENBAO_TOKEN: ${OPENBAO_TOKEN:-}
+    expose:
+      - "8080"
+    networks:
+      default:
+      proxy_net:
+        aliases:
+          - gitcg-main
+
+  match-tracker:
+    build:
+      context: .
+      dockerfile: src/GitcgNetCord.MatchTracker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+      db-seed:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
+      DOTNET_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__gitcgnetcorddb: ${ConnectionStrings__gitcgnetcorddb:-Host=postgres;Port=5432;Database=gitcgnetcord;Username=postgres;Password=PGPASSWORD}
+      ConnectionStrings__redis: ${ConnectionStrings__redis:-redis:6379,abortConnect=false}
+      HoyolabMock__Enabled: ${HoyolabMock__Enabled:-false}
+      OPENBAO_ADDR: ${OPENBAO_ADDR:-}
+      OPENBAO_NAMESPACE: ${OPENBAO_NAMESPACE:-}
+      OPENBAO_MOUNT: ${OPENBAO_MOUNT:-secret}
+      OPENBAO_PATH: ${OPENBAO_PATH:-gitcg-netcord/staging}
+      OPENBAO_APPROLE_MOUNT: ${OPENBAO_APPROLE_MOUNT:-approle}
+      OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID:-}
+      OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID:-}
+      OPENBAO_TOKEN: ${OPENBAO_TOKEN:-}
+    expose:
+      - "8080"
+
+  internal-api:
+    build:
+      context: .
+      dockerfile: src/GitcgNetCord.InternalApi/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+      db-seed:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
+      DOTNET_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Staging}
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__gitcgnetcorddb: ${ConnectionStrings__gitcgnetcorddb:-Host=postgres;Port=5432;Database=gitcgnetcord;Username=postgres;Password=PGPASSWORD}
+      ConnectionStrings__redis: ${ConnectionStrings__redis:-redis:6379,abortConnect=false}
+      Discord__Token: ${Discord__Token:-}
+      Discord__AllowHeadlessInDevelopment: ${Discord__AllowHeadlessInDevelopment:-false}
+      HoyolabMock__Enabled: ${HoyolabMock__Enabled:-false}
+      OPENBAO_ADDR: ${OPENBAO_ADDR:-}
+      OPENBAO_NAMESPACE: ${OPENBAO_NAMESPACE:-}
+      OPENBAO_MOUNT: ${OPENBAO_MOUNT:-secret}
+      OPENBAO_PATH: ${OPENBAO_PATH:-gitcg-netcord/staging}
+      OPENBAO_APPROLE_MOUNT: ${OPENBAO_APPROLE_MOUNT:-approle}
+      OPENBAO_ROLE_ID: ${OPENBAO_ROLE_ID:-}
+      OPENBAO_SECRET_ID: ${OPENBAO_SECRET_ID:-}
+      OPENBAO_TOKEN: ${OPENBAO_TOKEN:-}
+    expose:
+      - "8080"
+
+volumes:
+  pgdata:
+  redisdata:
+
+networks:
+  proxy_net:
+    external: true

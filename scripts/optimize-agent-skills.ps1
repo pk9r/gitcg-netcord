@@ -2,27 +2,32 @@
 .SYNOPSIS
     Manages Antigravity agent plugin configuration for the gitcg-netcord repository.
 .DESCRIPTION
-    Optimizes agent context window by managing installed global plugins (Strategy B: Zero-Truncation).
-    Disables 12 non-essential plugins while preserving 6 core plugins (dotnet11, dotnet-data,
-    dotnet, dotnet-msbuild, dotnet-test, dotnet-diag). Provides on-demand switches for Blazor.
+    Optimizes agent context window by keeping 6 core .NET plugins (45 skills) active
+    and disabling 12 auxiliary/on-demand plugins so total active skills (plugins + workspace
+    + global + built-ins) stay within Antigravity's context budget without silent truncation.
 .PARAMETER Apply
-    Disables 12 non-essential plugins (including Blazor) to achieve 61 active skills and zero truncation.
+    Enables the 6 core plugins (dotnet, dotnet11, dotnet-data, dotnet-test, dotnet-blazor,
+    dotnet-aspnetcore) and disables the 12 auxiliary plugins (including dotnet-msbuild and dotnet-diag).
 .PARAMETER Restore
-    Re-enables all 12 plugins when switching to a different project workload.
-.PARAMETER EnableBlazor
-    Activates dotnet-blazor on-demand when starting Blazor web frontend/dashboard development.
-.PARAMETER DisableBlazor
-    Deactivates dotnet-blazor to reclaim context for pure bot backend development.
+    Re-enables all 12 auxiliary plugins when switching to another repository workload.
+.PARAMETER EnableMsbuild
+    Enables dotnet-msbuild (21 skills) on-demand for binlog or MSBuild build diagnostics.
+.PARAMETER DisableMsbuild
+    Disables dotnet-msbuild to reclaim context slots.
+.PARAMETER EnableDiag
+    Enables dotnet-diag (7 skills) on-demand for profiling, dumps, or trace collection.
+.PARAMETER DisableDiag
+    Disables dotnet-diag to reclaim context slots.
 .PARAMETER Status
-    Displays current status of all plugins and calculates skill budget.
+    Displays plugin status plus workspace and user-global skill counts.
 .EXAMPLE
     pwsh scripts/optimize-agent-skills.ps1 -Status
 .EXAMPLE
     pwsh scripts/optimize-agent-skills.ps1 -Apply
 .EXAMPLE
-    pwsh scripts/optimize-agent-skills.ps1 -EnableBlazor
+    pwsh scripts/optimize-agent-skills.ps1 -EnableMsbuild
 .EXAMPLE
-    pwsh scripts/optimize-agent-skills.ps1 -DisableBlazor
+    pwsh scripts/optimize-agent-skills.ps1 -EnableDiag
 .EXAMPLE
     pwsh scripts/optimize-agent-skills.ps1 -Restore
 #>
@@ -35,11 +40,17 @@ param(
     [Parameter(ParameterSetName = 'Restore', Mandatory = $true)]
     [switch]$Restore,
 
-    [Parameter(ParameterSetName = 'EnableBlazor', Mandatory = $true)]
-    [switch]$EnableBlazor,
+    [Parameter(ParameterSetName = 'EnableMsbuild', Mandatory = $true)]
+    [switch]$EnableMsbuild,
 
-    [Parameter(ParameterSetName = 'DisableBlazor', Mandatory = $true)]
-    [switch]$DisableBlazor,
+    [Parameter(ParameterSetName = 'DisableMsbuild', Mandatory = $true)]
+    [switch]$DisableMsbuild,
+
+    [Parameter(ParameterSetName = 'EnableDiag', Mandatory = $true)]
+    [switch]$EnableDiag,
+
+    [Parameter(ParameterSetName = 'DisableDiag', Mandatory = $true)]
+    [switch]$DisableDiag,
 
     [Parameter(ParameterSetName = 'Status')]
     [switch]$Status
@@ -47,8 +58,18 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Define target non-essential plugins for Strategy B (12 plugins)
-$TargetPlugins = @(
+# Active Core Profile (6 plugins / 45 skills)
+$CorePlugins = @(
+    'dotnet',
+    'dotnet11',
+    'dotnet-data',
+    'dotnet-test',
+    'dotnet-blazor',
+    'dotnet-aspnetcore'
+)
+
+# Disabled Auxiliary & On-Demand Plugins (12 plugins)
+$AuxiliaryPlugins = @(
     'azure',
     'dotnet-maui',
     'dotnet-winforms',
@@ -57,13 +78,12 @@ $TargetPlugins = @(
     'dotnet-test-migration',
     'dotnet-upgrade',
     'dotnet-advanced',
-    'dotnet-aspnetcore',
     'dotnet-ai',
     'dotnet-experimental',
-    'dotnet-blazor'
+    'dotnet-msbuild',
+    'dotnet-diag'
 )
 
-# Locate agy CLI executable
 function Find-AgyCli {
     $cli = Get-Command 'agy' -ErrorAction SilentlyContinue
     if ($cli) {
@@ -86,103 +106,114 @@ function Find-AgyCli {
     throw "Antigravity CLI (agy.exe) could not be found. Please ensure it is in PATH or under $HOME\.gemini\bin\agy.exe."
 }
 
+function Set-PluginState {
+    param(
+        [string]$CliPath,
+        [string]$PluginName,
+        [ValidateSet('enable', 'disable')]
+        [string]$Action
+    )
+
+    $verb = if ($Action -eq 'enable') { 'Enabling' } else { 'Disabling' }
+    Write-Host "${verb} plugin: $PluginName..." -NoNewline
+    try {
+        $null = & $CliPath plugin $Action $PluginName 2>&1
+        Write-Host ' [DONE]' -ForegroundColor Green
+    }
+    catch {
+        Write-Host " [FAILED: $_]" -ForegroundColor Red
+    }
+}
+
 $AgyPath = Find-AgyCli
 
-if ($EnableBlazor) {
-    Write-Host "==> Enabling dotnet-blazor on-demand..." -ForegroundColor Cyan
-    try {
-        $null = & $AgyPath plugin enable 'dotnet-blazor' 2>&1
-        Write-Host "dotnet-blazor is now ENABLED." -ForegroundColor Green
-    }
-    catch {
-        Write-Host "Failed to enable dotnet-blazor: $_" -ForegroundColor Red
-    }
-    Write-Host ""
+if ($EnableMsbuild) {
+    Set-PluginState -CliPath $AgyPath -PluginName 'dotnet-msbuild' -Action 'enable'
 }
-
-if ($DisableBlazor) {
-    Write-Host "==> Disabling dotnet-blazor to reclaim context..." -ForegroundColor Cyan
-    try {
-        $null = & $AgyPath plugin disable 'dotnet-blazor' 2>&1
-        Write-Host "dotnet-blazor is now DISABLED." -ForegroundColor Yellow
-    }
-    catch {
-        Write-Host "Failed to disable dotnet-blazor: $_" -ForegroundColor Red
-    }
-    Write-Host ""
+elseif ($DisableMsbuild) {
+    Set-PluginState -CliPath $AgyPath -PluginName 'dotnet-msbuild' -Action 'disable'
 }
-
-if ($Apply) {
-    Write-Host "==> Applying Agent Skill Optimization (Strategy B: Zero-Truncation)..." -ForegroundColor Cyan
-    Write-Host "Active target: 6 core plugins (dotnet11, dotnet-data, dotnet, dotnet-msbuild, dotnet-test, dotnet-diag)." -ForegroundColor Green
-    Write-Host "Disabling 12 non-essential/auxiliary plugins: $($TargetPlugins -join ', ')...`n" -ForegroundColor Yellow
-
-    foreach ($plugin in $TargetPlugins) {
-        Write-Host "Disabling plugin: $plugin..." -NoNewline
-        try {
-            $null = & $AgyPath plugin disable $plugin 2>&1
-            Write-Host " [DONE]" -ForegroundColor Green
-        }
-        catch {
-            Write-Host " [FAILED: $_]" -ForegroundColor Red
-        }
-    }
-
-    Write-Host "`nOptimization complete! Running status check...`n" -ForegroundColor Cyan
+elseif ($EnableDiag) {
+    Set-PluginState -CliPath $AgyPath -PluginName 'dotnet-diag' -Action 'enable'
 }
-
-if ($Restore) {
-    Write-Host "==> Restoring all plugins for gitcg-netcord..." -ForegroundColor Cyan
-    foreach ($plugin in $TargetPlugins) {
-        Write-Host "Enabling plugin: $plugin..." -NoNewline
-        try {
-            $null = & $AgyPath plugin enable $plugin 2>&1
-            Write-Host " [DONE]" -ForegroundColor Green
-        }
-        catch {
-            Write-Host " [FAILED: $_]" -ForegroundColor Red
-        }
+elseif ($DisableDiag) {
+    Set-PluginState -CliPath $AgyPath -PluginName 'dotnet-diag' -Action 'disable'
+}
+elseif ($Apply) {
+    Write-Host '==> Applying Agent Skill Optimization (Zero-Truncation Profile)...' -ForegroundColor Cyan
+    Write-Host "Enabling core profile (6 plugins): $($CorePlugins -join ', ')" -ForegroundColor Green
+    foreach ($plugin in $CorePlugins) {
+        Set-PluginState -CliPath $AgyPath -PluginName $plugin -Action 'enable'
     }
 
-    Write-Host "`nRestore complete! Running status check...`n" -ForegroundColor Cyan
+    Write-Host "`nDisabling auxiliary/on-demand plugins (12 plugins): $($AuxiliaryPlugins -join ', ')" -ForegroundColor Yellow
+    foreach ($plugin in $AuxiliaryPlugins) {
+        Set-PluginState -CliPath $AgyPath -PluginName $plugin -Action 'disable'
+    }
+    Write-Host ''
+}
+elseif ($Restore) {
+    Write-Host '==> Restoring all auxiliary plugins...' -ForegroundColor Cyan
+    foreach ($plugin in ($CorePlugins + $AuxiliaryPlugins)) {
+        Set-PluginState -CliPath $AgyPath -PluginName $plugin -Action 'enable'
+    }
+    Write-Host ''
 }
 
 # Status Dashboard
-Write-Host "==> Antigravity Plugin & Skill Status for gitcg-netcord <==" -ForegroundColor Cyan
+Write-Host '==> Antigravity Plugin & Skill Status for gitcg-netcord <==' -ForegroundColor Cyan
 Write-Host "CLI: $AgyPath`n" -ForegroundColor DarkGray
 
 $rawJson = & $AgyPath plugin list --json
 if (-not $rawJson) {
-    Write-Warning "Could not retrieve JSON plugin list from agy CLI."
+    Write-Warning 'Could not retrieve JSON plugin list from agy CLI.'
     exit 0
 }
 
 $plugins = $rawJson | ConvertFrom-Json
 $enabledPlugins = $plugins | Where-Object { $_.enabled -ne $false }
-$disabledPlugins = $plugins | Where-Object { $_.enabled -eq $false }
+$totalPluginSkills = ($enabledPlugins | ForEach-Object { $_.skills.Count } | Measure-Object -Sum).Sum
 
-$totalActiveSkills = ($enabledPlugins | ForEach-Object { $_.skills.Count } | Measure-Object -Sum).Sum
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$workspaceSkillDir = Join-Path $repoRoot '.agents\skills'
+$workspaceSkillNames = if (Test-Path $workspaceSkillDir) {
+    Get-ChildItem $workspaceSkillDir -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'SKILL.md') } | Select-Object -ExpandProperty Name
+} else { @() }
 
-Write-Host ("{0,-25} {1,-12} {2,-10}" -f "PLUGIN NAME", "STATUS", "SKILLS") -ForegroundColor White
-Write-Host ("{0,-25} {1,-12} {2,-10}" -f "-----------", "------", "------") -ForegroundColor DarkGray
+$globalSkillDir = Join-Path $HOME '.agents\skills'
+$globalSkillNames = if (Test-Path $globalSkillDir) {
+    Get-ChildItem $globalSkillDir -Directory | Where-Object {
+        (Test-Path (Join-Path $_.FullName 'SKILL.md')) -and ($workspaceSkillNames -notcontains $_.Name)
+    } | Select-Object -ExpandProperty Name
+} else { @() }
+
+$estimatedBuiltins = 6
+$totalNonPluginSkills = $workspaceSkillNames.Count + $globalSkillNames.Count + $estimatedBuiltins
+$estimatedTotalSkills = $totalPluginSkills + $totalNonPluginSkills
+
+Write-Host ('{0,-25} {1,-12} {2,-10}' -f 'PLUGIN NAME', 'STATUS', 'SKILLS') -ForegroundColor White
+Write-Host ('{0,-25} {1,-12} {2,-10}' -f '-----------', '------', '------') -ForegroundColor DarkGray
 
 foreach ($p in $plugins | Sort-Object name) {
-    $statusText = if ($p.enabled -ne $false) { "ENABLED" } else { "DISABLED" }
-    $color = if ($p.enabled -ne $false) { "Green" } else { "DarkGray" }
+    $statusText = if ($p.enabled -ne $false) { 'ENABLED' } else { 'DISABLED' }
+    $color = if ($p.enabled -ne $false) { 'Green' } else { 'DarkGray' }
     $skillCount = if ($p.skills) { $p.skills.Count } else { 0 }
 
-    Write-Host ("{0,-25} " -f $p.name) -NoNewline
-    Write-Host ("{0,-12} " -f $statusText) -ForegroundColor $color -NoNewline
-    Write-Host ("{0,-10}" -f $skillCount)
+    Write-Host ('{0,-25} ' -f $p.name) -NoNewline
+    Write-Host ('{0,-12} ' -f $statusText) -ForegroundColor $color -NoNewline
+    Write-Host ('{0,-10}' -f $skillCount)
 }
 
 Write-Host "`n--------------------------------------------------" -ForegroundColor DarkGray
-Write-Host "Total Active Global Plugins: $($enabledPlugins.Count) / $($plugins.Count)" -ForegroundColor White
-Write-Host "Total Active Plugin Skills : $totalActiveSkills skills" -ForegroundColor White
+Write-Host "Active Global Plugins   : $($enabledPlugins.Count) / $($plugins.Count) ($totalPluginSkills skills)" -ForegroundColor White
+Write-Host "Workspace (.agents)     : $($workspaceSkillNames.Count) skills" -ForegroundColor White
+Write-Host "User-Global (~/.agents) : $($globalSkillNames.Count) non-shadowed skills" -ForegroundColor White
+Write-Host "Antigravity Built-ins   : ~$estimatedBuiltins skills" -ForegroundColor White
+Write-Host "Estimated Total Loaded  : ~$estimatedTotalSkills skills" -ForegroundColor White
 
-if ($totalActiveSkills -gt 65) {
-    Write-Host "Status: CONTEXT OVERFLOW RISK! (Active skills exceed recommended budget limit ~65)" -ForegroundColor Red
-    Write-Host "Recommendation: Run 'pwsh scripts/optimize-agent-skills.ps1 -Apply' to optimize." -ForegroundColor Yellow
+if ($estimatedTotalSkills -gt 68) {
+    Write-Host 'Status: CONTEXT OVERFLOW RISK! (Total active skills likely exceed Antigravity prompt budget)' -ForegroundColor Red
+    Write-Host "Recommendation: Run 'pwsh scripts/optimize-agent-skills.ps1 -Apply' to apply the clean profile." -ForegroundColor Yellow
 } else {
-    Write-Host "Status: HEALTHY! All required skills will load into agent context without dropping." -ForegroundColor Green
+    Write-Host 'Status: HEALTHY! Active skills fit within the Antigravity skill budget without truncation.' -ForegroundColor Green
 }

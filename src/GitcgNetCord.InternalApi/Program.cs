@@ -23,10 +23,18 @@ namespace GitcgNetCord.InternalApi
 
             builder.AddServiceDefaults();
 
+            if (!useExternalBackingServices)
+            {
+                // Isolate in-memory test hosts from developer workstation user-secrets.
+                ((IConfigurationBuilder)builder.Configuration).RemoveUserSecretsSources();
+            }
+
             builder.Configuration.AddOpenBaoConfiguration();
+
             configureBuilder?.Invoke(builder);
 
-            builder.Configuration.ValidateDiscordConfiguration();
+            builder.Configuration.ValidateDiscordConfiguration(builder.Environment);
+            var isHeadless = builder.Configuration.ShouldRunHeadless(builder.Environment);
 
             if (useExternalBackingServices)
             {
@@ -40,12 +48,21 @@ namespace GitcgNetCord.InternalApi
                 builder.Services.AddHybridCache();
             }
 
-            builder.Services.AddDiscordRest(options =>
+            if (!isHeadless)
             {
-                options.Token ??= builder.Configuration["Token"];
-            });
-            builder.Services.AddHoyolabCoreServices();
+                builder.Services.AddDiscordRest(options =>
+                {
+                    options.Token ??= builder.Configuration["Token"];
+                });
+            }
+
+            builder.Services.AddHoyolabCoreServices(builder.Environment);
             builder.Services.AddDailyReportCoreServices();
+            if (isHeadless)
+            {
+                builder.Services.AddHeadlessDailyReportCoreServices();
+            }
+
             builder.Services.AddOpenApi();
 
             var app = builder.Build();

@@ -514,4 +514,46 @@ public class InternalApiServiceTests
         Assert.Contains(services, d => d.ServiceType == typeof(DailySnapshotProcessor));
         Assert.Contains(services, d => d.ServiceType == typeof(DailyReportDeliveryService));
     }
+
+    [Fact]
+    public async Task InternalApiHost_HeadlessDevelopment_StartsAndServesHealthAndDailyTriggerWithoutDiscordToken()
+    {
+        var app = InternalApiHost.Build(
+            [
+                "--environment", Environments.Development,
+                "--Discord:AllowHeadlessInDevelopment=true"
+            ],
+            builder =>
+            {
+                builder.WebHost.UseUrls("http://127.0.0.1:0");
+                builder.Services.AddDbContext<AppDbContext>(o => o.UseInMemoryDatabase($"InternalApiHeadless_{Guid.NewGuid()}"));
+            },
+            useExternalBackingServices: false
+        );
+
+        await using var _ = app;
+        await app.StartAsync();
+
+        try
+        {
+            Assert.Null(app.Services.GetService<RestClient>());
+
+            var baseAddress = new Uri(
+                app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()
+            );
+            using var client = new HttpClient { BaseAddress = baseAddress };
+
+            var healthResponse = await client.GetAsync("/health");
+            var aliveResponse = await client.GetAsync("/alive");
+            var triggerResponse = await client.PostAsync("/api/reports/daily/trigger?uid=999999999", null);
+
+            Assert.Equal(HttpStatusCode.OK, healthResponse.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, aliveResponse.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, triggerResponse.StatusCode);
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
 }

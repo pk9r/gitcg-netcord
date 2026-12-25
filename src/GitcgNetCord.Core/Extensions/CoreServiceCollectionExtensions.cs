@@ -3,8 +3,11 @@ using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using HoyolabHttpClient.Extensions;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace GitcgNetCord.Core.Extensions;
 
@@ -14,8 +17,26 @@ public static class CoreServiceCollectionExtensions
     /// Registers shared HoYoLAB API wrapper services.
     /// </summary>
     public static IServiceCollection AddHoyolabCoreServices(this IServiceCollection services)
+        => AddHoyolabCoreServices(services, isProduction: true);
+
+    /// <summary>
+    /// Registers shared HoYoLAB API wrapper services with environment-gated mock support.
+    /// </summary>
+    public static IServiceCollection AddHoyolabCoreServices(
+        this IServiceCollection services,
+        IHostEnvironment environment
+    )
     {
-        services.AddHoyolabHttpClient();
+        ArgumentNullException.ThrowIfNull(environment);
+        return AddHoyolabCoreServices(services, environment.IsProduction());
+    }
+
+    private static IServiceCollection AddHoyolabCoreServices(
+        this IServiceCollection services,
+        bool isProduction
+    )
+    {
+        services.AddHoyolabHttpClient(isProduction);
         services.AddSingleton<HoyolabCardRoleService>();
         services.AddSingleton<HoyolabCardActionService>();
         services.AddSingleton<HoyolabDeckAccountService>();
@@ -84,6 +105,29 @@ public static class CoreServiceCollectionExtensions
         services.TryAddSingleton<ApplicationEmojiCacheService>();
         services.TryAddScoped<DailyReportDeliveryService>();
         services.TryAddScoped<DailySnapshotProcessor>();
+        return services;
+    }
+
+    /// <summary>
+    /// Replaces Discord-backed daily report delivery and emoji caching with headless stubs for development.
+    /// </summary>
+    public static IServiceCollection AddHeadlessDailyReportCoreServices(this IServiceCollection services)
+    {
+        services.Replace(ServiceDescriptor.Scoped(sp => new DailyReportDeliveryService(
+            sp.GetRequiredService<AppDbContext>(),
+            sp.GetRequiredService<DiscordDailyReportService>(),
+            sp.GetRequiredService<ICardStatsCalculator>(),
+            null,
+            sp.GetRequiredService<ILogger<DailyReportDeliveryService>>(),
+            sp.GetService<HybridCache>(),
+            sp.GetService<ApplicationEmojiCacheService>()
+        )));
+        services.Replace(ServiceDescriptor.Singleton(sp => new ApplicationEmojiCacheService(
+            sp.GetRequiredService<HybridCache>(),
+            sp.GetRequiredService<ILogger<ApplicationEmojiCacheService>>(),
+            _ => Task.FromResult(new Dictionary<string, string>()),
+            sp.GetService<HoyolabCardRoleService>()
+        )));
         return services;
     }
 }

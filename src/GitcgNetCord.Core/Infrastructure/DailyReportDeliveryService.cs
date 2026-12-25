@@ -18,7 +18,7 @@ public class DailyReportDeliveryService(
     AppDbContext dbContext,
     DiscordDailyReportService reportService,
     ICardStatsCalculator calculator,
-    RestClient client,
+    RestClient? client,
     ILogger<DailyReportDeliveryService> logger,
     HybridCache? cache = null,
     ApplicationEmojiCacheService? emojiCacheService = null
@@ -32,6 +32,12 @@ public class DailyReportDeliveryService(
         CancellationToken cancellationToken = default
     )
     {
+        if (client is null)
+        {
+            logger.LogInformation("Skipping daily report delivery in headless mode for account {AccountId}.", account.Id);
+            return 0;
+        }
+
         var subscriptions = await reportService.GetActiveSubscriptionsForAccountAsync(account.Id, cancellationToken);
         if (subscriptions.Count == 0) return 0;
 
@@ -125,6 +131,11 @@ public class DailyReportDeliveryService(
         if (emojiCacheService != null)
         {
             return await emojiCacheService.GetEmojiMapAsync(cancellationToken);
+        }
+
+        if (client is null)
+        {
+            return [];
         }
 
         try

@@ -115,14 +115,16 @@ If developing with Antigravity / Gemini AI coding agents, maintain the optimized
 # Check current plugin and skill budget status
 pwsh scripts/optimize-agent-skills.ps1 -Status
 
-# Apply Strategy B: Zero-Truncation (disables 12 unused/auxiliary plugins, keeps 6 core plugins)
+# Apply the zero-truncation profile (keeps 6 core plugins / 45 skills active, disables 12 auxiliary/on-demand plugins)
 pwsh scripts/optimize-agent-skills.ps1 -Apply
 
-# Enable Blazor on-demand when developing web dashboard components
-pwsh scripts/optimize-agent-skills.ps1 -EnableBlazor
+# Enable MSBuild or diagnostics plugins on-demand when investigating build/perf issues
+pwsh scripts/optimize-agent-skills.ps1 -EnableMsbuild
+pwsh scripts/optimize-agent-skills.ps1 -EnableDiag
 
-# Disable Blazor to reclaim context for pure bot backend work
-pwsh scripts/optimize-agent-skills.ps1 -DisableBlazor
+# Disable them afterward to reclaim context slots
+pwsh scripts/optimize-agent-skills.ps1 -DisableMsbuild
+pwsh scripts/optimize-agent-skills.ps1 -DisableDiag
 
 # Restore all plugins when switching projects
 pwsh scripts/optimize-agent-skills.ps1 -Restore

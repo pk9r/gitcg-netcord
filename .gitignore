@@ -58,3 +58,8 @@ nunit-*.xml
 
 # Local Skia image preview output
 preview-output/
+
+# Local environment files (preserve committed example template)
+.env
+.env.*
+!.env.e2e.example
