@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Globalization;
 using System.Text;
 using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Commands.Interactions;
@@ -229,7 +230,7 @@ public sealed class DeckImageAttachmentDownloader(
             var kindLabel = slot.Kind == DeckCardKind.Role ? "Role" : "Action";
             var candidatesText = string.Join(
                 ", ",
-                slot.Candidates.Select(c => $"{c.Name} (`{c.CardId}`, {c.Score:P0})")
+                slot.Candidates.Select(c => $"{c.Name} (`{c.CardId}`, {Math.Round(c.Score * 100.0).ToString("0", CultureInfo.InvariantCulture)}%)")
             );
             sb.AppendLine($"- {kindLabel} #{slot.SlotIndex}: {candidatesText}");
         }
