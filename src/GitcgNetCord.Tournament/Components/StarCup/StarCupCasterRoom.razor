@@ -1,0 +1,199 @@
+@page "/caster"
+@inject StarCupMockBroadcastState State
+@implements IDisposable
+
+<PageTitle>Caster Room — @Snapshot.Branding.Title</PageTitle>
+
+<div class="caster-page">
+    <section class="caster-header">
+        <div>
+            <div class="caster-eyebrow">
+                <span class="caster-pill-readonly">@StarCupLocalizer.Text(Lang, "CHỈ ĐỌC · BÌNH LUẬN VIÊN", "READ-ONLY · CASTER")</span>
+                <span class="caster-stage">@(Lang == BroadcastLanguage.Vi ? Match.StageLabelVi : Match.StageLabelEn)</span>
+            </div>
+            <h1 class="caster-title">
+                @Match.LeftPlayer.Name <span class="score-inline tabular">@Match.LeftPlayer.SeriesWins – @Match.RightPlayer.SeriesWins</span> @Match.RightPlayer.Name
+            </h1>
+            <div class="caster-meta">
+                <span>@(Lang == BroadcastLanguage.Vi ? Match.RoundLabelVi : Match.RoundLabelEn)</span>
+                <span>•</span>
+                <span>@StarCupLocalizer.FormatBadge(Lang, Match.Format)</span>
+                <span>•</span>
+                <span>@(Lang == BroadcastLanguage.Vi ? Match.GameDeckRuleVi : Match.GameDeckRuleEn)</span>
+            </div>
+        </div>
+
+        <div class="caster-badges">
+            @if (Match.IsSuddenDeathGame7)
+            {
+                <span class="c-badge c-badge-sd">⚡ @StarCupLocalizer.SuddenDeathBanner(Lang)</span>
+            }
+            else if (Match.CheckmateFor is { } cm)
+            {
+                var name = cm == PlayerSide.Left ? Match.LeftPlayer.Name : Match.RightPlayer.Name;
+                <span class="c-badge c-badge-cm">♟ @StarCupLocalizer.CheckmateBanner(Lang): @name</span>
+            }
+            @if (Match.CrownHolder is { } crown && !Match.IsSuddenDeathGame7)
+            {
+                var crownName = crown == PlayerSide.Left ? Match.LeftPlayer.Name : Match.RightPlayer.Name;
+                <span class="c-badge c-badge-crown">♛ @StarCupLocalizer.GeniusCrownLabel(Lang): @crownName</span>
+            }
+        </div>
+    </section>
+
+    <div class="caster-grid">
+        @* LEFT COLUMN: VDO.NINJA FEED + DECK SLOTS *@
+        <div class="caster-main">
+            <div class="caster-feed">
+                <div class="feed-top">
+                    <span class="live-indicator"><span class="live-dot"></span> VDO.Ninja · Caster View (Placeholder)</span>
+                    <span class="feed-hint">@StarCupLocalizer.Text(Lang, "Không điều khiển tỷ số từ màn hình này", "No score controls in Caster Room")</span>
+                </div>
+                <div class="feed-canvas">
+                    <div class="feed-text">
+                        <strong>@Match.LeftPlayer.Name vs @Match.RightPlayer.Name</strong>
+                        <span>@(Lang == BroadcastLanguage.Vi ? "Nhấn vào từng bộ bài bên dưới để mở danh sách 33 lá (không ảnh hưởng lên OBS)" : "Click any deck slot below to inspect its 33 cards locally without affecting OBS")</span>
+                    </div>
+                </div>
+            </div>
+
+            @if (Match.Armageddon is { IsActive: true } arm)
+            {
+                <div class="caster-arm-bar @(arm.IsExceeded ? "exceeded" : "")">
+                    <div>
+                        <div class="arm-bar-title">@StarCupLocalizer.ArmageddonTitle(Lang)</div>
+                        <div class="arm-bar-sub">
+                            @StarCupLocalizer.Text(Lang, "Đi đầu giá:", "First bidder:") <strong>@arm.FirstBidderName</strong>
+                            · @StarCupLocalizer.Text(Lang, "Thắng đấu giá:", "Winner:") <strong>@arm.WinnerName</strong>
+                            · @StarCupLocalizer.Text(Lang, "Chế độ:", "Mode:") <strong>@arm.AuctionMode</strong>
+                        </div>
+                    </div>
+                    <div class="arm-bar-counter tabular">
+                        <span class="arm-cur">@arm.CurrentRound</span>
+                        <span class="arm-div">/</span>
+                        <span class="arm-max">@arm.BidRoundLimit</span>
+                        @if (arm.IsExceeded)
+                        {
+                            <span class="arm-warn">@StarCupLocalizer.ExceededBidLabel(Lang)</span>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="caster-decks">
+                <div class="caster-player-block">
+                    <div class="player-block-head">
+                        <strong>@Match.LeftPlayer.Name</strong>
+                        <span class="tabular">@Match.LeftPlayer.SeedTag · UID @Match.LeftPlayer.Uid</span>
+                    </div>
+                    <DeckSlotStrip Decks="@Match.LeftPlayer.Decks"
+                                   Language="@Lang"
+                                   Interactive="true"
+                                   SelectedDeckId="@_expandedDeckId"
+                                   OnSelectDeck="deck => SelectDeck(Match.LeftPlayer.Name, deck)"/>
+                </div>
+
+                <div class="caster-player-block">
+                    <div class="player-block-head">
+                        <strong>@Match.RightPlayer.Name</strong>
+                        <span class="tabular">@Match.RightPlayer.SeedTag · UID @Match.RightPlayer.Uid</span>
+                    </div>
+                    <DeckSlotStrip Decks="@Match.RightPlayer.Decks"
+                                   Language="@Lang"
+                                   Interactive="true"
+                                   SelectedDeckId="@_expandedDeckId"
+                                   OnSelectDeck="deck => SelectDeck(Match.RightPlayer.Name, deck)"/>
+                </div>
+            </div>
+        </div>
+
+        @* RIGHT COLUMN: EXPANDED CARD LIST + CASTER NOTES *@
+        <aside class="caster-sidebar">
+            <div class="sidebar-card">
+                <div class="sidebar-title">
+                    @StarCupLocalizer.Text(Lang, "Danh sách lá bài bộ đang chọn", "Inspected Deck Card List")
+                </div>
+                @if (_expandedDeck is not null)
+                {
+                    <CardListDrawer Deck="@_expandedDeck"
+                                    PlayerName="@_expandedPlayerName"
+                                    Language="@Lang"/>
+                }
+                else
+                {
+                    <div class="sidebar-empty">
+                        @StarCupLocalizer.Text(Lang, "Chọn một bộ bài đã lộ để xem chi tiết 3 nhân vật + 30 lá hành động.", "Select any revealed deck slot to inspect its 3 characters + 30 action cards.")
+                    </div>
+                }
+            </div>
+
+            <div class="sidebar-card">
+                <div class="sidebar-title">
+                    @StarCupLocalizer.Text(Lang, "Ghi chú bình luận viên", "Caster Notes")
+                </div>
+                <p class="notes-body">@Match.CasterNotes</p>
+            </div>
+        </aside>
+    </div>
+</div>
+
+@code {
+    private StarCupBroadcastSnapshot Snapshot => State.Snapshot;
+    private StarCupMatchView Match => Snapshot.FeaturedMatch;
+    private BroadcastLanguage Lang => Snapshot.Language;
+
+    private string? _expandedDeckId;
+    private string _expandedPlayerName = string.Empty;
+    private StarCupDeckSlot? _expandedDeck;
+    private string? _lastMatchId;
+    private Action? _onChangeHandler;
+
+    protected override void OnInitialized()
+    {
+        EnsureDefaultSelection();
+        _onChangeHandler = () => InvokeAsync(() =>
+        {
+            EnsureDefaultSelection();
+            StateHasChanged();
+        });
+        State.OnChange += _onChangeHandler;
+    }
+
+    private void EnsureDefaultSelection()
+    {
+        if (_lastMatchId != Match.Id)
+        {
+            _lastMatchId = Match.Id;
+            var defaultDeck = Match.LeftPlayer.Decks.FirstOrDefault(d => d.Status == DeckSlotStatus.Active)
+                ?? Match.LeftPlayer.Decks.FirstOrDefault(d => !d.IsHiddenUntilReveal);
+            _expandedDeck = defaultDeck;
+            _expandedDeckId = defaultDeck?.Id;
+            _expandedPlayerName = defaultDeck is not null ? Match.LeftPlayer.Name : string.Empty;
+        }
+        else if (_expandedDeckId is not null)
+        {
+            var refreshedLeft = Match.LeftPlayer.Decks.FirstOrDefault(d => d.Id == _expandedDeckId);
+            var refreshedRight = Match.RightPlayer.Decks.FirstOrDefault(d => d.Id == _expandedDeckId);
+            _expandedDeck = refreshedLeft ?? refreshedRight;
+            if (_expandedDeck is null)
+            {
+                _expandedDeckId = null;
+            }
+        }
+    }
+
+    private void SelectDeck(string playerName, StarCupDeckSlot deck)
+    {
+        _expandedPlayerName = playerName;
+        _expandedDeck = deck;
+        _expandedDeckId = deck.Id;
+    }
+
+    public void Dispose()
+    {
+        if (_onChangeHandler is not null)
+        {
+            State.OnChange -= _onChangeHandler;
+        }
+    }
+}

@@ -1,0 +1,159 @@
+:root {
+    --sc-bg-deep: #070b18;
+    --sc-bg-panel: #10172b;
+    --sc-bg-elevated: #17213d;
+    --sc-border: rgba(148, 163, 184, 0.22);
+    --sc-primary: #6366f1;
+    --sc-accent: #7dd3fc;
+    --sc-gold: #f5c451;
+    --sc-gold-glow: rgba(245, 196, 81, 0.42);
+    --sc-danger: #f43f5e;
+    --sc-danger-glow: rgba(244, 63, 94, 0.45);
+    --sc-success: #34d399;
+    --sc-warning: #fbbf24;
+    --sc-text-primary: #f8fafc;
+    --sc-text-secondary: #cbd5e1;
+    --sc-text-muted: #94a3b8;
+    --sc-font-sans: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+    color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    min-height: 100dvh;
+    font-family: var(--sc-font-sans);
+    background-color: var(--sc-bg-deep);
+    color: var(--sc-text-primary);
+    -webkit-font-smoothing: antialiased;
+}
+
+.tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Preview studio shell chrome (never shown on /overlay) */
+.preview-shell {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background:
+        radial-gradient(ellipse 80% 50% at 15% -10%, color-mix(in srgb, var(--sc-primary) 28%, transparent), transparent 60%),
+        radial-gradient(ellipse 60% 45% at 88% 0%, color-mix(in srgb, var(--sc-accent) 20%, transparent), transparent 55%),
+        var(--sc-bg-deep);
+}
+
+.preview-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 1.25rem;
+    background: rgba(11, 16, 33, 0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--sc-border);
+    position: sticky;
+    top: 0;
+    z-index: 50;
+}
+
+.preview-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    font-weight: 700;
+    font-size: 0.95rem;
+    letter-spacing: 0.02em;
+    color: var(--sc-text-primary);
+    text-decoration: none;
+}
+
+.preview-brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--sc-accent), var(--sc-primary));
+    box-shadow: 0 0 12px var(--sc-accent);
+}
+
+.preview-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.preview-nav a {
+    padding: 0.42rem 0.85rem;
+    border-radius: 8px;
+    color: var(--sc-text-secondary);
+    text-decoration: none;
+    font-size: 0.85rem;
+    font-weight: 500;
+    border: 1px solid transparent;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.preview-nav a:hover {
+    color: var(--sc-text-primary);
+    background: rgba(148, 163, 184, 0.12);
+}
+
+.preview-nav a.active {
+    color: var(--sc-text-primary);
+    background: color-mix(in srgb, var(--sc-primary) 26%, transparent);
+    border-color: color-mix(in srgb, var(--sc-accent) 45%, transparent);
+}
+
+.preview-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.preview-badge-mock {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    padding: 0.22rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(245, 196, 81, 0.15);
+    border: 1px solid rgba(245, 196, 81, 0.45);
+    color: var(--sc-gold);
+}
+
+/* Bare layout for OBS Browser Source (/overlay) */
+html:has(.overlay-cutout),
+body:has(.overlay-cutout) {
+    background: transparent !important;
+}
+
+@keyframes sc-pulse-danger {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.55), 0 0 22px rgba(244, 63, 94, 0.42);
+    }
+    50% {
+        box-shadow: 0 0 0 6px rgba(244, 63, 94, 0), 0 0 32px rgba(244, 63, 94, 0.65);
+    }
+}
+
+@keyframes sc-pulse-gold {
+    0%, 100% {
+        box-shadow: 0 0 12px rgba(245, 196, 81, 0.35);
+    }
+    50% {
+        box-shadow: 0 0 24px rgba(245, 196, 81, 0.65);
+    }
+}
+
+@keyframes sc-live-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}

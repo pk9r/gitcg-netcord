@@ -1,0 +1,111 @@
+.studio-page {
+    max-width: 1760px;
+    margin: 0 auto;
+    padding: 1.15rem 1.25rem 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.studio-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.studio-hero h1 {
+    margin: 0;
+    font-size: 1.3rem;
+    font-weight: 800;
+}
+
+.studio-hero p {
+    margin: 0.25rem 0 0;
+    font-size: 0.84rem;
+    color: var(--sc-text-muted);
+}
+
+.studio-links {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.studio-btn {
+    padding: 0.45rem 0.9rem;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--sc-text-primary);
+    background: rgba(16, 23, 43, 0.9);
+    border: 1px solid var(--sc-border);
+}
+
+.studio-btn.primary {
+    background: var(--sc-primary);
+    border-color: color-mix(in srgb, var(--sc-accent) 60%, var(--sc-primary));
+}
+
+.studio-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.85fr) minmax(340px, 430px);
+    gap: 1rem;
+    align-items: start;
+}
+
+@media (max-width: 1200px) {
+    .studio-split {
+        grid-template-columns: 1fr;
+    }
+}
+
+.studio-preview-col {
+    position: sticky;
+    top: 4.1rem;
+}
+
+.preview-frame-wrap {
+    aspect-ratio: 16 / 9;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--sc-accent) 40%, transparent);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+/* Override viewport height constraint when embedded inside the Preview Studio box */
+.preview-frame-wrap ::deep .overlay-viewport {
+    height: 100%;
+}
+
+.preview-frame-wrap ::deep .overlay-canvas {
+    width: 100%;
+}
+
+.preview-frame-wrap.checkerboard {
+    background-image:
+        linear-gradient(45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(-45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1e293b 75%),
+        linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+    background-size: 24px 24px;
+    background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+    background-color: #0f172a;
+}
+
+.preview-caption {
+    margin-top: 0.5rem;
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.76rem;
+    color: var(--sc-text-muted);
+}
+
+.studio-controls-col {
+    max-height: calc(100dvh - 5.5rem);
+    overflow-y: auto;
+    padding-right: 4px;
+}

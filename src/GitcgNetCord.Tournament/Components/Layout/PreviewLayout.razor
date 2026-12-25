@@ -1,0 +1,44 @@
+@inherits LayoutComponentBase
+@inject StarCupMockBroadcastState State
+@implements IDisposable
+
+<div class="preview-shell" style="@ThemeStyle">
+    <header class="preview-topbar">
+        <a href="/" class="preview-brand">
+            <span class="preview-brand-dot"></span>
+            <span>@State.Snapshot.Branding.Title</span>
+            <span class="preview-badge-mock">MOCK UI</span>
+        </a>
+        <nav class="preview-nav">
+            <NavLink href="/" Match="NavLinkMatch.All">Studio</NavLink>
+            <NavLink href="/producer">Producer Panel</NavLink>
+            <NavLink href="/caster">Caster Room</NavLink>
+            <NavLink href="/overlay" target="_blank">OBS Overlay ↗</NavLink>
+            <NavLink href="/overlay?cutout=true" target="_blank">Cutout ↗</NavLink>
+        </nav>
+    </header>
+    <main class="preview-main">
+        @Body
+    </main>
+</div>
+
+@code {
+    private Action? _onChangeHandler;
+
+    private string ThemeStyle =>
+        $"--sc-primary: {State.Snapshot.Branding.PrimaryHex}; --sc-accent: {State.Snapshot.Branding.AccentHex};";
+
+    protected override void OnInitialized()
+    {
+        _onChangeHandler = () => InvokeAsync(StateHasChanged);
+        State.OnChange += _onChangeHandler;
+    }
+
+    public void Dispose()
+    {
+        if (_onChangeHandler is not null)
+        {
+            State.OnChange -= _onChangeHandler;
+        }
+    }
+}

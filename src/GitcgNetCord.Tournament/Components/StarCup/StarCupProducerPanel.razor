@@ -1,0 +1,264 @@
+@page "/producer"
+@inject StarCupMockBroadcastState State
+@implements IDisposable
+
+@if (!Embedded)
+{
+    <PageTitle>Producer Panel — @Snapshot.Branding.Title</PageTitle>
+}
+
+<div class="producer-shell @(Embedded ? "embedded" : "")">
+    @if (!Embedded)
+    {
+        <div class="producer-head">
+            <div>
+                <h1 class="producer-title">@StarCupLocalizer.Text(Lang, "Bảng Điều Khiển Producer", "Producer Control Panel")</h1>
+                <p class="producer-subtitle">
+                    @StarCupLocalizer.Text(
+                        Lang,
+                        "Mọi thay đổi đồng bộ ngay lập tức tới /overlay và /caster (mô phỏng Redis State Bus)",
+                        "All changes sync instantaneously to /overlay and /caster (simulating Redis State Bus)")
+                </p>
+            </div>
+            <div class="head-actions">
+                <FluentButton Appearance="@(Lang == BroadcastLanguage.Vi ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                              OnClick="() => State.SetLanguage(BroadcastLanguage.Vi)">
+                    VI
+                </FluentButton>
+                <FluentButton Appearance="@(Lang == BroadcastLanguage.En ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                              OnClick="() => State.SetLanguage(BroadcastLanguage.En)">
+                    EN
+                </FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="State.ResetMockData">
+                    @StarCupLocalizer.Text(Lang, "Đặt lại Mock", "Reset Mock")
+                </FluentButton>
+            </div>
+        </div>
+    }
+
+    <div class="producer-grid">
+        @* 1. MATCH & LANGUAGE *@
+        <section class="ctrl-card">
+            <h2 class="ctrl-title">@StarCupLocalizer.Text(Lang, "1. Trận đấu phát sóng", "1. Featured Match")</h2>
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px">
+                <FluentSelect TOption="StarCupMatchView"
+                              TValue="string"
+                              Label="@StarCupLocalizer.Text(Lang, "Chọn trận đang lên sóng", "Select featured match")"
+                              Items="@Snapshot.Matches"
+                              OptionValue="@(m => m.Id)"
+                              OptionText="@(m => $"{(Lang == BroadcastLanguage.Vi ? m.RoundLabelVi : m.RoundLabelEn)} — {m.LeftPlayer.Name} vs {m.RightPlayer.Name}")"
+                              Value="@Snapshot.FeaturedMatchId"
+                              ValueChanged="OnMatchSelected"
+                              Width="100%"/>
+
+                @if (Embedded)
+                {
+                    <div class="inline-row">
+                        <span class="mini-label">@StarCupLocalizer.Text(Lang, "Ngôn ngữ:", "Language:")</span>
+                        <FluentButton Appearance="@(Lang == BroadcastLanguage.Vi ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                      OnClick="() => State.SetLanguage(BroadcastLanguage.Vi)">VI</FluentButton>
+                        <FluentButton Appearance="@(Lang == BroadcastLanguage.En ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                      OnClick="() => State.SetLanguage(BroadcastLanguage.En)">EN</FluentButton>
+                    </div>
+                }
+
+                <div class="toggle-grid">
+                    <FluentSwitch Value="@Snapshot.ShowCardListOnOverlay"
+                                  ValueChanged="OnToggleCardList"
+                                  Label="@StarCupLocalizer.Text(Lang, "Hiện danh sách lá trên OBS", "Show card list on OBS")"/>
+                    <FluentSwitch Value="@Snapshot.CutoutPreviewMode"
+                                  ValueChanged="OnToggleCutout"
+                                  Label="@StarCupLocalizer.Text(Lang, "Chế độ nền trong suốt (Cutout)", "Cutout transparent mode")"/>
+                </div>
+
+                @if (Snapshot.ShowCardListOnOverlay)
+                {
+                    <div class="inline-row">
+                        <span class="mini-label">@StarCupLocalizer.Text(Lang, "Bên hiển thị:", "Popup side:")</span>
+                        <FluentButton Appearance="@(Snapshot.CardListOverlaySide == PlayerSide.Left ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                      OnClick="() => State.SetOverlayCardList(true, PlayerSide.Left)">
+                            @Match.LeftPlayer.Name
+                        </FluentButton>
+                        <FluentButton Appearance="@(Snapshot.CardListOverlaySide == PlayerSide.Right ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                      OnClick="() => State.SetOverlayCardList(true, PlayerSide.Right)">
+                            @Match.RightPlayer.Name
+                        </FluentButton>
+                    </div>
+                }
+            </FluentStack>
+        </section>
+
+        @* 2. SCORE, CROWN & OVERDUE *@
+        <section class="ctrl-card">
+            <h2 class="ctrl-title">@StarCupLocalizer.Text(Lang, "2. Tỷ số & Vương Miện", "2. Score & Crown")</h2>
+            <div class="score-controls">
+                <div class="score-player">
+                    <div class="sp-name">@Match.LeftPlayer.Name</div>
+                    <div class="sp-btns">
+                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="() => State.AdjustScore(PlayerSide.Left, -1)">−1</FluentButton>
+                        <span class="sp-val tabular">@Match.LeftPlayer.SeriesWins</span>
+                        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="() => State.AdjustScore(PlayerSide.Left, 1)">+1</FluentButton>
+                    </div>
+                </div>
+                <div class="score-player">
+                    <div class="sp-name">@Match.RightPlayer.Name</div>
+                    <div class="sp-btns">
+                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="() => State.AdjustScore(PlayerSide.Right, -1)">−1</FluentButton>
+                        <span class="sp-val tabular">@Match.RightPlayer.SeriesWins</span>
+                        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="() => State.AdjustScore(PlayerSide.Right, 1)">+1</FluentButton>
+                    </div>
+                </div>
+            </div>
+
+            @if (Match.Format == StarCupMatchFormat.GrandFinalCrownBo5Bo7)
+            {
+                <div class="sub-block">
+                    <span class="mini-label">@StarCupLocalizer.GeniusCrownLabel(Lang):</span>
+                    <div class="inline-row">
+                        <FluentButton Appearance="@(Match.CrownHolder == PlayerSide.Left ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                      OnClick="() => State.SetCrownHolder(PlayerSide.Left)">
+                            ♛ @Match.LeftPlayer.Name
+                        </FluentButton>
+                        <FluentButton Appearance="@(Match.CrownHolder == PlayerSide.Right ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                                      OnClick="() => State.SetCrownHolder(PlayerSide.Right)">
+                            ♛ @Match.RightPlayer.Name
+                        </FluentButton>
+                    </div>
+                </div>
+            }
+
+            @if (Match.Format == StarCupMatchFormat.Bo1Timed40)
+            {
+                <div class="sub-block">
+                    <FluentSwitch Value="@Match.IsOverdue"
+                                  ValueChanged="_ => State.ToggleOverdue()"
+                                  Label="@StarCupLocalizer.Text(Lang, "Giả lập quá giờ 40 phút (Overdue)", "Simulate 40-min Overdue flag")"/>
+                </div>
+            }
+        </section>
+
+        @* 3. ARMAGEDDON LIVE ROUND COUNTER *@
+        <section class="ctrl-card @(Match.Armageddon?.IsExceeded == true ? "ctrl-danger" : "")">
+            <h2 class="ctrl-title">@StarCupLocalizer.ArmageddonTitle(Lang)</h2>
+            @if (Match.Armageddon is { IsActive: true } arm)
+            {
+                <div class="arm-panel">
+                    <div class="arm-readout">
+                        <div>
+                            <div class="mini-label">@StarCupLocalizer.Text(Lang, "Hiệp hiện tại / Mốc đấu giá", "Current / Bid limit")</div>
+                            <div class="arm-numbers tabular">
+                                <span>@arm.CurrentRound</span>
+                                <span class="muted">/</span>
+                                <span class="gold">@arm.BidRoundLimit</span>
+                            </div>
+                        </div>
+                        @if (arm.IsExceeded)
+                        {
+                            <span class="exceeded-tag">@StarCupLocalizer.ExceededBidLabel(Lang)</span>
+                        }
+                    </div>
+
+                    <div class="inline-row">
+                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="() => State.AdjustArmageddonRound(-1)">−1</FluentButton>
+                        <FluentButton Appearance="ButtonAppearance.Primary" OnClick="() => State.AdjustArmageddonRound(1)">+1</FluentButton>
+                        <FluentButton Appearance="ButtonAppearance.Subtle" OnClick="State.ResetArmageddonRound">Reset</FluentButton>
+                    </div>
+
+                    <div class="inline-row">
+                        <span class="mini-label">@StarCupLocalizer.Text(Lang, "Mốc đấu giá:", "Bid limit:")</span>
+                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="() => State.SetArmageddonBidLimit(arm.BidRoundLimit - 1)">−1</FluentButton>
+                        <span class="tabular bid-val">@arm.BidRoundLimit</span>
+                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="() => State.SetArmageddonBidLimit(arm.BidRoundLimit + 1)">+1</FluentButton>
+                    </div>
+
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="State.ToggleDeck3Reveal">
+                        @(arm.IsDeck3Revealed
+                            ? StarCupLocalizer.Text(Lang, "Ẩn lại Deck 3", "Hide Deck 3")
+                            : StarCupLocalizer.Text(Lang, "Lật Deck 3 ngay", "Reveal Deck 3"))
+                    </FluentButton>
+                </div>
+            }
+            else
+            {
+                <div class="ctrl-empty">
+                    @StarCupLocalizer.Text(
+                        Lang,
+                        "Trận hiện tại chưa vào ván Armageddon. Chọn trận Chung Kết G7 hoặc Bán Kết Bo3 G3 để test bộ đếm.",
+                        "Current match is not in Armageddon. Select Grand Final G7 or Bo3 Semifinal G3 to test the live counter.")
+                </div>
+            }
+        </section>
+
+        @* 4. BRANDING & LOWER-THIRD *@
+        <section class="ctrl-card">
+            <h2 class="ctrl-title">@StarCupLocalizer.Text(Lang, "4. Thương hiệu & Lower-Third", "4. Branding & Lower-Third")</h2>
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px">
+                <FluentTextInput Label="@StarCupLocalizer.Text(Lang, "Tên giải đấu", "Event title")"
+                                 Value="@Snapshot.Branding.Title"
+                                 ValueChanged="v => State.UpdateBranding(b => b with { Title = v ?? string.Empty })"
+                                 Width="100%"/>
+                <FluentTextInput Label="@StarCupLocalizer.Text(Lang, "Ghi chú trái (Lower-third)", "Lower-third left")"
+                                 Value="@Snapshot.Branding.LowerThirdLeft"
+                                 ValueChanged="v => State.UpdateBranding(b => b with { LowerThirdLeft = v ?? string.Empty })"
+                                 Width="100%"/>
+                <FluentTextInput Label="@StarCupLocalizer.Text(Lang, "Ghi chú phải (Hashtag/Credit)", "Lower-third right")"
+                                 Value="@Snapshot.Branding.LowerThirdRight"
+                                 ValueChanged="v => State.UpdateBranding(b => b with { LowerThirdRight = v ?? string.Empty })"
+                                 Width="100%"/>
+                <div class="color-row">
+                    <label class="color-field">
+                        <span>@StarCupLocalizer.Text(Lang, "Màu chính", "Primary")</span>
+                        <input type="color" value="@Snapshot.Branding.PrimaryHex"
+                               @onchange="e => State.UpdateBranding(b => b with { PrimaryHex = e.Value?.ToString() ?? b.PrimaryHex })"/>
+                    </label>
+                    <label class="color-field">
+                        <span>@StarCupLocalizer.Text(Lang, "Màu nhấn", "Accent")</span>
+                        <input type="color" value="@Snapshot.Branding.AccentHex"
+                               @onchange="e => State.UpdateBranding(b => b with { AccentHex = e.Value?.ToString() ?? b.AccentHex })"/>
+                    </label>
+                </div>
+                <FluentTextArea Label="@StarCupLocalizer.Text(Lang, "Ghi chú cho Caster Room", "Caster Room notes")"
+                                Value="@Match.CasterNotes"
+                                ValueChanged="v => State.UpdateCasterNotes(v ?? string.Empty)"
+                                Rows="2"
+                                Width="100%"/>
+            </FluentStack>
+        </section>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public bool Embedded { get; set; }
+
+    private StarCupBroadcastSnapshot Snapshot => State.Snapshot;
+    private StarCupMatchView Match => Snapshot.FeaturedMatch;
+    private BroadcastLanguage Lang => Snapshot.Language;
+    private Action? _onChangeHandler;
+
+    protected override void OnInitialized()
+    {
+        _onChangeHandler = () => InvokeAsync(StateHasChanged);
+        State.OnChange += _onChangeHandler;
+    }
+
+    private void OnMatchSelected(string? matchId)
+    {
+        if (!string.IsNullOrWhiteSpace(matchId))
+        {
+            State.SelectFeaturedMatch(matchId);
+        }
+    }
+
+    private void OnToggleCardList(bool show) => State.SetOverlayCardList(show);
+
+    private void OnToggleCutout(bool cutout) => State.SetCutoutPreviewMode(cutout);
+
+    public void Dispose()
+    {
+        if (_onChangeHandler is not null)
+        {
+            State.OnChange -= _onChangeHandler;
+        }
+    }
+}
