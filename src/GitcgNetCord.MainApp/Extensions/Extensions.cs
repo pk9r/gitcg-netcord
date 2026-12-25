@@ -10,6 +10,7 @@ using GitcgNetCord.MainApp.GatewayHandlers;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure.HealthChecks;
+using GitcgNetCord.MainApp.Infrastructure.DeckScanning;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
 using GitcgNetCord.Core.Models;
@@ -18,6 +19,7 @@ using GitcgNetCord.MainApp.Modules;
 using GitcgNetCord.MainApp.Modules.Feats;
 using GitcgNetCord.MainApp.Plugins;
 using GitcgNetCord.MainApp.Plugins.DuelAssistant;
+using GitcgSharp.Shared.DeckScanning;
 using GitcgSkia.Extensions;
 using HoyolabHttpClient.Configuration;
 using HoyolabHttpClient.Extensions;
@@ -173,6 +175,16 @@ public static class Extensions
         }
 
         services.AddGitcgSkia();
+        services
+            .AddOptions<DeckImageScannerOptions>()
+            .BindConfiguration(DeckImageScannerOptions.ConfigurationSectionName);
+        services.AddHttpClient(DeckImageAttachmentDownloader.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
+        services.AddSingleton<DeckImageAttachmentDownloader>();
+        services.AddSingleton<IDeckCardCatalogProvider, HoyolabDeckCatalogProvider>();
+        services.AddSingleton<IDeckCodeEncoder, HoyolabDeckCodeEncoder>();
         services.AddTransient<DeckImageCreatorCollection>();
         services.AddTransient<CardStatsImageCreatorCollection>();
 
