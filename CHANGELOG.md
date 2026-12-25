@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.1] - 2026-12-25
+
+*(`GitcgNetCord.MatchTracker` remains on **`tracker-v2.0.0`** and `GitcgNetCord.InternalApi` remains on **`internal-api-v1.0.0`**. No new EF Core migrations since `20261213024615_MigrateTrackedMatchesIdToUuidv7`.)*
+
+### Fixed
+
+- **Reverse-Proxy `ForwardedHeadersOptions` & Web Auth Rate Limiting (`#52`, PR #60)**:
+  - Added validated `ForwardedProxyOptions` (`ForwardedHeaders` configuration section: `TrustPrivateNetworks` default `true`, `KnownIPNetworks`, `KnownProxies`, `ForwardLimit` default `1`) via `AddForwardedHeadersConfiguration()` and `AddHoyolabWebAuthRateLimiter()` in `GitcgNetCord.MainApp`, replacing the temporary `TrustAllProxies` toggle.
+  - Preserved default loopback proxy trust while trusting RFC 1918 / IPv6 ULA subnets by default so `X-Forwarded-For` per-client IP rate limiting and `X-Forwarded-Proto` scheme awareness work reliably behind containerized reverse proxies.
+
+### Changed
+
+- **Template Route Cleanup in `MainApp` (`#53`, PR #97)**:
+  - Removed the default Blazor template `Home.razor` (`/`) and sample `GET /api/` endpoint from `GitcgNetCord.MainApp` so both routes return `404 Not Found`.
+- **E2E / Staging Compose Stack, HoYoLAB Mock Mode, & Stats Seeder (`#58`)**:
+  - Added `docker-compose.e2e.yml`, `HoyolabMockOptions` / `MockHoyolabDelegatingHandler` (`HoyolabHttpClient`), headless dev mode guard (`Discord:AllowHeadlessInDevelopment`), and `DevStatsSeeder` (`--seed` entrypoint in `MainApp`) for isolated local/staging verification behind HAProxy.
+
 ## [4.0.0] - 2026-12-13
 
 *(Accompanied by the coordinated standalone MatchTracker release **`tracker-v2.0.0`**. `GitcgNetCord.InternalApi` is unaffected and remains on **`internal-api-v1.0.0`**.)*
@@ -391,7 +408,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial `1.0.0` release (merged `dev` via PR #5).
 
-[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v4.0.0...dev
+[Unreleased]: https://github.com/pk9r/gitcg-netcord/compare/release-v4.0.1...dev
+[4.0.1]: https://github.com/pk9r/gitcg-netcord/compare/release-v4.0.0...release-v4.0.1
 [4.0.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.4.0...release-v4.0.0
 [3.4.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.3.0...release-v3.4.0
 [3.3.0]: https://github.com/pk9r/gitcg-netcord/compare/release-v3.2.0...release-v3.3.0
