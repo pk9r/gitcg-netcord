@@ -46,7 +46,7 @@ The system SHALL synchronize live match state (featured match, score, active gam
 - **THEN** all connected Caster Room and OBS Overlay sessions reflect the update immediately without a browser refresh.
 
 ### Requirement: Bilingual web UI support
-The tournament web application SHALL support Vietnamese as the primary broadcast language with optional English switching (`VI`/`EN`) for labels, statuses, and overlay text, while Discord bot interactions remain in English by default.
+The tournament web application SHALL support Vietnamese as the primary broadcast language with optional English switching (`VI`/`EN`) for labels, statuses, and overlay text. The standalone `GitcgNetCord.Tournament` Discord bot SHALL also use Vietnamese for user-facing interactions (explicit exception to `MainApp`'s English-only rule; see PR #107).
 
 #### Scenario: Switching overlay language
 - **WHEN** the Producer toggles display language between `VI` and `EN`

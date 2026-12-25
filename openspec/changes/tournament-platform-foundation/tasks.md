@@ -25,7 +25,7 @@
 ## 4. NetCord Bot Handlers & Blazor Web Shell
 
 - [ ] 4.1 Wire `Program.cs` (`AddServiceDefaults`, `AddGitcgSkia`, `AddHoyolabHttpClient`, `TournamentDbContext`, Redis, NetCord Gateway bot with separate token, Blazor Interactive Server + Fluent UI 5.1, no runtime migrations).
-- [ ] 4.2 Add NetCord slash commands (English UI, Guild-only & role/permission gated): `/tournament import`, `/tournament sync-battlefy`, `/tournament link`, `/tournament round start`, `/tournament match launch`, `/tournament token`, `/tournament archive`, `/tournament verify`.
+- [ ] 4.2 Add NetCord slash commands (Vietnamese UI, Guild-only & role/permission gated): `/tournament import`, `/tournament sync-battlefy`, `/tournament link`, `/tournament round start`, `/tournament match launch`, `/tournament token`, `/tournament archive`, `/tournament verify`.
 - [ ] 4.3 Add Blazor base routes (`/producer`, `/caster`, `/overlay`) with token guard middleware, `RedisTournamentStateBus` real-time subscriptions (properly disposed), VDO.Ninja embed/cutout host component, and VI/EN localization service.
 
 ## 5. Verification & Unit Tests

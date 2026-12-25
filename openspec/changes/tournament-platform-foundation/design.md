@@ -29,7 +29,7 @@ Separate concerns strictly into:
   - `Provisioning/TournamentManifestImporter.cs` (idempotent JSON/CLI import using `System.Text.Json` .NET 11 metadata APIs).
   - `Streaming/VdoNinjaEmbedProvider.cs` implementing `ILiveStreamEmbedProvider`.
 - **`Services/`**: Match room orchestrator, 2-step archive/cleanup service, hybrid identity linker, on-demand HoYoLAB post-match verifier (`HoyolabHttpClientService.GetGcgBasicInfoAsync`), deck scanner adapter (consuming `IDeckImageScannerService` from `GitcgSharp.Shared`/`GitcgSkia`), and `TournamentTokenAuthService`.
-- **`Bot/`**: NetCord Gateway modules/slash commands/component interactions (English user-facing text).
+- **`Bot/`**: NetCord Gateway modules/slash commands/component interactions (Vietnamese user-facing text — documented exception to `MainApp`'s English-only rule; see PR #107).
 - **`Components/`**: Blazor Interactive Server UI (Fluent UI 5.1) — Producer, Caster Room, and OBS Overlay shell components, plus VI/EN localization service.
 
 ### 2. Separate Database on Existing Aspire PostgreSQL Server
@@ -48,7 +48,7 @@ Separate concerns strictly into:
 - Blazor Interactive Server circuits subscribe to `RedisTournamentStateBus` events (with `IDisposable` cleanup to prevent circuit leaks) for instant Bot <-> Web updates.
 
 ### 5. SkiaSharp Memory Safety
-- Reuse `GitcgSkia`'s `DeckImageCreatorCollection` and `IDeckImageScannerService` without copying native rendering code; ensure every generated image `Stream` is disposed (`await using`) immediately after Discord attachment upload.
+- Reuse `GitcgSkia`'s `DeckImageCreatorCollection`, `GitcgNetCord.Core`'s `CopySharingCodeComponentInteraction` (moved from `MainApp` in PR #107 / `shared-tournament-helpers`), and `IDeckImageScannerService` (from #102) without copying native rendering code; ensure every generated image `Stream` is disposed (`await using`) immediately after Discord attachment upload.
 
 ### 6. Git Branching & Release Workflow
 - Core foundation and shared deck scanner live on `dev` / `main`.

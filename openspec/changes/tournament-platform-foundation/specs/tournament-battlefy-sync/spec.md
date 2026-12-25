@@ -9,7 +9,7 @@ The system SHALL model each tournament with one or more `Stage` records (e.g., f
 
 #### Scenario: Battlefy unofficial endpoint failure or schema change
 - **WHEN** Battlefy returns HTTP 4xx/5xx, WAF/rate-limit errors, or an unexpected JSON shape
-- **THEN** the sync fails gracefully without corrupting existing database records, logs structured diagnostics, and surfaces an English message allowing manual/JSON fallback import.
+- **THEN** the sync fails gracefully without corrupting existing database records, logs structured diagnostics, and surfaces a Vietnamese message allowing manual/JSON fallback import.
 
 #### Scenario: Manual Battlefy score update reminder
 - **WHEN** a match synced from Battlefy is finalized inside the tournament bot
@@ -24,7 +24,7 @@ The system SHALL link external Battlefy participants to Discord User IDs, Genshi
 
 #### Scenario: Player self-link command
 - **WHEN** a guild member executes `/tournament link` selecting their unlinked Battlefy participant entry and providing a valid Genshin UID and region
-- **THEN** the system records the pending or verified link (preventing claiming an already admin-locked entry owned by another Discord user) and confirms ephemerally in English.
+- **THEN** the system records the pending or verified link (preventing claiming an already admin-locked entry owned by another Discord user) and confirms ephemerally in Vietnamese.
 
 #### Scenario: Admin override for mismatched or missing identity
 - **WHEN** an authorized tournament admin overrides a participant's Discord ID or Genshin UID/region
@@ -32,4 +32,4 @@ The system SHALL link external Battlefy participants to Discord User IDs, Genshi
 
 #### Scenario: Non-admin attempts to override another player's link
 - **WHEN** a regular player attempts to invoke admin identity override or link an entry already locked to another user
-- **THEN** the bot rejects the request ephemerally in English.
+- **THEN** the bot rejects the request ephemerally in Vietnamese.

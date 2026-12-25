@@ -24,14 +24,14 @@ The system SHALL support importing pre-created Discord guild, role, category, an
 
 #### Scenario: Unauthorized guild user attempts environment import
 - **WHEN** a user without guild administrator / configured tournament-admin role executes an import or tournament configuration command
-- **THEN** the bot rejects the command ephemerally in English and makes no database changes.
+- **THEN** the bot rejects the command ephemerally in Vietnamese and makes no database changes.
 
 ### Requirement: Flexible match room provisioning and dual launch modes
 The system SHALL allow each tournament to configure its match room type (`PrivateThread`, `PublicThread`, or `TextChannel`), support both bulk round launch (`Start Round`) and single-match launch, and restrict sensitive commands to guild context and authorized roles.
 
 #### Scenario: Bulk Start Round creates rooms for all pending matches
 - **WHEN** an authorized admin triggers `Start Round` for a stage round
-- **THEN** the bot creates the configured room type for every unlaunched match in that round, pings the two linked players and referee role, and posts initial match instructions in English.
+- **THEN** the bot creates the configured room type for every unlaunched match in that round, pings the two linked players and referee role, and posts initial match instructions in Vietnamese.
 
 #### Scenario: Single-match launch for featured stream match
 - **WHEN** an authorized admin launches one specific match (e.g., Play-in or Play-off broadcast match)
@@ -61,7 +61,7 @@ The system SHALL support optional on-demand post-match result verification via `
 
 #### Scenario: Public match history matches reported result
 - **WHEN** a referee or player clicks verify on a match and at least one player's public HoYoLAB history contains a recent matching `Teammate Invitation` lineup/result
-- **THEN** the bot reports a verification match summary in English inside the match room.
+- **THEN** the bot reports a verification match summary in Vietnamese inside the match room.
 
 #### Scenario: Hidden match history or API error
 - **WHEN** HoYoLAB returns hidden/empty match history or a transient HTTP error
