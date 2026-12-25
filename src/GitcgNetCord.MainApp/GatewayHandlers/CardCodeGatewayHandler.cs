@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Text;
 using System.Text.RegularExpressions;
 using GitcgNetCord.MainApp.Commands.Interactions;
+using GitcgNetCord.MainApp.Commands.Slash;
 using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.MainApp.Configuration;
 using GitcgNetCord.Core.Entities;
@@ -11,8 +12,10 @@ using GitcgNetCord.Core.Enums;
 using GitcgNetCord.MainApp.Enums;
 using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
+using GitcgNetCord.MainApp.Infrastructure.DeckScanning;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
+using GitcgSharp.Shared.DeckScanning;
 using HoyolabHttpClient.Models.Interfaces;
 using Microsoft.Extensions.Options;
 using NetCord;
@@ -29,11 +32,16 @@ public partial class CardCodeGatewayHandler(
     GatewayClient client,
     HoyolabDecoder decoder,
     IOptions<CardCodeModuleOptions> rawOptions,
+    IOptions<DeckImageScannerOptions> rawScannerOptions,
     DeckImageCreatorCollection deckImageCreatorCollection,
-    IServiceScopeFactory serviceScopeFactory
+    IDeckImageScannerService deckImageScanner,
+    DeckImageAttachmentDownloader attachmentDownloader,
+    IServiceScopeFactory serviceScopeFactory,
+    ILogger<CardCodeGatewayHandler> logger
 ) : IMessageCreateGatewayHandler
 {
     private readonly CardCodeModuleOptions _options = rawOptions.Value;
+    private readonly DeckImageScannerOptions _scannerOptions = rawScannerOptions.Value;
 
     public async ValueTask HandleAsync(Message message)
     {
@@ -72,9 +80,7 @@ public partial class CardCodeGatewayHandler(
 
         if (count == 0)
         {
-            await message.AddReactionAsync(
-                emoji: new ReactionEmojiProperties("❌")
-            );
+            await HandleImageAttachmentsAsync(message, channel, guildThread, dbChannel);
             return;
         }
 
@@ -210,6 +216,269 @@ public partial class CardCodeGatewayHandler(
         // await message.ReplyAsync(new ReplyMessageProperties()
         //     .WithEmbeds());
     }
+
+    private async ValueTask HandleImageAttachmentsAsync(
+        Message message,
+        TextChannel channel,
+        GuildThread? guildThread,
+        DiscordCardCodeChannel? dbChannel
+    )
+    {
+        var allAttachments = message.Attachments
+            .Concat(message.MessageSnapshots.SelectMany(s => s.Message.Attachments))
+            .ToArray();
+
+        var selection = DeckImageAttachmentDownloader.SelectImageAttachments(allAttachments, _scannerOptions);
+        var decision = DetermineImageScanAction(selection);
+
+        if (decision == ImageScanAction.ReactFailure)
+        {
+            await message.AddReactionAsync(emoji: new ReactionEmojiProperties("❌"));
+            return;
+        }
+
+        if (decision == ImageScanAction.IgnoreSilently)
+            return;
+
+        var searchingEmoji = new ReactionEmojiProperties("🔍");
+        await message.AddReactionAsync(emoji: searchingEmoji);
+
+        var removedSearching = false;
+        try
+        {
+            var decodeType = dbChannel?.SharingDecodeType switch
+            {
+                SharingDecodeType.ImageGenshincards => SharingDecodeType.ImageGenshincards,
+                _ => SharingDecodeType.ImageGameBackground
+            };
+
+            var scannedDecks = await ScanValidDecksAsync(
+                selection.SupportedAttachments,
+                message.ChannelId,
+                decodeType
+            );
+
+            try
+            {
+                if (scannedDecks.Count == 0)
+                {
+                    await message.DeleteCurrentUserReactionAsync(emoji: searchingEmoji);
+                    removedSearching = true;
+                    await message.AddReactionAsync(emoji: new ReactionEmojiProperties("❌"));
+                    return;
+                }
+
+                await PublishScannedDecksAsync(message, channel, guildThread, scannedDecks);
+
+                await message.DeleteCurrentUserReactionAsync(emoji: searchingEmoji);
+                removedSearching = true;
+                await message.AddReactionAsync(emoji: new ReactionEmojiProperties("✅"));
+            }
+            finally
+            {
+                foreach (var (_, renderResult) in scannedDecks)
+                {
+                    await renderResult.DisposeAsync();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed while scanning deck image attachment(s) in channel {ChannelId}.", message.ChannelId);
+            await CleanupReactionsAfterErrorAsync(message, searchingEmoji, removedSearching);
+        }
+    }
+
+    private async Task<List<(DeckImageScanResult Scan, DeckSlashCommand.DeckDecodeRenderResult Render)>> ScanValidDecksAsync(
+        IReadOnlyList<Attachment> attachments,
+        ulong channelId,
+        SharingDecodeType decodeType
+    )
+    {
+        var appEmojis = await client.Rest.GetApplicationEmojisAsync(applicationId: client.Id);
+        var emojis = appEmojis.ToSafeEmojiDictionary();
+        var scannedDecks = new List<(DeckImageScanResult Scan, DeckSlashCommand.DeckDecodeRenderResult Render)>();
+
+        foreach (var attachment in attachments)
+        {
+            var download = await attachmentDownloader.DownloadAsync(attachment, _scannerOptions);
+            if (!download.Succeeded)
+            {
+                logger.LogDebug(
+                    "Skipped cardcode attachment {FileName} in channel {ChannelId}: {Error}",
+                    attachment.FileName,
+                    channelId,
+                    download.ErrorMessage
+                );
+                continue;
+            }
+
+            var scanResult = await deckImageScanner.ScanAsync(new DeckImageScanRequest(
+                ImageBytes: download.Bytes,
+                ContentType: download.ContentType,
+                FileName: download.FileName
+            ));
+
+            if (!scanResult.Succeeded || string.IsNullOrWhiteSpace(scanResult.SharingCode))
+            {
+                logger.LogDebug(
+                    "Attachment {FileName} in channel {ChannelId} did not match a valid deck ({Reason}).",
+                    attachment.FileName,
+                    channelId,
+                    scanResult.FailureReason
+                );
+                continue;
+            }
+
+            var renderResult = await DeckSlashCommand.DecodeAndRenderDeckAsync(
+                decoder,
+                deckImageCreatorCollection,
+                scanResult.SharingCode,
+                decodeType,
+                SharingCodeValidationRuleType.Playable,
+                "en-us",
+                emojis
+            );
+
+            if (!renderResult.Success || renderResult.ImageStream is null)
+            {
+                await renderResult.DisposeAsync();
+                continue;
+            }
+
+            scannedDecks.Add((scanResult, renderResult));
+        }
+
+        return scannedDecks;
+    }
+
+    private static async Task PublishScannedDecksAsync(
+        Message message,
+        TextChannel channel,
+        GuildThread? guildThread,
+        IReadOnlyList<(DeckImageScanResult Scan, DeckSlashCommand.DeckDecodeRenderResult Render)> scannedDecks
+    )
+    {
+        var targetChannel = channel;
+        RestMessage? summaryMessage = null;
+        var summaryLines = new List<string> { "## Scanned deck list" };
+
+        if (scannedDecks.Count > 1)
+        {
+            summaryMessage = await message.ReplyAsync(
+                replyMessage: new ReplyMessageProperties()
+                    .WithFlags(MessageFlags.IsComponentsV2)
+                    .AddComponents([
+                        new ComponentContainerProperties()
+                            .WithAccentColor(Color.Purple.ToNetCordColor())
+                            .AddComponents(new TextDisplayProperties(string.Join('\n', summaryLines)))
+                    ])
+            );
+
+            if (guildThread == null)
+            {
+                var id = Convert.ToBase64String(BitConverter.GetBytes(message.Id));
+                targetChannel = await summaryMessage.CreateGuildThreadAsync(
+                    new GuildThreadFromMessageProperties(name: $"Scanned deck list #{id}")
+                );
+            }
+        }
+
+        for (var i = 0; i < scannedDecks.Count; i++)
+        {
+            var (scanResult, renderResult) = scannedDecks[i];
+            var sharingCode = scanResult.SharingCode!;
+            var fileName = $"deck{i + 1}.png";
+            var label = scannedDecks.Count > 1
+                ? $"{i + 1}/{scannedDecks.Count} - {renderResult.Title}"
+                : renderResult.Title ?? "Scanned Deck";
+
+            var deckMessage = new MessageProperties()
+                .WithFlags(MessageFlags.IsComponentsV2)
+                .AddAttachments(new AttachmentProperties(fileName, renderResult.ImageStream!))
+                .AddComponents([
+                    DeckImageAttachmentDownloader.BuildDeckContainer(
+                        title: label,
+                        deckImageUrl: $"attachment://{fileName}",
+                        sharingCode: sharingCode,
+                        scanResult: scanResult
+                    )
+                ]);
+
+            if (scannedDecks.Count == 1)
+            {
+                deckMessage.MessageReference = MessageReferenceProperties.Reply(message.Id, failIfNotExists: true);
+            }
+
+            await targetChannel.SendMessageAsync(message: deckMessage);
+
+            if (summaryMessage != null)
+            {
+                var warningMarker = scanResult.NeedsReview ? " ⚠️" : string.Empty;
+                summaryLines.Add($"- {label}{warningMarker}: `{sharingCode}`");
+                await summaryMessage.ModifyAsync(m =>
+                {
+                    m.WithFlags(MessageFlags.IsComponentsV2)
+                        .WithComponents([
+                            new ComponentContainerProperties()
+                                .WithAccentColor(Color.Purple.ToNetCordColor())
+                                .AddComponents(new TextDisplayProperties(string.Join('\n', summaryLines)))
+                        ]);
+                });
+            }
+        }
+    }
+
+    private static async Task CleanupReactionsAfterErrorAsync(
+        Message message,
+        ReactionEmojiProperties searchingEmoji,
+        bool removedSearching
+    )
+    {
+        if (!removedSearching)
+        {
+            try
+            {
+                await message.DeleteCurrentUserReactionAsync(emoji: searchingEmoji);
+            }
+            catch
+            {
+                // Ignore cleanup failures if reaction was already removed or message deleted.
+            }
+        }
+
+        try
+        {
+            await message.AddReactionAsync(emoji: new ReactionEmojiProperties("❌"));
+        }
+        catch
+        {
+            // Ignore reaction failures on deleted/restricted messages.
+        }
+    }
+
+    internal enum ImageScanAction
+    {
+        Scan,
+        ReactFailure,
+        IgnoreSilently
+    }
+
+    internal static ImageScanAction DetermineImageScanAction(AttachmentSelectionResult selection)
+    {
+        if (selection.TotalImageLikeCount == 0)
+            return ImageScanAction.ReactFailure;
+
+        if (selection.ExceedsMessageLimit)
+            return ImageScanAction.IgnoreSilently;
+
+        if (selection.SupportedAttachments.Count == 0)
+            return ImageScanAction.ReactFailure;
+
+        return ImageScanAction.Scan;
+    }
+
+    internal static bool ShouldScanImageAttachments(int validTextCodeCount) => validTextCodeCount == 0;
 
     private async ValueTask<DiscordCardCodeChannel?>
         FindDbChannelAsync(ulong? channelId)
