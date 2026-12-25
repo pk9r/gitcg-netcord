@@ -42,6 +42,30 @@ public static class DeckImageSlicer
         failureReason = DeckScanFailureReason.None;
         errorMessage = null;
 
+        if (!ValidateInputBytesAndMime(imageBytes, contentType, options, out failureReason, out errorMessage))
+            return false;
+
+        using var skData = SKData.CreateCopy(imageBytes.Span);
+        using var codec = SKCodec.Create(skData);
+        if (!ValidateCodecAndLayout(codec, options, layout, out failureReason, out errorMessage))
+            return false;
+
+        var normalized = DecodeAndNormalizeBitmap(codec!, layout, out failureReason, out errorMessage);
+        if (normalized is null)
+            return false;
+
+        canvas = new DecodedDeckCanvas(normalized, layout);
+        return true;
+    }
+
+    private static bool ValidateInputBytesAndMime(
+        ReadOnlyMemory<byte> imageBytes,
+        string? contentType,
+        DeckImageScannerOptions options,
+        out DeckScanFailureReason failureReason,
+        out string? errorMessage
+    )
+    {
         if (imageBytes.IsEmpty)
         {
             failureReason = DeckScanFailureReason.InvalidImage;
@@ -63,8 +87,19 @@ public static class DeckImageSlicer
             return false;
         }
 
-        using var skData = SKData.CreateCopy(imageBytes.Span);
-        using var codec = SKCodec.Create(skData);
+        failureReason = DeckScanFailureReason.None;
+        errorMessage = null;
+        return true;
+    }
+
+    private static bool ValidateCodecAndLayout(
+        SKCodec? codec,
+        DeckImageScannerOptions options,
+        DeckImageLayoutSpec layout,
+        out DeckScanFailureReason failureReason,
+        out string? errorMessage
+    )
+    {
         if (codec is null)
         {
             failureReason = DeckScanFailureReason.InvalidImage;
@@ -104,36 +139,48 @@ public static class DeckImageSlicer
             return false;
         }
 
+        failureReason = DeckScanFailureReason.None;
+        errorMessage = null;
+        return true;
+    }
+
+    private static SKBitmap? DecodeAndNormalizeBitmap(
+        SKCodec codec,
+        DeckImageLayoutSpec layout,
+        out DeckScanFailureReason failureReason,
+        out string? errorMessage
+    )
+    {
+        var width = codec.Info.Width;
+        var height = codec.Info.Height;
         var decodeInfo = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
         using var decoded = new SKBitmap(decodeInfo);
+
         var result = codec.GetPixels(decodeInfo, decoded.GetPixels());
         if (result != SKCodecResult.Success && result != SKCodecResult.IncompleteInput)
         {
             failureReason = DeckScanFailureReason.InvalidImage;
             errorMessage = $"Failed to decode image pixels ({result}).";
-            return false;
+            return null;
         }
 
-        SKBitmap normalized;
+        failureReason = DeckScanFailureReason.None;
+        errorMessage = null;
+
         if (width == layout.ReferenceWidth && height == layout.ReferenceHeight)
         {
-            normalized = decoded.Copy()
+            return decoded.Copy()
                 ?? throw new InvalidOperationException("Failed to copy decoded deck image.");
         }
-        else
-        {
-            var targetInfo = new SKImageInfo(
-                layout.ReferenceWidth,
-                layout.ReferenceHeight,
-                SKColorType.Rgba8888,
-                SKAlphaType.Premul
-            );
-            normalized = decoded.Resize(targetInfo, SamplingOptions)
-                ?? throw new InvalidOperationException("Failed to resize deck image to reference layout.");
-        }
 
-        canvas = new DecodedDeckCanvas(normalized, layout);
-        return true;
+        var targetInfo = new SKImageInfo(
+            layout.ReferenceWidth,
+            layout.ReferenceHeight,
+            SKColorType.Rgba8888,
+            SKAlphaType.Premul
+        );
+        return decoded.Resize(targetInfo, SamplingOptions)
+            ?? throw new InvalidOperationException("Failed to resize deck image to reference layout.");
     }
 
     public static SKBitmap SliceSlot(
@@ -151,8 +198,8 @@ public static class DeckImageSlicer
 
         var srcX = Math.Clamp(slot.X + insetX, 0, Math.Max(0, normalizedCanvas.Width - 1));
         var srcY = Math.Clamp(slot.Y + insetY, 0, Math.Max(0, normalizedCanvas.Height - 1));
-        var cropWidth = Math.Clamp(slot.Width - insetX * 2, 1, normalizedCanvas.Width - srcX);
-        var cropHeight = Math.Clamp(slot.Height - insetY * 2, 1, normalizedCanvas.Height - srcY);
+        var cropWidth = Math.Clamp(slot.Width - (insetX * 2), 1, normalizedCanvas.Width - srcX);
+        var cropHeight = Math.Clamp(slot.Height - (insetY * 2), 1, normalizedCanvas.Height - srcY);
 
         var dstInfo = new SKImageInfo(cropWidth, cropHeight, SKColorType.Rgba8888, SKAlphaType.Premul);
         var slotBitmap = new SKBitmap(dstInfo);

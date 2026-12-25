@@ -45,12 +45,7 @@ public static class ScanDeckImageMessageCommand
                 ? $"No supported deck image attachment (PNG, JPEG, or WebP, max {options.MaxFileSizeBytes / (1024 * 1024)} MB) was found on this message."
                 : "No supported deck image attachment was found on this message.";
 
-            await context.Interaction.ModifyResponseAsync(message => message
-                .WithFlags(MessageFlags.Ephemeral | MessageFlags.IsComponentsV2)
-                .AddComponents([
-                    DeckImageAttachmentDownloader.BuildErrorContainer("No deck image found", reason)
-                ])
-            );
+            await SendEphemeralErrorAsync(context, "No deck image found", reason);
             return;
         }
 
@@ -61,103 +56,138 @@ public static class ScanDeckImageMessageCommand
         var appEmojis = await context.Client.Rest.GetApplicationEmojisAsync(context.Client.Id);
         var emojis = appEmojis.ToSafeEmojiDictionary();
 
-        var containers = new List<IMessageComponentProperties>();
-        var attachments = new List<AttachmentProperties>();
-        var streamsToDispose = new List<Stream>();
-        var errors = new List<string>();
+        var batch = await ScanAttachmentsAsync(
+            toScan,
+            scannerService,
+            attachmentDownloader,
+            decoder,
+            deckImageCreatorCollection,
+            options,
+            emojis
+        );
 
         try
         {
-            for (var i = 0; i < toScan.Length; i++)
+            if (batch.Containers.Count == 0)
             {
-                var attachment = toScan[i];
-                var download = await attachmentDownloader.DownloadAsync(attachment, options);
-                if (!download.Succeeded)
-                {
-                    errors.Add($"Image #{i + 1}: {download.ErrorMessage}");
-                    continue;
-                }
-
-                var scanResult = await scannerService.ScanAsync(new DeckImageScanRequest(
-                    ImageBytes: download.Bytes,
-                    ContentType: download.ContentType,
-                    FileName: download.FileName
-                ));
-
-                if (!scanResult.Succeeded || string.IsNullOrWhiteSpace(scanResult.SharingCode))
-                {
-                    errors.Add($"Image #{i + 1}: {scanResult.ErrorMessage ?? "Unsupported or invalid deck image."}");
-                    continue;
-                }
-
-                var renderResult = await DeckSlashCommand.DecodeAndRenderDeckAsync(
-                    decoder,
-                    deckImageCreatorCollection,
-                    scanResult.SharingCode,
-                    SharingDecodeType.ImageGameBackground,
-                    SharingCodeValidationRuleType.Playable,
-                    "en-us",
-                    emojis
-                );
-
-                if (!renderResult.Success || renderResult.ImageStream is null)
-                {
-                    await renderResult.DisposeAsync();
-                    errors.Add($"Image #{i + 1}: {renderResult.ErrorMessage ?? "Failed to validate encoded deck."}");
-                    continue;
-                }
-
-                streamsToDispose.Add(renderResult.ImageStream);
-                var fileName = $"deck{i + 1}.png";
-                var deckImageUrl = $"attachment://{fileName}";
-                var labelPrefix = toScan.Length > 1 ? $"{i + 1}/{toScan.Length} - " : string.Empty;
-
-                attachments.Add(new AttachmentProperties(fileName, renderResult.ImageStream));
-                containers.Add(DeckImageAttachmentDownloader.BuildDeckContainer(
-                    title: $"{labelPrefix}{renderResult.Title ?? "Scanned Deck"}",
-                    deckImageUrl: deckImageUrl,
-                    sharingCode: scanResult.SharingCode,
-                    scanResult: scanResult
-                ));
-            }
-
-            if (containers.Count == 0)
-            {
-                var errorSummary = errors.Count > 0
-                    ? string.Join('\n', errors)
+                var errorSummary = batch.Errors.Count > 0
+                    ? string.Join('\n', batch.Errors)
                     : "Could not recognize a valid exported deck image.";
 
-                await context.Interaction.ModifyResponseAsync(message => message
-                    .WithFlags(MessageFlags.Ephemeral | MessageFlags.IsComponentsV2)
-                    .AddComponents([
-                        DeckImageAttachmentDownloader.BuildErrorContainer("Unable to scan deck image", errorSummary)
-                    ])
-                );
+                await SendEphemeralErrorAsync(context, "Unable to scan deck image", errorSummary);
                 return;
             }
 
             await context.Interaction.ModifyResponseAsync(message =>
             {
                 message.WithFlags(MessageFlags.Ephemeral | MessageFlags.IsComponentsV2);
-                foreach (var attachmentProp in attachments)
+                foreach (var attachmentProp in batch.Attachments)
                 {
                     message.AddAttachments(attachmentProp);
                 }
 
-                if (errors.Count > 0)
+                if (batch.Errors.Count > 0)
                 {
-                    containers.Add(DeckImageAttachmentDownloader.BuildErrorContainer(
+                    batch.Containers.Add(DeckImageAttachmentDownloader.BuildErrorContainer(
                         "Some attachments could not be scanned",
-                        string.Join('\n', errors)
+                        string.Join('\n', batch.Errors)
                     ));
                 }
 
-                message.AddComponents(containers);
+                message.AddComponents(batch.Containers);
             });
         }
         finally
         {
-            foreach (var stream in streamsToDispose)
+            await batch.DisposeAsync();
+        }
+    }
+
+    private static async Task<ScanBatchResult> ScanAttachmentsAsync(
+        Attachment[] toScan,
+        IDeckImageScannerService scannerService,
+        DeckImageAttachmentDownloader attachmentDownloader,
+        HoyolabDecoder decoder,
+        DeckImageCreatorCollection deckImageCreatorCollection,
+        DeckImageScannerOptions options,
+        IReadOnlyDictionary<string, ApplicationEmoji> emojis
+    )
+    {
+        var batch = new ScanBatchResult();
+
+        for (var i = 0; i < toScan.Length; i++)
+        {
+            var download = await attachmentDownloader.DownloadAsync(toScan[i], options);
+            if (!download.Succeeded)
+            {
+                batch.Errors.Add($"Image #{i + 1}: {download.ErrorMessage}");
+                continue;
+            }
+
+            var scanResult = await scannerService.ScanAsync(new DeckImageScanRequest(
+                ImageBytes: download.Bytes,
+                ContentType: download.ContentType,
+                FileName: download.FileName
+            ));
+
+            if (!scanResult.Succeeded || string.IsNullOrWhiteSpace(scanResult.SharingCode))
+            {
+                batch.Errors.Add($"Image #{i + 1}: {scanResult.ErrorMessage ?? "Unsupported or invalid deck image."}");
+                continue;
+            }
+
+            var renderResult = await DeckSlashCommand.DecodeAndRenderDeckAsync(
+                decoder,
+                deckImageCreatorCollection,
+                scanResult.SharingCode,
+                SharingDecodeType.ImageGameBackground,
+                SharingCodeValidationRuleType.Playable,
+                "en-us",
+                emojis
+            );
+
+            if (!renderResult.Success || renderResult.ImageStream is null)
+            {
+                await renderResult.DisposeAsync();
+                batch.Errors.Add($"Image #{i + 1}: {renderResult.ErrorMessage ?? "Failed to validate encoded deck."}");
+                continue;
+            }
+
+            batch.Streams.Add(renderResult.ImageStream);
+            var fileName = $"deck{i + 1}.png";
+            var labelPrefix = toScan.Length > 1 ? $"{i + 1}/{toScan.Length} - " : string.Empty;
+
+            batch.Attachments.Add(new AttachmentProperties(fileName, renderResult.ImageStream));
+            batch.Containers.Add(DeckImageAttachmentDownloader.BuildDeckContainer(
+                title: $"{labelPrefix}{renderResult.Title ?? "Scanned Deck"}",
+                deckImageUrl: $"attachment://{fileName}",
+                sharingCode: scanResult.SharingCode,
+                scanResult: scanResult
+            ));
+        }
+
+        return batch;
+    }
+
+    private static Task SendEphemeralErrorAsync(
+        ApplicationCommandContext context,
+        string title,
+        string description
+    ) => context.Interaction.ModifyResponseAsync(message => message
+        .WithFlags(MessageFlags.Ephemeral | MessageFlags.IsComponentsV2)
+        .AddComponents([DeckImageAttachmentDownloader.BuildErrorContainer(title, description)])
+    );
+
+    private sealed class ScanBatchResult : IAsyncDisposable
+    {
+        public List<IMessageComponentProperties> Containers { get; } = [];
+        public List<AttachmentProperties> Attachments { get; } = [];
+        public List<Stream> Streams { get; } = [];
+        public List<string> Errors { get; } = [];
+
+        public async ValueTask DisposeAsync()
+        {
+            foreach (var stream in Streams)
             {
                 await stream.DisposeAsync();
             }

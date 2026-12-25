@@ -363,7 +363,7 @@ public sealed class DeckImageScannerTests
             IsAntialias = true
         };
         canvas.DrawRect(
-            SKRect.Create(slot.X + strokeW / 2, slot.Y + strokeW / 2, slot.Width - strokeW, slot.Height - strokeW),
+            SKRect.Create(slot.X + (strokeW / 2), slot.Y + (strokeW / 2), slot.Width - strokeW, slot.Height - strokeW),
             borderPaint
         );
     }
@@ -372,7 +372,7 @@ public sealed class DeckImageScannerTests
     {
         var bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
         using var canvas = new SKCanvas(bitmap);
-        var rng = new Random(seed * 7919 + 17);
+        var rng = new Random((seed * 7919) + 17);
 
         if (similarArchwayVariant)
         {
@@ -421,7 +421,7 @@ public sealed class DeckImageScannerTests
             var h = rng.Next(50, 130);
 
             if ((k + seed) % 3 == 0)
-                canvas.DrawCircle(x + w / 2f, y + h / 2f, Math.Min(w, h) / 2f, shapePaint);
+                canvas.DrawCircle(x + (w / 2f), y + (h / 2f), Math.Min(w, h) / 2f, shapePaint);
             else if ((k + seed) % 3 == 1)
                 canvas.DrawRect(SKRect.Create(x, y, w, h), shapePaint);
             else

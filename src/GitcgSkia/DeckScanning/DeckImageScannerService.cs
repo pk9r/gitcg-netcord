@@ -51,32 +51,19 @@ public sealed class DeckImageScannerService(
             return failureResult;
         }
 
-        CardFingerprintIndex index;
-        try
-        {
-            var catalog = await catalogProvider.GetCatalogAsync(request.Lang, cancellationToken);
-            index = await fingerprintIndexService.GetOrBuildAsync(catalog, cancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-            decodedCanvas?.Dispose();
-            throw;
-        }
-        catch (Exception ex)
-        {
-            decodedCanvas?.Dispose();
-            logger.LogError(ex, "Failed to load card catalog or build deck scanner fingerprint index.");
-            return DeckImageScanResult.Failure(
-                DeckScanFailureReason.CatalogUnavailable,
-                "Card catalog is currently unavailable. Please try again later."
-            );
-        }
-
-        List<DeckSlotScanMatch> roleMatches;
-        List<DeckSlotScanMatch> actionMatches;
+        CardFingerprintIndex? index;
         using (var canvas = decodedCanvas!)
         {
-            roleMatches = MatchSlots(
+            index = await TryLoadFingerprintIndexAsync(request.Lang, cancellationToken);
+            if (index is null)
+            {
+                return DeckImageScanResult.Failure(
+                    DeckScanFailureReason.CatalogUnavailable,
+                    "Card catalog is currently unavailable. Please try again later."
+                );
+            }
+
+            var roleMatches = MatchSlots(
                 canvas.Bitmap,
                 layout.GetRoleSlotRects(),
                 DeckCardKind.Role,
@@ -85,7 +72,7 @@ public sealed class DeckImageScannerService(
                 cancellationToken
             );
 
-            actionMatches = MatchSlots(
+            var actionMatches = MatchSlots(
                 canvas.Bitmap,
                 layout.GetActionSlotRects(),
                 DeckCardKind.Action,
@@ -93,15 +80,64 @@ public sealed class DeckImageScannerService(
                 options,
                 cancellationToken
             );
+
+            var primaryResult = await BuildEncodedResultAsync(
+                roleMatches,
+                actionMatches,
+                request.Lang,
+                layout.Name,
+                cancellationToken
+            );
+
+            if (!primaryResult.Succeeded || !primaryResult.NeedsReview)
+                return primaryResult;
+
+            return await TryInvokeFallbackAsync(request, primaryResult, cancellationToken) ?? primaryResult;
         }
+    }
 
-        var roleIds = roleMatches.Select(x => x.MatchedCardId).ToArray();
-        var actionIds = actionMatches.Select(x => x.MatchedCardId).ToArray();
-
-        string? sharingCode;
+    private async ValueTask<CardFingerprintIndex?> TryLoadFingerprintIndexAsync(
+        string lang,
+        CancellationToken cancellationToken
+    )
+    {
         try
         {
-            sharingCode = await codeEncoder.EncodeAsync(roleIds, actionIds, request.Lang, cancellationToken);
+            var catalog = await catalogProvider.GetCatalogAsync(lang, cancellationToken);
+            return await fingerprintIndexService.GetOrBuildAsync(catalog, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to load card catalog or build deck scanner fingerprint index.");
+            return null;
+        }
+    }
+
+    private async ValueTask<DeckImageScanResult> BuildEncodedResultAsync(
+        List<DeckSlotScanMatch> roleMatches,
+        List<DeckSlotScanMatch> actionMatches,
+        string lang,
+        string layoutName,
+        CancellationToken cancellationToken
+    )
+    {
+        var roleIds = roleMatches.Select(x => x.MatchedCardId).ToArray();
+        var actionIds = actionMatches.Select(x => x.MatchedCardId).ToArray();
+        var needsReview = roleMatches.Any(x => x.NeedsReview) || actionMatches.Any(x => x.NeedsReview);
+
+        string? sharingCode;
+        string? errorMessage = null;
+        try
+        {
+            sharingCode = await codeEncoder.EncodeAsync(roleIds, actionIds, lang, cancellationToken);
+            if (string.IsNullOrWhiteSpace(sharingCode))
+            {
+                errorMessage = "Matched deck cards, but the encoder returned an empty sharing code.";
+            }
         }
         catch (OperationCanceledException)
         {
@@ -110,53 +146,34 @@ public sealed class DeckImageScannerService(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to encode sharing code for scanned deck.");
-            return new DeckImageScanResult(
-                Succeeded: false,
-                FailureReason: DeckScanFailureReason.EncodingFailed,
-                ErrorMessage: "Matched deck cards, but failed to encode a 68-character sharing code.",
-                RoleCardIds: roleIds,
-                ActionCardIds: actionIds,
-                SharingCode: null,
-                RoleMatches: roleMatches,
-                ActionMatches: actionMatches,
-                NeedsReview: roleMatches.Any(x => x.NeedsReview) || actionMatches.Any(x => x.NeedsReview),
-                LayoutName: layout.Name
-            );
+            sharingCode = null;
+            errorMessage = "Matched deck cards, but failed to encode a 68-character sharing code.";
         }
 
-        if (string.IsNullOrWhiteSpace(sharingCode))
+        if (errorMessage is not null)
         {
             return new DeckImageScanResult(
                 Succeeded: false,
                 FailureReason: DeckScanFailureReason.EncodingFailed,
-                ErrorMessage: "Matched deck cards, but the encoder returned an empty sharing code.",
+                ErrorMessage: errorMessage,
                 RoleCardIds: roleIds,
                 ActionCardIds: actionIds,
                 SharingCode: null,
                 RoleMatches: roleMatches,
                 ActionMatches: actionMatches,
-                NeedsReview: roleMatches.Any(x => x.NeedsReview) || actionMatches.Any(x => x.NeedsReview),
-                LayoutName: layout.Name
+                NeedsReview: needsReview,
+                LayoutName: layoutName
             );
         }
 
-        var primaryResult = DeckImageScanResult.Success(
+        return DeckImageScanResult.Success(
             roleCardIds: roleIds,
             actionCardIds: actionIds,
             sharingCode: sharingCode,
             roleMatches: roleMatches,
             actionMatches: actionMatches,
-            layoutName: layout.Name
+            layoutName: layoutName
         );
-
-        if (primaryResult.NeedsReview)
-        {
-            var fallbackResult = await TryInvokeFallbackAsync(request, primaryResult, cancellationToken);
-            if (fallbackResult is not null)
-                return fallbackResult;
-        }
-
-        return primaryResult;
     }
 
     internal static List<DeckSlotScanMatch> MatchSlots(

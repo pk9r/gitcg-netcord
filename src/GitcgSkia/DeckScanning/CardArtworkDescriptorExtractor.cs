@@ -97,7 +97,7 @@ public static class CardArtworkDescriptorExtractor
         if (normA < 1e-6 && normB < 1e-6)
         {
             // Both thumbnails are near-uniform solid colors; fall back to L1 similarity.
-            pearsonSimilarity = 1.0 - absDiffSum / (255.0 * n);
+            pearsonSimilarity = 1.0 - (absDiffSum / (255.0 * n));
         }
         else if (normA < 1e-6 || normB < 1e-6)
         {
@@ -108,13 +108,13 @@ public static class CardArtworkDescriptorExtractor
             pearsonSimilarity = Math.Clamp(dot / Math.Sqrt(normA * normB), 0.0, 1.0);
         }
 
-        var l1Similarity = 1.0 - absDiffSum / (255.0 * n);
-        var hHashSimilarity = 1.0 - BitOperations.PopCount(a.HorizontalDHash ^ b.HorizontalDHash) / 64.0;
-        var vHashSimilarity = 1.0 - BitOperations.PopCount(a.VerticalDHash ^ b.VerticalDHash) / 64.0;
+        var l1Similarity = 1.0 - (absDiffSum / (255.0 * n));
+        var hHashSimilarity = 1.0 - (BitOperations.PopCount(a.HorizontalDHash ^ b.HorizontalDHash) / 64.0);
+        var vHashSimilarity = 1.0 - (BitOperations.PopCount(a.VerticalDHash ^ b.VerticalDHash) / 64.0);
         var gradientSimilarity = 0.5 * (hHashSimilarity + vHashSimilarity);
 
         return Math.Clamp(
-            0.45 * pearsonSimilarity + 0.25 * l1Similarity + 0.30 * gradientSimilarity,
+            (0.45 * pearsonSimilarity) + (0.25 * l1Similarity) + (0.30 * gradientSimilarity),
             0.0,
             1.0
         );
@@ -126,8 +126,8 @@ public static class CardArtworkDescriptorExtractor
         var insetX = (int)Math.Round(source.Width * clampedRatio);
         var insetY = (int)Math.Round(source.Height * clampedRatio);
 
-        var cropWidth = Math.Max(1, source.Width - insetX * 2);
-        var cropHeight = Math.Max(1, source.Height - insetY * 2);
+        var cropWidth = Math.Max(1, source.Width - (insetX * 2));
+        var cropHeight = Math.Max(1, source.Height - (insetY * 2));
 
         var srcRect = SKRectI.Create(insetX, insetY, cropWidth, cropHeight);
         var dstInfo = new SKImageInfo(cropWidth, cropHeight, SKColorType.Rgba8888, SKAlphaType.Premul);
@@ -199,8 +199,8 @@ public static class CardArtworkDescriptorExtractor
         {
             for (var x = 0; x < width - 1; x++)
             {
-                var left = ComputeLuma(pixels, (y * width + x) * 4);
-                var right = ComputeLuma(pixels, (y * width + x + 1) * 4);
+                var left = ComputeLuma(pixels, ((y * width) + x) * 4);
+                var right = ComputeLuma(pixels, ((y * width) + x + 1) * 4);
                 if (left > right)
                 {
                     hash |= 1UL << bit;
@@ -230,8 +230,8 @@ public static class CardArtworkDescriptorExtractor
         {
             for (var x = 0; x < width; x++)
             {
-                var top = ComputeLuma(pixels, (y * width + x) * 4);
-                var bottom = ComputeLuma(pixels, ((y + 1) * width + x) * 4);
+                var top = ComputeLuma(pixels, ((y * width) + x) * 4);
+                var bottom = ComputeLuma(pixels, (((y + 1) * width) + x) * 4);
                 if (top > bottom)
                 {
                     hash |= 1UL << bit;
@@ -247,6 +247,6 @@ public static class CardArtworkDescriptorExtractor
     private static int ComputeLuma(ReadOnlySpan<byte> rgbaPixels, int offset)
     {
         // Integer BT.601 luminance approximation to avoid floating-point work in the inner loop.
-        return 77 * rgbaPixels[offset] + 150 * rgbaPixels[offset + 1] + 29 * rgbaPixels[offset + 2];
+        return (77 * rgbaPixels[offset]) + (150 * rgbaPixels[offset + 1]) + (29 * rgbaPixels[offset + 2]);
     }
 }
