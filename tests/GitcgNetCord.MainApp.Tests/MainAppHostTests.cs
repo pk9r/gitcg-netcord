@@ -61,11 +61,13 @@ public class MainAppHostTests
             using var client = new HttpClient { BaseAddress = baseUri };
             var health = await client.GetAsync("/health");
             var alive = await client.GetAsync("/alive");
+            var root = await client.GetAsync("/");
             var api = await client.GetAsync("/api/");
 
             Assert.Equal(HttpStatusCode.OK, health.StatusCode);
             Assert.Equal(HttpStatusCode.OK, alive.StatusCode);
-            Assert.Equal(HttpStatusCode.OK, api.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, root.StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, api.StatusCode);
         }
         finally
         {

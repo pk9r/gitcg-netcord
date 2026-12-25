@@ -115,11 +115,6 @@ namespace GitcgNetCord.MainApp
                 app.AddDiscordBotModules();
             }
 
-            app.MapGet(
-                pattern: "/api/",
-                handler: () => "Hello World!"
-            );
-
             app.MapDefaultEndpoints();
 
             return app;
