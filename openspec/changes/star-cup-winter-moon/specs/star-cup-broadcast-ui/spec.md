@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
-### Requirement: OBS Broadcast Overlay (1920x1080) layout and modes
-The system SHALL provide a `1920x1080` Broadcast Overlay view built with `Microsoft.FluentUI.AspNetCore.Components` 5.1.0 tailored for Star Cup Open: Winter Moon, defaulting to Vietnamese (`VI`) with an English (`EN`) toggle, and supporting both embedded VDO.Ninja game feed mode and transparent cutout mode (for OBS native game capture).
+### Requirement: OBS Broadcast Overlay (2560x1440 unified frame, 1920x1200 game slot) layout and modes
+The system SHALL provide a single unified `2560x1440` (16:9) Broadcast Overlay view with zero black areas built with `Microsoft.FluentUI.AspNetCore.Components` 5.1.0 tailored for Star Cup Open: Winter Moon, defaulting to Vietnamese (`VI`) with an English (`EN`) toggle, reserving an unobstructed `1920x1200` (native `16:10`) game slot supporting both embedded VDO.Ninja (`cleanoutput=1&transparent=1`) and transparent cutout mode (`?cutout=true` for OBS native game capture).
 
 #### Scenario: Rendering core broadcast elements
 - **WHEN** OBS Studio opens the Broadcast Overlay URL with a valid OBS overlay token (or a developer runs the mock-state preview harness) and an active featured match
-- **THEN** the overlay displays the scorebar (player names, avatar/UID, series score, round/stage name, event logo), each player's deck slots (3 character icons per deck with status: `Banned` / `Won` / `Active` / `Remaining`), optional card list popup, and timer/lower-third area using Vietnamese labels by default.
+- **THEN** the overlay displays the `640x1440` left rail (player avatar rings, star win-pips, community crest, match status / Armageddon HUD, or vertical Deck Sheet when toggled), `1920x96` top bar (event logo/title, round, timer), unobstructed `1920x1200` game slot over a Winter Moon backdrop, and `1920x144` bottom single-row ticker + `G1–G7` sequence chips using Vietnamese labels by default.
 
 #### Scenario: Pre-match reveal of both decks on overlay
 - **WHEN** both players confirm both initial decks before a match starts

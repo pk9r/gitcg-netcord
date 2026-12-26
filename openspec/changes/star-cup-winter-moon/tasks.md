@@ -12,12 +12,12 @@
   - `dotnet build src/GitcgNetCord.Tournament/GitcgNetCord.Tournament.csproj`
   - `dotnet test tests/GitcgNetCord.Tournament.Tests/GitcgNetCord.Tournament.Tests.csproj`
 
-### 2. Broadcast UI Prototype (`1920x1080`, Fluent UI 5.1.0, VI/EN Mock)
-- [ ] 2.1 Implement standalone Razor components under `src/GitcgNetCord.Tournament/Components/StarCup/` using `Microsoft.FluentUI.AspNetCore.Components` 5.1.0 and placeholder CSS variables:
-  - `StarCupBroadcastOverlay.razor` (`1920x1080` canvas, embedded VDO.Ninja placeholder & `?cutout=true`, scorebar, deck slots, **Genius Crown** / **Checkmate** / **`SUDDEN DEATH / WINNER TAKES ALL`** Game 7 badges, live Armageddon round counter & bid limit, optional card list popup, timer/lower-third).
-  - `StarCupCasterRoom.razor` (game view, expandable active-deck card list, caster notes, read-only layout).
-  - `StarCupProducerPanel.razor` (featured-match switcher, score/deck/Crown overrides, Armageddon `+1 / -1 / Reset`, OBS card-list toggle, `VI / EN` switcher, lower-third & branding editors).
-- [ ] 2.2 Add VI/EN localization resources (default **`VI`**) and a lightweight mock-state Blazor preview harness so layouts can be reviewed before Redis/token auth lands.
+### 2. Broadcast UI Prototype (`2560x1440` Unified Frame, Fluent UI 5.1.0, VI/EN Mock — Draft PR #109)
+- [x] 2.1 Implement standalone Razor components under `src/GitcgNetCord.Tournament/Components/StarCup/` using `Microsoft.FluentUI.AspNetCore.Components` 5.1.0 and placeholder CSS variables:
+  - `StarCupBroadcastOverlay.razor` (`2560x1440` unified canvas, `640x1440` left rail with stars / **Genius Crown** / **Checkmate** / **`SUDDEN DEATH / WINNER TAKES ALL`** / Armageddon HUD / vertical Deck Sheet, `1920x96` top bar, `1920x1200` native `16:10` VDO.Ninja / `?cutout=true` slot, `1920x144` bottom ticker + `G1–G7` pills).
+  - `StarCupCasterRoom.razor` (VDO.Ninja game view, expandable active-deck card list, caster notes, read-only layout).
+  - `StarCupProducerPanel.razor` (featured-match switcher, score/deck/Crown overrides, Armageddon `+1 / -1 / Reset`, Deck Sheet toggle, `VI / EN` switcher, lower-third & branding editors).
+- [x] 2.2 Add VI/EN localization resources (default **`VI`**) and a lightweight mock-state Blazor preview harness so layouts can be reviewed before Redis/token auth lands.
 
 ## Track B — Integration After #107 & #105 (`tournament-platform-foundation`)
 

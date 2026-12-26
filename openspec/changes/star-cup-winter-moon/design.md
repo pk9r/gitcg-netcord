@@ -14,7 +14,7 @@ The event (**Star Cup Open: Winter Moon**, *Hội Quán Đuôi Mèo*) consists o
 
 **Goals:**
 - Encode every Star Cup match state transition deterministically in pure, unit-testable C# ruleset classes (`StarCupRuleset`) with zero coupling to DB/Discord/Blazor so they can be implemented and tested immediately.
-- Build a standalone `1920x1080` Fluent UI 5.1.0 Blazor preview prototype (mock state, VI default + EN toggle) in parallel with #105 so layout and broadcast polish can be reviewed early.
+- Build a standalone `2560x1440` (native `1920x1200` game slot) Fluent UI 5.1.0 Blazor preview prototype (mock state, VI default + EN toggle) in parallel with #105 so layout and broadcast polish can be reviewed early.
 - Prevent manual deck-swap mistakes by automatically delivering copyable share codes, localized Vietnamese copy buttons, and `GitcgSkia` images on all Swap games (Bo3 G2, Grand Final G3/G4/G6).
 - Deliver Vietnamese Discord bot UX for `GitcgNetCord.Tournament` (explicit exception to `MainApp`'s English-only rule) and Vietnamese-default `VI / EN` broadcast UI.
 
@@ -77,9 +77,13 @@ Model `GrandFinalCrownState` explicitly as an immutable value transition so ever
 - When integrated with #105, persist `RoundDeadlineUtc` and idempotent `Reminder10mSentAt` / `Reminder5mSentAt` / `OverdueEscalatedAt` columns on `TournamentMatch` in `TournamentDbContext` so container restarts never lose timer state.
 - Poll every ~15s, post **Vietnamese** Discord reminders, and flag `Overdue` for referee action (never auto-DQ).
 
-### 6. Broadcast UI Architecture (`1920x1080`, Fluent UI 5.1.0, Prototype-First)
+### 6. Broadcast UI Architecture (`2560x1440` Unified Canvas, Fluent UI 5.1.0, Prototype-First)
 - Uses `Microsoft.FluentUI.AspNetCore.Components` **5.1.0** (matching `Directory.Packages.props`).
-- Fixed `1920x1080` logical OBS canvas (`aspect-ratio: 16/9`, placeholder CSS variables driven by `TournamentBranding` colors/logo).
+- Unified **`2560x1440` (2K, 16:9)** logical OBS canvas with zero black areas (Winter Moon backdrop fills 100% of canvas and waiting game slot; YouTube Live outputs `2560x1440`, Facebook Live scales OBS output to `1920x1080` Lanczos):
+  - **Left Rail (`640x1440`):** Mode A (Live: Player 1 top / Player 2 bottom with circular avatar ring, star win-pips `★`, Crown badge `♛`, center *Hội quán Đuôi Mèo* + Checkmate / Sudden Death / Armageddon HUD); Mode B (vertical `1200x1630`-ratio Deck Sheet inspect for 3 characters + 30 action cards). *(Backlog Mode C: dual 30-card grids stacked top/bottom in the left rail.)*
+  - **Top Bar (`1920x96`):** event logo/title, round, and timer pill.
+  - **Game Slot (`1920x1200` native `16:10`, zero overlap):** embedded VDO.Ninja (`cleanoutput=1&transparent=1`) or transparent cutout (`?cutout=true`).
+  - **Bottom Bar (`1920x144`):** single-row `LIVE` ticker/sponsor strip + compact `G1–G7` sequence chips.
 - Separate Razor components under `src/GitcgNetCord.Tournament/Components/StarCup/`:
   - `StarCupProducerPanel.razor` (requires `Producer` token after #105)
   - `StarCupCasterRoom.razor` (requires `Caster` or `Producer` token; read-only controls when `Caster`)
@@ -93,7 +97,7 @@ Model `GrandFinalCrownState` explicitly as an immutable value transition so ever
 |---|---|---|---|
 | Shared helpers (`DeckImageCreatorCollection` → `GitcgSkia`, `CopySharingCodeComponentInteraction` → `GitcgNetCord.Core`, VI exception docs) | — | **Yes** (PR #107) | `dev` |
 | Pure C# `StarCupRuleset` skeleton + xUnit tests | — | **Yes** | `tournament/star-cup-winter-moon` |
-| Broadcast UI `1920x1080` Fluent UI 5.1.0 prototype (mock state, VI/EN) | — | **Yes** | `tournament/star-cup-winter-moon` |
+| Broadcast UI `2560x1440` Fluent UI 5.1.0 prototype (`1920x1200` game slot, mock state, VI/EN) | — | **Yes** (Draft PR #109) | `tournament/star-cup-winter-moon` |
 | DB migration, `MatchDeadlineWorker`, `SwapDeckHandoffService`, Vietnamese NetCord interactions, Redis/token wiring | PR #107 + PR #105 | After #105 | `tournament/star-cup-winter-moon` |
 | Deck image upload scan + preview + confirm gate | PR #104 | After #104 | `tournament/star-cup-winter-moon` |
 
