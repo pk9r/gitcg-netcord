@@ -327,7 +327,8 @@ public static class StarCupMockData
             ShowCardListOnOverlay: false,
             CardListOverlaySide: PlayerSide.Left,
             CutoutPreviewMode: false,
-            IsVdoPlaceholderVisible: true,
+            IsVdoEnabled: true,
+            VdoNinjaEmbedUrl: "https://vdo.ninja/?view=hqdm_starcup",
             Branding: branding,
             Matches: [grandFinalCheckmate, grandFinalG7, bo3SwapArmageddon, bo1Timed]
         );

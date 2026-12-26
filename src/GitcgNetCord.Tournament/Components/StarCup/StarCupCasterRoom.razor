@@ -50,10 +50,22 @@
                     <span class="feed-hint">@StarCupLocalizer.Text(Lang, "Không điều khiển tỷ số từ màn hình này", "No score controls in Caster Room")</span>
                 </div>
                 <div class="feed-canvas">
-                    <div class="feed-text">
-                        <strong>@Match.LeftPlayer.Name vs @Match.RightPlayer.Name</strong>
-                        <span>@(Lang == BroadcastLanguage.Vi ? "Nhấn vào từng bộ bài bên dưới để mở danh sách 33 lá (không ảnh hưởng lên OBS)" : "Click any deck slot below to inspect its 33 cards locally without affecting OBS")</span>
-                    </div>
+                    @if (Snapshot.IsVdoEnabled && Snapshot.HasValidVdoEmbedUrl)
+                    {
+                        <iframe class="caster-vdo-iframe"
+                                src="@Snapshot.EffectiveVdoNinjaUrl"
+                                scrolling="no"
+                                allow="autoplay; fullscreen; camera; microphone; display-capture; picture-in-picture"
+                                allowfullscreen
+                                title="VDO.Ninja Caster Feed"></iframe>
+                    }
+                    else
+                    {
+                        <div class="feed-text">
+                            <strong>@Match.LeftPlayer.Name vs @Match.RightPlayer.Name</strong>
+                            <span>@(Lang == BroadcastLanguage.Vi ? "Nhấn vào từng bộ bài bên dưới để mở danh sách 33 lá (không ảnh hưởng lên OBS)" : "Click any deck slot below to inspect its 33 cards locally without affecting OBS")</span>
+                        </div>
+                    }
                 </div>
             </div>
 

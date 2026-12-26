@@ -11,8 +11,8 @@
             <p>
                 @StarCupLocalizer.Text(
                     Lang,
-                    "Chỉnh bất kỳ thông số nào bên phải để xem khung OBS 1920×1080 cập nhật tức thì (dữ liệu giả lập trong bộ nhớ, chưa gắn DB/Redis/Token).",
-                    "Adjust any control on the right to see the 1920×1080 OBS frame update live (in-memory mock state, no DB/Redis/Token required).")
+                    "Chỉnh thông số bên phải để xem giao diện phát sóng cập nhật tức thì.",
+                    "Adjust controls on the right to preview live broadcast updates.")
             </p>
         </div>
         <div class="studio-links">
@@ -28,9 +28,7 @@
                 <StarCupBroadcastOverlay EmbeddedPreview="true"/>
             </div>
             <div class="preview-caption">
-                <span>1920×1080 (16:9 scaled)</span>
-                <span>•</span>
-                <span>@(State.Snapshot.CutoutPreviewMode ? "Cutout (transparent background)" : "Embedded VDO.Ninja mode")</span>
+                <span>@(State.Snapshot.CutoutPreviewMode ? "Cutout (transparent game slot)" : "Embedded VDO.Ninja feed")</span>
                 <span>•</span>
                 <span>Lang: @(Lang == BroadcastLanguage.Vi ? "Tiếng Việt (mặc định)" : "English")</span>
             </div>

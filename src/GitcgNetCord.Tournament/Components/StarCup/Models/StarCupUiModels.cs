@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.WebUtilities;
+
 namespace GitcgNetCord.Tournament.Components.StarCup.Models;
 
 public enum BroadcastLanguage
@@ -107,7 +109,15 @@ public sealed record StarCupMatchView(
     StarCupPlayerView RightPlayer,
     StarCupArmageddonView? Armageddon,
     string CasterNotes
-);
+)
+{
+    public int MaxStars => Format switch
+    {
+        StarCupMatchFormat.Bo1Timed40 => 1,
+        StarCupMatchFormat.Bo3SwapArmageddon => 2,
+        _ => 4
+    };
+}
 
 public sealed record StarCupBroadcastSnapshot(
     BroadcastLanguage Language,
@@ -115,11 +125,48 @@ public sealed record StarCupBroadcastSnapshot(
     bool ShowCardListOnOverlay,
     PlayerSide CardListOverlaySide,
     bool CutoutPreviewMode,
-    bool IsVdoPlaceholderVisible,
+    bool IsVdoEnabled,
+    string VdoNinjaEmbedUrl,
     StarCupBrandingConfig Branding,
     IReadOnlyList<StarCupMatchView> Matches
 )
 {
+    public const int CanvasWidth = 2560;
+    public const int CanvasHeight = 1440;
+    public const int GameWidth = 1920;
+    public const int GameHeight = 1200;
+
     public StarCupMatchView FeaturedMatch =>
         Matches.FirstOrDefault(m => m.Id == FeaturedMatchId) ?? Matches[0];
+
+    public bool HasValidVdoEmbedUrl =>
+        Uri.TryCreate(VdoNinjaEmbedUrl, UriKind.Absolute, out var uri)
+        && uri.Scheme == Uri.UriSchemeHttps
+        && (uri.Host.Equals("vdo.ninja", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.Equals("www.vdo.ninja", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Appends cleanoutput and transparent so VDO.Ninja renders cleanly over the Winter Moon backdrop
+    /// inside the exact native 1920×1200 (16:10) game slot.
+    /// </summary>
+    public string EffectiveVdoNinjaUrl
+    {
+        get
+        {
+            if (!HasValidVdoEmbedUrl)
+            {
+                return VdoNinjaEmbedUrl;
+            }
+
+            var uri = new Uri(VdoNinjaEmbedUrl);
+            var query = QueryHelpers.ParseQuery(uri.Query)
+                .ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToString(), StringComparer.OrdinalIgnoreCase);
+
+            query.TryAdd("cleanoutput", "1");
+            query.TryAdd("transparent", "1");
+
+            var baseUrl = $"{uri.Scheme}://{uri.Authority}{uri.AbsolutePath}";
+            return QueryHelpers.AddQueryString(baseUrl, query!);
+        }
+    }
 }

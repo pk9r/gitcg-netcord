@@ -1,4 +1,4 @@
-<div class="deck-strip @(Compact ? "compact" : "")">
+<div class="deck-strip">
     @foreach (var deck in Decks)
     {
         var isSelected = SelectedDeckId == deck.Id;
@@ -23,10 +23,7 @@
                     var showHidden = deck.IsHiddenUntilReveal;
                     <div @key="ch.ShortCode + ch.Name" class="char-chip el-@(showHidden ? "unknown" : ch.Element.ToLowerInvariant())">
                         <span class="char-code">@(showHidden ? "?" : ch.ShortCode)</span>
-                        @if (!Compact)
-                        {
-                            <span class="char-name">@(showHidden ? StarCupLocalizer.Text(Language, "Ẩn", "Hidden") : ch.Name)</span>
-                        }
+                        <span class="char-name">@(showHidden ? StarCupLocalizer.Text(Language, "Ẩn", "Hidden") : ch.Name)</span>
                     </div>
                 }
             </div>
@@ -40,9 +37,6 @@
 
     [Parameter]
     public BroadcastLanguage Language { get; set; } = BroadcastLanguage.Vi;
-
-    [Parameter]
-    public bool Compact { get; set; }
 
     [Parameter]
     public bool Interactive { get; set; }

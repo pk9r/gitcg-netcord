@@ -65,16 +65,30 @@
                 <div class="toggle-grid">
                     <FluentSwitch Value="@Snapshot.ShowCardListOnOverlay"
                                   ValueChanged="OnToggleCardList"
-                                  Label="@StarCupLocalizer.Text(Lang, "Hiện danh sách lá trên OBS", "Show card list on OBS")"/>
+                                  Label="@StarCupLocalizer.Text(Lang, "Hiện Deck Sheet dọc (cột trái 640px)", "Show vertical Deck Sheet (left rail)")"/>
                     <FluentSwitch Value="@Snapshot.CutoutPreviewMode"
                                   ValueChanged="OnToggleCutout"
-                                  Label="@StarCupLocalizer.Text(Lang, "Chế độ nền trong suốt (Cutout)", "Cutout transparent mode")"/>
+                                  Label="@StarCupLocalizer.Text(Lang, "Chế độ nền trong suốt ô game (Cutout)", "Cutout transparent game slot")"/>
+                    <FluentSwitch Value="@Snapshot.IsVdoEnabled"
+                                  ValueChanged="v => State.SetVdoEmbedEnabled(v)"
+                                  Label="@StarCupLocalizer.Text(Lang, "Nhúng VDO.Ninja trực tiếp", "Embed live VDO.Ninja feed")"/>
                 </div>
+
+                <FluentTextInput Label="VDO.Ninja View URL (https://vdo.ninja/...)"
+                                 Value="@Snapshot.VdoNinjaEmbedUrl"
+                                 ValueChanged="v => State.SetVdoEmbedUrl(v ?? string.Empty)"
+                                 Width="100%"/>
+                @if (Snapshot.IsVdoEnabled && !string.IsNullOrWhiteSpace(Snapshot.VdoNinjaEmbedUrl) && !Snapshot.HasValidVdoEmbedUrl)
+                {
+                    <div class="ctrl-empty" style="color: var(--sc-danger);">
+                        @StarCupLocalizer.Text(Lang, "Chỉ chấp nhận URL https://vdo.ninja/...", "Only https://vdo.ninja/... URLs are allowed.")
+                    </div>
+                }
 
                 @if (Snapshot.ShowCardListOnOverlay)
                 {
                     <div class="inline-row">
-                        <span class="mini-label">@StarCupLocalizer.Text(Lang, "Bên hiển thị:", "Popup side:")</span>
+                        <span class="mini-label">@StarCupLocalizer.Text(Lang, "Xem Deck của:", "Inspect Deck:")</span>
                         <FluentButton Appearance="@(Snapshot.CardListOverlaySide == PlayerSide.Left ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
                                       OnClick="() => State.SetOverlayCardList(true, PlayerSide.Left)">
                             @Match.LeftPlayer.Name

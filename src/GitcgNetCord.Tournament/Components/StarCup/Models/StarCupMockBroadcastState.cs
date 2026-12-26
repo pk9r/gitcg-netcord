@@ -36,6 +36,10 @@ public sealed class StarCupMockBroadcastState
 
     public void SetCutoutPreviewMode(bool enabled) => Update(s => s with { CutoutPreviewMode = enabled });
 
+    public void SetVdoEmbedUrl(string url) => Update(s => s with { VdoNinjaEmbedUrl = url.Trim() });
+
+    public void SetVdoEmbedEnabled(bool enabled) => Update(s => s with { IsVdoEnabled = enabled });
+
     public void AdjustScore(PlayerSide side, int delta) => UpdateFeaturedMatch(m =>
     {
         var leftWins = side == PlayerSide.Left ? Math.Clamp(m.LeftPlayer.SeriesWins + delta, 0, 4) : m.LeftPlayer.SeriesWins;

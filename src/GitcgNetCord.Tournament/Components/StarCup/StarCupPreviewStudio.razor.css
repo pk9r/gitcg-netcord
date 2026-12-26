@@ -1,10 +1,11 @@
 .studio-page {
-    max-width: 1760px;
+    width: 100%;
+    max-width: none;
     margin: 0 auto;
-    padding: 1.15rem 1.25rem 2rem;
+    padding: 1rem 1.25rem 1.5rem;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0.9rem;
 }
 
 .studio-hero {
@@ -71,8 +72,9 @@
     aspect-ratio: 16 / 9;
     border-radius: 14px;
     overflow: hidden;
+    background: linear-gradient(155deg, #101936 0%, #0b1228 100%);
     border: 1px solid color-mix(in srgb, var(--sc-accent) 40%, transparent);
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
 
 /* Override viewport height constraint when embedded inside the Preview Studio box */
@@ -80,7 +82,7 @@
     height: 100%;
 }
 
-.preview-frame-wrap ::deep .overlay-canvas {
+.preview-frame-wrap ::deep .studio-frame {
     width: 100%;
 }
 
