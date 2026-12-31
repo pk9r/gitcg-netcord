@@ -473,6 +473,107 @@ public sealed class DeckImageScannerTests
         }
     }
 
+    [Fact]
+    public async Task FingerprintIndex_CachesCompleteIndex_SkipsLongTermCacheOnPartial_AndFailsWhenEmpty()
+    {
+        using var role1Bitmap = CreateDistinctCardArtwork(300, 500, 1, similarArchwayVariant: false);
+        using var role2Bitmap = CreateDistinctCardArtwork(300, 500, 2, similarArchwayVariant: false);
+        using var action1Bitmap = CreateDistinctCardArtwork(300, 500, 101, similarArchwayVariant: false);
+        var role1Bytes = EncodeBitmap(role1Bitmap, SKEncodedImageFormat.Png);
+        var role2Bytes = EncodeBitmap(role2Bitmap, SKEncodedImageFormat.Png);
+        var action1Bytes = EncodeBitmap(action1Bitmap, SKEncodedImageFormat.Png);
+
+        var catalog = new DeckCardCatalogSnapshot(
+            RoleCards:
+            [
+                new DeckCardCatalogEntry(1101, "Role 1", "https://example.test/r1.png", DeckCardKind.Role),
+                new DeckCardCatalogEntry(1102, "Role 2", "https://example.test/r2.png", DeckCardKind.Role)
+            ],
+            ActionCards:
+            [
+                new DeckCardCatalogEntry(332001, "Action 1", "https://example.test/a1.png", DeckCardKind.Action)
+            ]
+        );
+
+        var requestCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var role2Available = false;
+
+        var handler = new DynamicArtworkHandler(uri =>
+        {
+            requestCounts[uri] = requestCounts.GetValueOrDefault(uri) + 1;
+            return uri switch
+            {
+                "https://example.test/r1.png" => role1Bytes,
+                "https://example.test/r2.png" => role2Available ? role2Bytes : null,
+                "https://example.test/a1.png" => action1Bytes,
+                _ => null
+            };
+        });
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddHybridCache();
+        services.Configure<DeckImageScannerOptions>(opt =>
+        {
+            opt.MaxConcurrentArtworkDownloads = 2;
+            opt.FingerprintCacheTtl = TimeSpan.FromDays(1);
+        });
+        services.AddSingleton(sp => new ImageCacheService(
+            new HttpClient(handler),
+            sp.GetRequiredService<HybridCache>()
+        ));
+        services.AddSingleton<CardFingerprintIndexService>();
+
+        await using var provider = services.BuildServiceProvider();
+        var indexService = provider.GetRequiredService<CardFingerprintIndexService>();
+
+        // First call: role2 fails -> partial index returned, NOT cached.
+        var partialIndex = await indexService.GetOrBuildAsync(catalog);
+        Assert.Single(partialIndex.RoleCards);
+        Assert.Single(partialIndex.ActionCards);
+        Assert.Equal(1, requestCounts["https://example.test/r2.png"]);
+
+        // Second call: role2 recovers -> cache was not poisoned, so it rebuilds completely.
+        role2Available = true;
+        var completeIndex = await indexService.GetOrBuildAsync(catalog);
+        Assert.Equal(2, requestCounts["https://example.test/r2.png"]);
+        Assert.Equal(2, completeIndex.RoleCards.Count);
+        Assert.Single(completeIndex.ActionCards);
+
+        // Third call: complete index IS cached -> no additional HTTP requests.
+        var cachedIndex = await indexService.GetOrBuildAsync(catalog);
+        Assert.Equal(2, cachedIndex.RoleCards.Count);
+        Assert.Equal(2, requestCounts["https://example.test/r2.png"]);
+
+        // Zero roles succeeding -> throws explicitly and writes nothing to cache.
+        var emptyCatalog = new DeckCardCatalogSnapshot(
+            RoleCards: [new DeckCardCatalogEntry(9999, "Missing Role", "https://example.test/missing.png", DeckCardKind.Role)],
+            ActionCards: [new DeckCardCatalogEntry(332001, "Action 1", "https://example.test/a1.png", DeckCardKind.Action)]
+        );
+        await Assert.ThrowsAsync<InvalidOperationException>(() => indexService.GetOrBuildAsync(emptyCatalog).AsTask());
+        Assert.Equal(1, requestCounts["https://example.test/missing.png"]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => indexService.GetOrBuildAsync(emptyCatalog).AsTask());
+        Assert.Equal(2, requestCounts["https://example.test/missing.png"]);
+    }
+
+    private sealed class DynamicArtworkHandler(Func<string, byte[]?> resolver) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var key = request.RequestUri?.ToString() ?? string.Empty;
+            var bytes = resolver(key);
+            if (bytes is not null)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(bytes)
+                });
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+
     private sealed class InMemoryArtworkHandler(Dictionary<string, byte[]> artworks) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

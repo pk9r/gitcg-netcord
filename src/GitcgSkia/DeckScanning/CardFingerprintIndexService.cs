@@ -28,8 +28,17 @@ public sealed class CardFingerprintIndexService(
     HybridCache cache,
     IOptions<DeckImageScannerOptions> rawOptions,
     ILogger<CardFingerprintIndexService> logger
-)
+) : IDisposable
 {
+    private static readonly HybridCacheEntryOptions CacheProbeOptions = new()
+    {
+        Flags = HybridCacheEntryFlags.DisableUnderlyingData
+            | HybridCacheEntryFlags.DisableLocalCacheWrite
+            | HybridCacheEntryFlags.DisableDistributedCacheWrite
+    };
+
+    private readonly SemaphoreSlim _buildLock = new(1, 1);
+
     public async ValueTask<CardFingerprintIndex> GetOrBuildAsync(
         DeckCardCatalogSnapshot catalog,
         CancellationToken cancellationToken = default
@@ -45,19 +54,69 @@ public sealed class CardFingerprintIndexService(
         );
 
         var cacheKey = $"deck-scanner:fingerprints:{signature}";
-        var cacheOptions = new HybridCacheEntryOptions
+        var cached = await TryGetCachedAsync(cacheKey, cancellationToken);
+        if (cached is not null)
         {
-            Expiration = options.FingerprintCacheTtl,
-            LocalCacheExpiration = TimeSpan.FromHours(1)
-        };
+            return cached;
+        }
 
-        return await cache.GetOrCreateAsync(
-            key: cacheKey,
-            factory: async ct => await BuildIndexAsync(catalog, signature, options, ct),
-            options: cacheOptions,
-            cancellationToken: cancellationToken
-        );
+        await _buildLock.WaitAsync(cancellationToken);
+        try
+        {
+            // Re-check cache after acquiring lock so concurrent callers reuse a completed build.
+            cached = await TryGetCachedAsync(cacheKey, cancellationToken);
+            if (cached is not null)
+            {
+                return cached;
+            }
+
+            var index = await BuildIndexAsync(catalog, signature, options, cancellationToken);
+            if (index.RoleCards.Count < catalog.RoleCards.Count ||
+                index.ActionCards.Count < catalog.ActionCards.Count)
+            {
+                logger.LogWarning(
+                    "Skipping long-term cache write for partial deck scanner fingerprint index {Signature} (roles: {RoleBuilt}/{RoleExpected}, actions: {ActionBuilt}/{ActionExpected}).",
+                    signature,
+                    index.RoleCards.Count,
+                    catalog.RoleCards.Count,
+                    index.ActionCards.Count,
+                    catalog.ActionCards.Count
+                );
+                return index;
+            }
+
+            var cacheOptions = new HybridCacheEntryOptions
+            {
+                Expiration = options.FingerprintCacheTtl,
+                LocalCacheExpiration = TimeSpan.FromHours(1)
+            };
+
+            await cache.SetAsync(
+                key: cacheKey,
+                value: index,
+                options: cacheOptions,
+                cancellationToken: cancellationToken
+            );
+
+            return index;
+        }
+        finally
+        {
+            _buildLock.Release();
+        }
     }
+
+    private ValueTask<CardFingerprintIndex?> TryGetCachedAsync(
+        string cacheKey,
+        CancellationToken cancellationToken
+    ) => cache.GetOrCreateAsync<CardFingerprintIndex?>(
+        key: cacheKey,
+        factory: static _ => ValueTask.FromResult<CardFingerprintIndex?>(null),
+        options: CacheProbeOptions,
+        cancellationToken: cancellationToken
+    );
+
+    public void Dispose() => _buildLock.Dispose();
 
     internal async Task<CardFingerprintIndex> BuildIndexAsync(
         DeckCardCatalogSnapshot catalog,

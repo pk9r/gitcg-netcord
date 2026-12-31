@@ -1,9 +1,17 @@
+using System.Diagnostics;
 using System.Net;
 using GitcgNetCord.MainApp.GatewayHandlers;
+using GitcgNetCord.MainApp.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure.DeckScanning;
 using GitcgSharp.Shared.DeckScanning;
+using GitcgSkia;
+using GitcgSkia.DeckScanning;
+using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetCord;
 using NetCord.Rest;
+using SkiaSharp;
 using Xunit;
 
 namespace GitcgNetCord.MainApp.Tests;
@@ -164,14 +172,160 @@ public sealed class DeckImageScanningIntegrationTests
         return new Attachment(model);
     }
 
+    [Fact]
+    public async Task DeckFingerprintWarmupWorker_WarmsSharedEnUsCatalog_AndSubsequentLookupHitsCache()
+    {
+        var roleBytes = CreateTestCardPngBytes(new SKColor(180, 90, 70));
+        var actionBytes = CreateTestCardPngBytes(new SKColor(70, 140, 200));
+
+        var catalog = new DeckCardCatalogSnapshot(
+            RoleCards: [new DeckCardCatalogEntry(1101, "Ganyu", "https://example.test/role.png", DeckCardKind.Role)],
+            ActionCards: [new DeckCardCatalogEntry(332001, "Support", "https://example.test/action.png", DeckCardKind.Action)]
+        );
+
+        var requestedLangs = new List<string>();
+        var catalogProvider = new StubCatalogProvider((lang, _) =>
+        {
+            requestedLangs.Add(lang);
+            return ValueTask.FromResult(catalog);
+        });
+
+        var imageRequests = 0;
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddHybridCache();
+        services.Configure<DeckImageScannerOptions>(opt => opt.MaxConcurrentArtworkDownloads = 2);
+        services.AddSingleton(sp => new ImageCacheService(new HttpClient(new DelegateHandler(req =>
+        {
+            Interlocked.Increment(ref imageRequests);
+            var bytes = req.RequestUri?.ToString().EndsWith("action.png", StringComparison.Ordinal) == true
+                ? actionBytes
+                : roleBytes;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(bytes)
+            });
+        })), sp.GetRequiredService<HybridCache>()));
+        services.AddSingleton<CardFingerprintIndexService>();
+
+        await using var provider = services.BuildServiceProvider();
+        var indexService = provider.GetRequiredService<CardFingerprintIndexService>();
+        using var worker = new DeckFingerprintWarmupWorker(
+            catalogProvider,
+            indexService,
+            NullLogger<DeckFingerprintWarmupWorker>.Instance
+        );
+
+        await worker.StartAsync(CancellationToken.None);
+        Assert.NotNull(worker.ExecuteTask);
+        await worker.ExecuteTask!;
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.Equal([DeckFingerprintWarmupWorker.WarmupLanguage], requestedLangs);
+        Assert.Equal(2, imageRequests);
+
+        // Subsequent scan/build reuses the warmed cache with zero extra downloads.
+        var cached = await indexService.GetOrBuildAsync(catalog);
+        Assert.Single(cached.RoleCards);
+        Assert.Single(cached.ActionCards);
+        Assert.Equal(2, imageRequests);
+    }
+
+    [Fact]
+    public async Task DeckFingerprintWarmupWorker_IsolatesTransientFailure_WithoutThrowing()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddHybridCache();
+        services.AddSingleton(sp => new ImageCacheService(new HttpClient(new DelegateHandler(() =>
+            new HttpResponseMessage(HttpStatusCode.ServiceUnavailable))), sp.GetRequiredService<HybridCache>()));
+        services.AddSingleton<CardFingerprintIndexService>();
+
+        await using var provider = services.BuildServiceProvider();
+        var indexService = provider.GetRequiredService<CardFingerprintIndexService>();
+
+        var failingCatalog = new StubCatalogProvider((_, _) =>
+            ValueTask.FromException<DeckCardCatalogSnapshot>(new HttpRequestException("HoYoLAB temporarily unavailable")));
+
+        using var worker = new DeckFingerprintWarmupWorker(
+            failingCatalog,
+            indexService,
+            NullLogger<DeckFingerprintWarmupWorker>.Instance
+        );
+
+        await worker.StartAsync(CancellationToken.None);
+        Assert.NotNull(worker.ExecuteTask);
+        await worker.ExecuteTask!;
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.True(worker.ExecuteTask!.IsCompletedSuccessfully);
+    }
+
+    [Fact]
+    public async Task DeckFingerprintWarmupWorker_HonorsShutdownCancellation()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddHybridCache();
+        services.AddSingleton(sp => new ImageCacheService(new HttpClient(new DelegateHandler(() =>
+            new HttpResponseMessage(HttpStatusCode.OK))), sp.GetRequiredService<HybridCache>()));
+        services.AddSingleton<CardFingerprintIndexService>();
+
+        await using var provider = services.BuildServiceProvider();
+        var indexService = provider.GetRequiredService<CardFingerprintIndexService>();
+
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelingCatalog = new StubCatalogProvider(async (_, ct) =>
+        {
+            started.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            throw new UnreachableException();
+        });
+
+        using var worker = new DeckFingerprintWarmupWorker(
+            cancelingCatalog,
+            indexService,
+            NullLogger<DeckFingerprintWarmupWorker>.Instance
+        );
+
+        using var cts = new CancellationTokenSource();
+        await worker.StartAsync(cts.Token);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.True(worker.ExecuteTask!.IsCompletedSuccessfully);
+    }
+
+    private static byte[] CreateTestCardPngBytes(SKColor color)
+    {
+        using var bitmap = new SKBitmap(64, 96, SKColorType.Rgba8888, SKAlphaType.Premul);
+        bitmap.Erase(color);
+        using var data = bitmap.Encode(SKEncodedImageFormat.Png, 90);
+        return data.ToArray();
+    }
+
+    private sealed class StubCatalogProvider(Func<string, CancellationToken, ValueTask<DeckCardCatalogSnapshot>> handler)
+        : IDeckCardCatalogProvider
+    {
+        public ValueTask<DeckCardCatalogSnapshot> GetCatalogAsync(
+            string lang = "en-us",
+            CancellationToken cancellationToken = default
+        ) => handler(lang, cancellationToken);
+    }
+
     private sealed class StubHttpClientFactory(Func<HttpResponseMessage> handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(new DelegateHandler(handler));
     }
 
-    private sealed class DelegateHandler(Func<HttpResponseMessage> handler) : HttpMessageHandler
+    private sealed class DelegateHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> handler) : HttpMessageHandler
     {
+        public DelegateHandler(Func<HttpResponseMessage> handler)
+            : this(_ => Task.FromResult(handler()))
+        {
+        }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-            => Task.FromResult(handler());
+            => handler(request);
     }
 }
