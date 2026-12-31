@@ -185,6 +185,7 @@ public static class Extensions
         services.AddSingleton<DeckImageAttachmentDownloader>();
         services.AddSingleton<IDeckCardCatalogProvider, HoyolabDeckCatalogProvider>();
         services.AddSingleton<IDeckCodeEncoder, HoyolabDeckCodeEncoder>();
+        services.AddHostedService<DeckFingerprintWarmupWorker>();
         services.AddTransient<DeckImageCreatorCollection>();
         services.AddTransient<CardStatsImageCreatorCollection>();
 

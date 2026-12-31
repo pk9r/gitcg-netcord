@@ -67,7 +67,11 @@ namespace GitcgNetCord.MainApp
                 builder.Services.AddDistributedMemoryCache();
             }
 
-            builder.Services.AddHybridCache();
+            builder.Services.AddHybridCache(options =>
+            {
+                // The 642+ card deck scanner fingerprint index exceeds HybridCache's default 1 MiB payload limit.
+                options.MaximumPayloadBytes = 8 * 1024 * 1024;
+            });
             builder.AddOpenAiServices();
 
             if (!isHeadless)
