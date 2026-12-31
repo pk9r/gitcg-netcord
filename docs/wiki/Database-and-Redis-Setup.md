@@ -15,7 +15,7 @@
 |              BOT SERVER              | ------------------------------> |       DATABASE & CACHE SERVER         |
 |                                      |   TCP 5432 (PostgreSQL)         |                                       |
 |  - ghcr.io/pk9r/gitcg-netcord        |   TCP 6379 (Redis)              |  - PostgreSQL 18.3 ("gitcgnetcord")   |
-|  - Connects outbound to DB & Redis   |                                 |  - Redis 7 (HybridCache)              |
+|  - Connects outbound to DB & Redis   |                                 |  - Redis 8 (HybridCache)              |
 +--------------------------------------+                                 +---------------------------------------+
 ```
 
@@ -54,7 +54,7 @@ services:
       retries: 5
 
   redis:
-    image: redis:7-alpine
+    image: redis:8-alpine
     restart: unless-stopped
     command:
       - "redis-server"
@@ -94,8 +94,9 @@ If you use native OS packages or a managed database service:
      hostssl gitcgnetcord    gitcgnetcord    <bot-server-ip>/32    scram-sha-256
      ```
      *(Use `host` instead of `hostssl` only when communicating exclusively over an encrypted private tunnel without PostgreSQL TLS.)*
-2. **Redis**:
+2. **Redis (`512 MiB–1 GiB` RAM recommended)**:
    - Bind Redis to the private interface IP, set a strong `requirepass` (or ACL user), and enable persistence (`appendonly yes`).
+   - Starting in `v4.1.0`, deck image scanner warmup caches 642+ raw HoYoLAB card artworks and the serialized fingerprint index (~2.6 MiB) in Redis (1-day TTL), using roughly **`370–380 MiB`** of Redis memory. Allocate at least **`512 MiB–1 GiB`** RAM (and size `maxmemory` / AOF disk accordingly).
    - Enable TLS (`tls-port`) if Redis traffic traverses a non-encrypted network.
 
 ---

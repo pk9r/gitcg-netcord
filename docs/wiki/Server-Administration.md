@@ -40,7 +40,12 @@ When players run `/card-snapshot report list` in Direct Messages, the bot can di
 
 ## 3. Manage Auto Deck-Code Channels (`/server cardcode`)
 
-Registers channels where the bot automatically detects 68-character Genshin Impact TCG sharing codes pasted or forwarded by members and replies with rendered deck images (no `/deck` command needed).
+Registers channels where the bot automatically detects 68-character Genshin Impact TCG sharing codes **or** in-game exported deck images posted/forwarded by members and replies with rendered deck images (no `/deck` or `/deck-scan` command needed).
+
+- **Text-code precedence**: When a message contains both valid 68-character text codes and image attachments, only the text codes are decoded.
+- **Image auto-scan limits**: Accepts `PNG`, `JPEG`, and `WebP` attachments up to **10 MB** (up to **4 images** per message; messages with more than 4 images and no text codes are ignored silently).
+- **Reactions**: Transitions `🔍` → `✅` on success, or `🔍` → `❌` when no valid deck code/image is found (including non-deck screenshots or unsupported attachments).
+- **Required bot permissions**: **View Channel**, **Send Messages**, **Attach Files**, **Read Message History**, **Add Reactions**, and **Create Public Threads** (for multi-deck replies).
 
 | Subcommand | Parameters | Description |
 | :--- | :--- | :--- |

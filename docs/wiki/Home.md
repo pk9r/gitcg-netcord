@@ -17,7 +17,7 @@ Choose a topic below to learn how to use the bot in Discord servers or Direct Me
 | Page | Description | Vietnamese |
 | :--- | :--- | :--- |
 | [Getting Started](Getting-Started) | Where commands work (servers vs. DMs), `/ping`, and which features need a HoYoLAB account | [Tiếng Việt](Getting-Started-vi) |
-| [Deck & Card Lookup](Deck-and-Card-Lookup) | Render deck images with `/deck`, look up action cards with `/tcg-card`, and auto-decode sharing codes | [Tiếng Việt](Deck-and-Card-Lookup-vi) |
+| [Deck & Card Lookup](Deck-and-Card-Lookup) | Render deck images (`/deck`), scan exported deck screenshots (`/deck-scan`, `Scan Deck Image`), look up cards (`/tcg-card`), and auto-decode codes/images | [Tiếng Việt](Deck-and-Card-Lookup-vi) |
 | [HoYoLAB Account Management](HoYoLAB-Account-Management) | Link, list, switch, and safely remove HoYoLAB accounts (`/hoyolab`), plus check match replays (`/tcg`) | [Tiếng Việt](HoYoLAB-Account-Management-vi) |
 | [Card Stats & Daily Reports](Card-Stats-and-Reports) | Analyze win rates & usage with `/card`, save milestones with `/card-snapshot`, and subscribe to daily DM/thread reports | [Tiếng Việt](Card-Stats-and-Reports-vi) |
 | [TCG Match Tracking](TCG-Match-Tracking) | Automatically track new matches, receive DM/thread notifications, filter modes, and query `/tcg-track stats\|history` | [Tiếng Việt](TCG-Match-Tracking-vi) |

@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-31
+
+*(`GitcgNetCord.MatchTracker` remains on **`tracker-v2.0.0`** and `GitcgNetCord.InternalApi` remains on **`internal-api-v1.0.0`**. No new EF Core migrations since `20261213024615_MigrateTrackedMatchesIdToUuidv7`.)*
+
+### Added
+
+- **Shared SkiaSharp Deck Image Scanner (`#102`, PR #108)**:
+  - Added border-invariant `1200x1630` deck image slicing, RGB thumbnail + horizontal/vertical dHash descriptor extraction, and `HybridCache`/Redis-backed card fingerprint indexing in `GitcgSkia` / `GitcgSharp.Shared` (supports Dynamic Skin gold borders and Arcane Legend borders, aspect-ratio-preserving resized/compressed exports, PNG/JPEG/WebP up to 10 MB, and deterministic native object disposal).
+  - Added **`/deck-scan`** slash command (keeping `/deck` unchanged) with optional `type`, `validation_rule`, and `lang` parameters, replying via ComponentsV2 with rendered deck preview, 68-character sharing code, copy-code button, and low-confidence slot warnings in English.
+  - Added **`Scan Deck Image`** Message Context Menu command (Guild, Bot DM, and DM contexts), always replying ephemerally via ComponentsV2 and scanning up to 4 attachments (with `MessageSnapshots` fallback).
+  - Extended `CardCodeGatewayHandler` to automatically scan supported image attachments in registered `DiscordCardCodeChannel`s (and child threads) when no valid 68-character text sharing code is present (`🔍` → `✅` or `❌`), preserving text-code precedence and silently ignoring messages with more than 4 image attachments.
+  - Optional configuration overrides available via the `DeckImageScanner` configuration section (`MaxFileSizeBytes`, `MaxDimensionPx`, `MaxPixels`, `AspectRatioTolerance`, `InnerCropRatio`, `ConfidenceThreshold`, `MinScoreMargin`, `MaxConcurrentArtworkDownloads`, `MaxAttachmentsPerMessage`, `FingerprintCacheTtl`, `AllowedContentTypes`).
+- **Startup Fingerprint Warmup Worker (`#111`)**:
+  - Added single-shot non-blocking `DeckFingerprintWarmupWorker` (`BackgroundService`) in `GitcgNetCord.MainApp` to warm the shared `en-us` catalog fingerprint index once after startup without delaying `/alive`, `/health`, or Discord gateway login (skipped in `--seed` mode; isolates transient failures with warning logs and falls back to lazy build).
+
+### Fixed
+
+- **Partial Fingerprint Cache Protection & `HybridCache` Payload Limit (`#111`)**:
+  - Updated `CardFingerprintIndexService` to probe `HybridCache` with `DisableUnderlyingData`, serialize cold builds with `SemaphoreSlim`, and persist via `SetAsync` only when all role and action cards succeed so partial indexes from transient HoYoLAB errors are never cached for the full 24-hour TTL.
+  - Increased `HybridCacheOptions.MaximumPayloadBytes` to `8 MiB` (`8 * 1024 * 1024`) in `MainApp` (`Program.cs`) because the serialized 642-card fingerprint index (~2.6 MiB JSON) exceeded `HybridCache`'s default `1 MiB` limit and failed to persist in Redis.
+
+### Upgrade & Operational Notes
+
+- **MainApp-Only Upgrade & Rollback**: Only `ghcr.io/pk9r/gitcg-netcord` (`release-v4.1.0`) needs to be updated (`docker compose pull bot && docker compose up -d bot`). No database migration or `MatchTracker` / `InternalApi` restart is required. To roll back, pin `ghcr.io/pk9r/gitcg-netcord:release-v4.0.1` and recreate `bot`.
+- **Memory Sizing**: Cold warmup caches 642 raw HoYoLAB card artworks in Redis (~370–380 MiB used in Redis) and peaks around ~700 MiB RAM in `MainApp` (~92 MiB RAM and ~127 ms warmup on subsequent warm restarts). Ensure Redis has at least `512 MiB–1 GiB` and `MainApp` has at least `1 GiB` available RAM.
+- **Discord Bot Permission**: Ensure the bot holds **`Add Reactions`** in registered card-code channels so auto-scan can transition `🔍` → `✅` / `❌`.
+
 ## [4.0.1] - 2026-12-25
 
 *(`GitcgNetCord.MatchTracker` remains on **`tracker-v2.0.0`** and `GitcgNetCord.InternalApi` remains on **`internal-api-v1.0.0`**. No new EF Core migrations since `20261213024615_MigrateTrackedMatchesIdToUuidv7`.)*
