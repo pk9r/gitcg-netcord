@@ -177,7 +177,8 @@ internal static class MvpCurrentRoles
                     RuleInvariants.TryAddOrRefreshSummon(
                         ctx.State, ctx.Player, 1408, MvpCurrentPack.SesshouSakuraSummon,
                         ElementType.Electro, new CounterState(CounterKind.Usage, 3), 6,
-                        ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var sakuraState, effectValue: nextAtk);
+                        ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var sakuraState, effectValue: nextAtk,
+                        triggers: ctx.Triggers, combat: ctx.Combat, ruleProvider: ctx.RuleProvider, rng: ctx.Rng);
                     ctx.State = sakuraState;
                     break;
                 case 2: // Great Secret Art: Tenko Kenshin

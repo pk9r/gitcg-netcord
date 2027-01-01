@@ -67,7 +67,8 @@ internal static class MvpCurrentActions
             RuleInvariants.TryAddOrRefreshSummon(
                 ctx.State, opp, 216141, MvpCurrentPack.RareColoredCapybaraSummon,
                 ElementType.Physical, new CounterState(CounterKind.Usage, 2), 2,
-                ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var updated);
+                ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var updated,
+                triggers: ctx.Triggers, combat: ctx.Combat, ruleProvider: ctx.RuleProvider, rng: ctx.Rng);
             ctx.State = updated;
             if (slot >= 0)
             {
@@ -311,7 +312,8 @@ internal static class MvpCurrentActions
             RuleInvariants.TryAddOrRefreshSummon(
                 ctx.State, ctx.Player, 332051, MvpCurrentPack.FellDragonSummon,
                 ElementType.Physical, new CounterState(CounterKind.Usage, usages), 99,
-                ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var updated, effectValue: effect);
+                ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var updated, effectValue: effect,
+                triggers: ctx.Triggers, combat: ctx.Combat, ruleProvider: ctx.RuleProvider, rng: ctx.Rng);
             ctx.State = updated;
         }));
 
@@ -323,7 +325,8 @@ internal static class MvpCurrentActions
             RuleInvariants.TryAddOrRefreshSummon(
                 ctx.State, opp, 332052, MvpCurrentPack.ToyGuardSummon,
                 ElementType.Physical, new CounterState(CounterKind.Usage, 2), 2,
-                ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var updated);
+                ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var updated,
+                triggers: ctx.Triggers, combat: ctx.Combat, ruleProvider: ctx.RuleProvider, rng: ctx.Rng);
             ctx.State = updated;
         }));
 
@@ -506,7 +509,8 @@ internal static class MvpCurrentActions
                     RuleInvariants.TryAddOrRefreshSummon(
                         ctx.State, ctx.Player, 1217, MvpCurrentPack.MoondriftSummon,
                         ElementType.Geo, new CounterState(CounterKind.Usage, 2), 99,
-                        ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var added, effectValue: 1);
+                        ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var added, effectValue: 1,
+                        triggers: ctx.Triggers, combat: ctx.Combat, ruleProvider: ctx.RuleProvider, rng: ctx.Rng);
                     ctx.State = added;
                     return;
                 }
@@ -629,7 +633,8 @@ internal static class MvpCurrentActions
                 RuleInvariants.TryAddOrRefreshSummon(
                     ctx.State, ctx.Player, MvpCurrentPack.SilverCapybaraCardId, MvpCurrentPack.SilverCapybaraSummon,
                     ElementType.Physical, new CounterState(CounterKind.Usage, 2), 99,
-                    ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var updated, effectValue: existing?.EffectValue ?? 0);
+                    ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var updated, effectValue: existing?.EffectValue ?? 0,
+                    triggers: ctx.Triggers, combat: ctx.Combat, ruleProvider: ctx.RuleProvider, rng: ctx.Rng);
                 ctx.State = updated;
             }));
 

@@ -286,6 +286,8 @@ public sealed class PioviumParityP1P2Tests
         var registry = MvpCurrentPack.CreateRegistry();
         var e = CreateEngine([1614, 1612, 1217], [1310, 1408, 2306], [MvpCurrentPack.SilverCapybaraCardId], [DiceType.Geo], registry);
         Assert.True(e.Apply(new PlayCardCommand(PlayerId.P1, 1, [])).Succeeded);
+        // Linnea's passive triggers when Silver Capybara enters (via TryAddOrRefreshSummon)
+        Assert.Contains(e.State.P1.TeamStatuses, s => s.StatusKey == MvpCurrentPack.SummonDmgIncreaseStatus);
 
         // Set Silver Capybara to Usage 1, ferocity 0, and remove Linnea's SummonDmgIncreaseStatus so raw 0 DMG is verified
         var p1Summons = e.State.P1.Summons.Select(s => s with { Counter = new CounterState(CounterKind.Usage, 1), EffectValue = 0 }).ToArray();

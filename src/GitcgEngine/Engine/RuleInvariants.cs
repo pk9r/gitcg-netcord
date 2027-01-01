@@ -67,7 +67,11 @@ public static class RuleInvariants
         DateTimeOffset? timestampUtc,
         List<MatchEvent> emitted,
         out GameState updatedState,
-        int? effectValue = null
+        int? effectValue = null,
+        TriggerBus? triggers = null,
+        CombatPipeline? combat = null,
+        IMatchRuleProvider? ruleProvider = null,
+        GitcgEngine.Rng.IMatchRng? rng = null
     )
     {
         var player = state.GetPlayer(playerId);
@@ -115,6 +119,27 @@ public static class RuleInvariants
             TimestampUtc: timestampUtc
         ));
         updatedState = updatedState with { NextEventSequence = seq + 1 };
+
+        if (triggers is not null && action == "added")
+        {
+            var enterCtx = new TriggerContext
+            {
+                Hook = TriggerHook.OnSummonCreated,
+                State = updatedState,
+                EmittedEvents = emitted,
+                CommandSeq = commandSeq,
+                TimestampUtc = timestampUtc,
+                Player = playerId,
+                SummonKey = summonKey,
+                Combat = combat,
+                Triggers = triggers,
+                RuleProvider = ruleProvider,
+                Rng = rng
+            };
+            triggers.Fire(enterCtx);
+            updatedState = enterCtx.State;
+        }
+
         return true;
     }
 

@@ -717,7 +717,9 @@ public sealed class CombatPipeline
                     commandSeq,
                     timestampUtc,
                     emitted,
-                    out state
+                    out state,
+                    triggers: triggers,
+                    combat: this
                 );
                 break;
         }

@@ -101,28 +101,13 @@ public static class RuleContextExtensions
             ctx.CommandSeq,
             ctx.TimestampUtc,
             ctx.EmittedEvents,
-            out var updated
+            out var updated,
+            triggers: ctx.Triggers,
+            combat: ctx.Combat,
+            ruleProvider: ctx.RuleProvider,
+            rng: ctx.Rng
         );
         ctx.State = updated;
-        if (ctx.Triggers is not null)
-        {
-            var sCtx = new TriggerContext
-            {
-                Hook = TriggerHook.OnSummonCreated,
-                State = ctx.State,
-                EmittedEvents = ctx.EmittedEvents,
-                CommandSeq = ctx.CommandSeq,
-                TimestampUtc = ctx.TimestampUtc,
-                Player = ctx.Player,
-                SummonKey = summonKey,
-                Combat = ctx.Combat,
-                Triggers = ctx.Triggers,
-                RuleProvider = ctx.RuleProvider,
-                Rng = ctx.Rng
-            };
-            ctx.Triggers.Fire(sCtx);
-            ctx.State = sCtx.State;
-        }
         return ctx;
     }
 

@@ -522,7 +522,8 @@ internal static class MvpCurrentPackTriggers
                 {
                     RuleInvariants.TryAddOrRefreshSummon(ctx.State, attackerId, 1217, MvpCurrentPack.ThundercloudSummon,
                         ElementType.Electro, new CounterState(CounterKind.Usage, 1), 99,
-                        ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var st);
+                        ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var st,
+                        triggers: ctx.Triggers, combat: ctx.Combat, ruleProvider: ctx.RuleProvider, rng: ctx.Rng);
                     ctx.State = st;
                     MvpCurrentPack.ApplyElectricShockToRandomHandCard(ctx.State, attackerId.Opponent(), hasDomain ? 3 : 1, ctx.Rng, out st);
                     ctx.State = st;
