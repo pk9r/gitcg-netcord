@@ -1,0 +1,1167 @@
+﻿{
+    "actions":  [
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "humanity_s_name_unfettered",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  1,
+                                     "fixedElement":  "pyro",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "talent",
+                        "tags":  [
+                                     "6"
+                                 ],
+                        "name":  "\"Humanity\u0027s Name\" Unfettered",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  213151,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "surge_of_lightning",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  2,
+                                     "fixedElement":  "electro",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "talent",
+                        "tags":  [
+                                     "6",
+                                     "13",
+                                     "2"
+                                 ],
+                        "name":  "Surge of Lightning",
+                        "isFastAction":  false,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  214022,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "for_none_may_take_from_us_our_freedom_of_song",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  3,
+                                     "fixedElement":  "anemo",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "talent",
+                        "tags":  [
+                                     "6",
+                                     "2"
+                                 ],
+                        "name":  "\"For None May Take From Us Our Freedom of Song\"",
+                        "isFastAction":  false,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  215171,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "master_adventurer",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  1,
+                                     "fixedElement":  "geo",
+                                     "sameElement":  0,
+                                     "unaligned":  1
+                                 },
+                        "cardType":  "talent",
+                        "tags":  [
+                                     "6",
+                                     "2"
+                                 ],
+                        "name":  "Master Adventurer",
+                        "isFastAction":  false,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  216141,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "lunar_cycles_unending",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  2,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "talent",
+                        "tags":  [
+                                     "6",
+                                     "2",
+                                     "706"
+                                 ],
+                        "name":  "Lunar Cycles Unending",
+                        "isFastAction":  false,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  226022,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "gambler_s_earrings",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  1,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "artifact",
+                        "tags":  [
+                                     "4"
+                                 ],
+                        "name":  "Gambler\u0027s Earrings",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  312004,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "shadow_of_the_sand_king",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  1,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "artifact",
+                        "tags":  [
+                                     "4"
+                                 ],
+                        "name":  "Shadow of the Sand King",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  312017,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "flowing_rings",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "artifact",
+                        "tags":  [
+                                     "4"
+                                 ],
+                        "name":  "Flowing Rings",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  312019,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "heart_of_khvarena_s_brilliance",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "artifact",
+                        "tags":  [
+                                     "4"
+                                 ],
+                        "name":  "Heart of Khvarena\u0027s Brilliance",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  312021,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "golden_troupe_s_reward",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "artifact",
+                        "tags":  [
+                                     "4"
+                                 ],
+                        "name":  "Golden Troupe\u0027s Reward",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  312025,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "gladiator_s_triumphus",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "artifact",
+                        "tags":  [
+                                     "4"
+                                 ],
+                        "name":  "Gladiator\u0027s Triumphus",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  312029,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "conductor_s_top_hat",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  1,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "artifact",
+                        "tags":  [
+                                     "4"
+                                 ],
+                        "name":  "Conductor\u0027s Top Hat",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  312030,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "xenochromatic_hunter_s_ray",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "equipment",
+                        "tags":  [
+                                     "11"
+                                 ],
+                        "name":  "Xenochromatic Hunter\u0027s Ray",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  313001,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "chinju_forest",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  2,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "location",
+                        "tags":  [
+                                     "104"
+                                 ],
+                        "name":  "Chinju Forest",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  321012,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "stormterror_s_lair",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  2,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "location",
+                        "tags":  [
+                                     "104"
+                                 ],
+                        "name":  "Stormterror\u0027s Lair",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  321015,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "chang_the_ninth",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "companion",
+                        "tags":  [
+                                     "103"
+                                 ],
+                        "name":  "Chang the Ninth",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  322009,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "zeitlind",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  1,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "companion",
+                        "tags":  [
+                                     "103",
+                                     "709"
+                                 ],
+                        "name":  "Zeitlind",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  322035,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "treasure_seeking_seelie",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  1,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "item",
+                        "tags":  [
+                                     "102"
+                                 ],
+                        "name":  "Treasure-Seeking Seelie",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  323004,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "lost_legacies_in_the_sand",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "arcaneLegend",
+                        "tags":  [
+                                     "7",
+                                     "706"
+                                 ],
+                        "name":  "Lost Legacies in the Sand",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  1,
+                        "cardId":  330012,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "the_other_side_of_the_frostmoon",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "arcaneLegend",
+                        "tags":  [
+                                     "7",
+                                     "706"
+                                 ],
+                        "name":  "The Other Side of the Frostmoon",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  1,
+                        "cardId":  330013,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "streaming_song",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  2,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "arcaneLegend",
+                        "tags":  [
+                                     "7",
+                                     "706"
+                                 ],
+                        "name":  "Streaming Song",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  1,
+                        "cardId":  330015,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "elemental_transfiguration_lava_blessing",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  2,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "support",
+                        "tags":  [
+                                     "708",
+                                     "706"
+                                 ],
+                        "name":  "Elemental Transfiguration: Lava Blessing",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  331007,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "elemental_transfiguration_overload_blessing",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  2,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "support",
+                        "tags":  [
+                                     "708",
+                                     "706"
+                                 ],
+                        "name":  "Elemental Transfiguration: Overload Blessing",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  331012,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "elemental_resonance_woven_flames",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "elementalResonance",
+                        "tags":  [
+                                     "105"
+                                 ],
+                        "name":  "Elemental Resonance: Woven Flames",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  331301,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "moonsign_ascendant_gleam",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "elementalResonance",
+                        "tags":  [
+                                     "105"
+                                 ],
+                        "name":  "Moonsign: Ascendant Gleam",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  331721,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "the_bestest_travel_companion",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  2
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "The Bestest Travel Companion!",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332001,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "changing_shifts",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "Changing Shifts",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332002,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "strategize",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  1,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "Strategize",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332004,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "leave_it_to_me",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "Leave It to Me!",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332006,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "the_legend_of_vennessa",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  3,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "The Legend of Vennessa",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332019,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "lyresong",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "Lyresong",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332024,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "the_boar_princess",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "The Boar Princess",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332025,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "underwater_treasure_hunt",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  2,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "Underwater Treasure Hunt",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332031,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "countdown_to_the_show_3",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  3,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "Countdown to the Show: 3",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332032,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "i_d_rather_lose_money_myself",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "\"I\u0027d Rather Lose Money Myself...\"",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332036,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "awesome_bro",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  1,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "Awesome, Bro",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332050,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "fell_dragon_s_awakening",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  2,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+                                     "409"
+                                 ],
+                        "name":  "Fell Dragon\u0027s Awakening",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332051,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "narration_footnotes",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+                                     "409"
+                                 ],
+                        "name":  "Narration Footnotes",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332052,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "a_blessing_from_m",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+                                     "409"
+                                 ],
+                        "name":  "\"A Blessing From \u0027M\u0027\"",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332054,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "revelrous_beats",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  2
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "\"Revelrous Beats\"",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332055,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "genius_s_upgrade_technique",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "Genius\u0027s Upgrade Technique",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332060,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "cleaning_time",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "Cleaning Time",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332062,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "the_power_of_research",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  1,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "The Power of Research",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332064,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "witch_s_homework",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  1,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "Witch\u0027s Homework",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332065,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "to_the_moon",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  1,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "event",
+                        "tags":  [
+
+                                 ],
+                        "name":  "To the Moon",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  332067,
+                        "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "lotus_flower_crisp",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  1,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "food",
+                        "tags":  [
+                                     "101"
+                                 ],
+                        "name":  "Lotus Flower Crisp",
+                        "isFastAction":  true,
+                        "targetKind":  "ownCharacter",
+                        "energyCost":  0,
+                        "cardId":  333003,
+                        "requiresTarget":  true
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "northern_smoked_chicken",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "food",
+                        "tags":  [
+                                     "101"
+                                 ],
+                        "name":  "Northern Smoked Chicken",
+                        "isFastAction":  true,
+                        "targetKind":  "ownCharacter",
+                        "energyCost":  0,
+                        "cardId":  333004,
+                        "requiresTarget":  true
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "fish_and_chips",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  2
+                                 },
+                        "cardType":  "food",
+                        "tags":  [
+                                     "101"
+                                 ],
+                        "name":  "Fish and Chips",
+                        "isFastAction":  true,
+                        "targetKind":  "ownCharacter",
+                        "energyCost":  0,
+                        "cardId":  333013,
+                        "requiresTarget":  true
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "sing_your_heart_out",
+                        "notes":  null,
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  3
+                                 },
+                        "cardType":  "food",
+                        "tags":  [
+                                     "101"
+                                 ],
+                        "name":  "Sing Your Heart Out",
+                        "isFastAction":  true,
+                        "targetKind":  "ownCharacter",
+                        "energyCost":  0,
+                        "cardId":  333027,
+                        "requiresTarget":  true
+                    },
+                    {
+                        "discardOnPlay":  true,
+                        "canonicalKey":  "lakkaberry_pie",
+                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  false,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  4,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "food",
+                        "tags":  [
+                                     "101"
+                                 ],
+                        "name":  "Lakkaberry Pie",
+                        "isFastAction":  true,
+                        "targetKind":  "ownCharacter",
+                        "energyCost":  0,
+                        "cardId":  333031,
+                        "requiresTarget":  true
+                    }
+                ],
+    "gameVersion":  "current"
+}

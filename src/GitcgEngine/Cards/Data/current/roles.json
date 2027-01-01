@@ -1,0 +1,701 @@
+﻿{
+    "roles":  [
+                  {
+                      "notes":  "Core classic skill kit implemented.",
+                      "cardId":  1104,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "chongyun_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "cryo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Chongyun Normal Attack",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "chongyun_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "cryo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Chongyun Elemental Skill",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "chongyun_eb",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "cryo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Chongyun Elemental Burst",
+                                         "energyCost":  3,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+
+                               ],
+                      "canonicalKey":  "chongyun",
+                      "name":  "Chongyun",
+                      "maxEnergy":  3,
+                      "maxHp":  11,
+                      "element":  "cryo",
+                      "isEffectVerified":  true
+                  },
+                  {
+                      "notes":  "Newer-patch card: exact HoYoLAB stats; baseline handler awaiting in-game text verification.",
+                      "cardId":  1217,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "columbina_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Columbina Normal Attack",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "columbina_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Columbina Elemental Skill",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "columbina_eb",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Columbina Elemental Burst",
+                                         "energyCost":  3,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+
+                               ],
+                      "canonicalKey":  "columbina",
+                      "name":  "Columbina",
+                      "maxEnergy":  3,
+                      "maxHp":  10,
+                      "element":  "hydro",
+                      "isEffectVerified":  false
+                  },
+                  {
+                      "notes":  "Core classic skill kit implemented.",
+                      "cardId":  1310,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "lyney_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "pyro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Lyney Normal Attack",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "lyney_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "pyro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Lyney Elemental Skill",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "lyney_eb",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "pyro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Lyney Elemental Burst",
+                                         "energyCost":  2,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+
+                               ],
+                      "canonicalKey":  "lyney",
+                      "name":  "Lyney",
+                      "maxEnergy":  2,
+                      "maxHp":  10,
+                      "element":  "pyro",
+                      "isEffectVerified":  true
+                  },
+                  {
+                      "notes":  "Newer-patch card: exact HoYoLAB stats; baseline handler awaiting in-game text verification.",
+                      "cardId":  1315,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "mavuika_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "pyro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Mavuika Normal Attack",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "mavuika_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "pyro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Mavuika Elemental Skill",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "mavuika_eb",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "pyro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Mavuika Elemental Burst",
+                                         "energyCost":  0,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+
+                               ],
+                      "canonicalKey":  "mavuika",
+                      "name":  "Mavuika",
+                      "maxEnergy":  0,
+                      "maxHp":  10,
+                      "element":  "pyro",
+                      "isEffectVerified":  false
+                  },
+                  {
+                      "notes":  "Core classic skill kit implemented.",
+                      "cardId":  1402,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "razor_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "electro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Razor Normal Attack",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "razor_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "electro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Razor Elemental Skill",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "razor_eb",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "electro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Razor Elemental Burst",
+                                         "energyCost":  2,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+
+                               ],
+                      "canonicalKey":  "razor",
+                      "name":  "Razor",
+                      "maxEnergy":  2,
+                      "maxHp":  10,
+                      "element":  "electro",
+                      "isEffectVerified":  true
+                  },
+                  {
+                      "notes":  "Core classic skill kit implemented.",
+                      "cardId":  1408,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "yae_miko_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "electro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Yae Miko Normal Attack",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "yae_miko_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "electro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Yae Miko Elemental Skill",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "yae_miko_eb",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "electro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Yae Miko Elemental Burst",
+                                         "energyCost":  2,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+
+                               ],
+                      "canonicalKey":  "yae_miko",
+                      "name":  "Yae Miko",
+                      "maxEnergy":  2,
+                      "maxHp":  10,
+                      "element":  "electro",
+                      "isEffectVerified":  true
+                  },
+                  {
+                      "notes":  "Core classic skill kit implemented.",
+                      "cardId":  1413,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "sethos_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "electro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Sethos Normal Attack",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "sethos_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "electro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Sethos Elemental Skill",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "sethos_eb",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "electro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Sethos Elemental Burst",
+                                         "energyCost":  4,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+
+                               ],
+                      "canonicalKey":  "sethos",
+                      "name":  "Sethos",
+                      "maxEnergy":  4,
+                      "maxHp":  10,
+                      "element":  "electro",
+                      "isEffectVerified":  true
+                  },
+                  {
+                      "notes":  "Newer-patch card: exact HoYoLAB stats; baseline handler awaiting in-game text verification.",
+                      "cardId":  1517,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "varka_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "anemo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Varka Normal Attack",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "varka_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "anemo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Varka Elemental Skill",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "varka_eb",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "anemo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Varka Elemental Burst",
+                                         "energyCost":  3,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+
+                               ],
+                      "canonicalKey":  "varka",
+                      "name":  "Varka",
+                      "maxEnergy":  3,
+                      "maxHp":  11,
+                      "element":  "anemo",
+                      "isEffectVerified":  false
+                  },
+                  {
+                      "notes":  "Newer-patch card: exact HoYoLAB stats; baseline handler awaiting in-game text verification.",
+                      "cardId":  1612,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "illuga_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "geo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Illuga Normal Attack",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "illuga_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "geo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Illuga Elemental Skill",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "illuga_eb",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "geo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Illuga Elemental Burst",
+                                         "energyCost":  2,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+
+                               ],
+                      "canonicalKey":  "illuga",
+                      "name":  "Illuga",
+                      "maxEnergy":  2,
+                      "maxHp":  10,
+                      "element":  "geo",
+                      "isEffectVerified":  false
+                  },
+                  {
+                      "notes":  "Newer-patch card: exact HoYoLAB stats; baseline handler awaiting in-game text verification.",
+                      "cardId":  1614,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "linnea_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "geo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Linnea Normal Attack",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "linnea_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "geo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Linnea Elemental Skill",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "linnea_eb",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "geo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Linnea Elemental Burst",
+                                         "energyCost":  2,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+
+                               ],
+                      "canonicalKey":  "linnea",
+                      "name":  "Linnea",
+                      "maxEnergy":  2,
+                      "maxHp":  11,
+                      "element":  "geo",
+                      "isEffectVerified":  false
+                  },
+                  {
+                      "notes":  "Core classic skill kit implemented.",
+                      "cardId":  2306,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "goldflame_qucusaur_tyrant_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "pyro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Goldflame Qucusaur Tyrant Normal Attack",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "goldflame_qucusaur_tyrant_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "pyro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Goldflame Qucusaur Tyrant Elemental Skill",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "goldflame_qucusaur_tyrant_eb",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "pyro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Goldflame Qucusaur Tyrant Elemental Burst",
+                                         "energyCost":  2,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+
+                               ],
+                      "canonicalKey":  "goldflame_qucusaur_tyrant",
+                      "name":  "Goldflame Qucusaur Tyrant",
+                      "maxEnergy":  2,
+                      "maxHp":  11,
+                      "element":  "pyro",
+                      "isEffectVerified":  true
+                  },
+                  {
+                      "notes":  "Core classic skill kit implemented.",
+                      "cardId":  2602,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "azhdaha_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "geo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Azhdaha Normal Attack",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "azhdaha_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "geo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Azhdaha Elemental Skill",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "azhdaha_eb",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "geo",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Azhdaha Elemental Burst",
+                                         "energyCost":  2,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+
+                               ],
+                      "canonicalKey":  "azhdaha",
+                      "name":  "Azhdaha",
+                      "maxEnergy":  2,
+                      "maxHp":  10,
+                      "element":  "geo",
+                      "isEffectVerified":  true
+                  }
+              ],
+    "gameVersion":  "current"
+}
