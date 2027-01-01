@@ -2,7 +2,7 @@
 
 # Deck & Card Lookup
 
-This page covers how to render deck sharing codes into images, look up Genius Invokation TCG action cards, and use automatic deck-code recognition in configured server channels.
+This page covers how to render deck sharing codes into images, scan in-game exported deck screenshots back into sharing codes, look up Genius Invokation TCG action cards, and use automatic deck-code and deck-image recognition in configured server channels.
 
 ---
 
@@ -42,7 +42,39 @@ Every rendered deck message includes a **Copy sharing code** button underneath t
 
 ---
 
-## 2. Look Up an Action Card (`/tcg-card`)
+## 2. Scan an Exported Deck Image (`/deck-scan` & Context Menu)
+
+Converts an in-game exported Genius Invokation TCG deck image (*Casket of Tomes → Preview Deck → Share → Save*) into 3 character cards, 30 action cards, a 68-character sharing code, and a rendered preview image. Works across all game languages (EN, VI, JP, CN, KR) as well as standard, gold Dynamic Skin, and blue Arcane Legend borders.
+
+### Slash Command Syntax
+
+```text
+/deck-scan image:<attachment> [type:<style>] [validation_rule:<rule>] [lang:<locale>]
+```
+
+### Parameters
+
+| Parameter | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `image` | Yes | — | In-game exported deck image (`PNG`, `JPEG`, or `WebP`, max **10 MB**, max `4096×4096` / `16 MP`). Resized or compressed exports preserving the `1200:1630` aspect ratio are supported. |
+| `type` | No | `img-game-background` | Output image style (`img-game-background`, `img-simplest`, or `img-genshincards`). |
+| `validation_rule` | No | `Playable` | `Playable` or `Decodable`. |
+| `lang` | No | `en-us` | Language for rendered card names (15 supported HoYoLAB locales via autocomplete). |
+
+### Message Context Menu (`Scan Deck Image`)
+
+Right-click (or long-press on mobile) any message containing exported deck image attachments (including forwarded messages) and choose **Apps → Scan Deck Image**:
+- Works in **Servers**, **Bot DMs**, and **DMs**.
+- Always replies **ephemerally** (visible only to you).
+- Scans up to **4 supported image attachments** per message.
+
+### Low-Confidence Slot Warnings
+
+If any card slot scores below the confidence threshold or closely matches another card, the bot highlights the reply in orange and lists the 1-based slot number(s) and top candidate card IDs so you can verify before locking a tournament deck or sharing the code.
+
+---
+
+## 3. Look Up an Action Card (`/tcg-card`)
 
 Displays the dice cost, artwork, and formatted skill/effect description for any Genius Invokation TCG action card.
 
@@ -61,15 +93,17 @@ Displays the dice cost, artwork, and formatted skill/effect description for any 
 
 ---
 
-## 3. Automatic Deck Code Detection in Channels
+## 4. Automatic Deck Code & Image Detection in Channels
 
-If a server administrator has registered a channel for card code recognition (`/server cardcode add` — see [Server Administration](Server-Administration)), you do not even need to run `/deck`:
+If a server administrator has registered a channel for card code recognition (`/server cardcode add` — see [Server Administration](Server-Administration)), you do not even need to run `/deck` or `/deck-scan`:
 
-1. Paste or forward a message containing one or more 68-character sharing codes into that channel (or a thread inside it).
-2. The bot reacts with `🔍` while decoding:
-   - **No valid deck codes found**: reacts with `❌`.
-   - **1 valid deck code found**: replies directly to your message with the rendered deck image and **Copy sharing code** button, then replaces `🔍` with `✅`.
-   - **Multiple valid deck codes found** *(up to 20 per message)*: posts a summary reply and creates a thread (`Sharing code list #...`) containing each decoded deck image (or posts directly inside the current thread if you posted in a thread), then replaces `🔍` with `✅`.
+1. Paste or forward a message containing one or more 68-character sharing codes **or** exported deck image attachment(s) into that channel (or a thread inside it).
+   - **Text codes take precedence**: If a message contains both a valid 68-character sharing code and image attachments, only the text sharing code(s) are decoded to avoid duplicate replies.
+   - Messages with **more than 4 image attachments** and no text sharing code are ignored silently.
+2. The bot reacts with `🔍` while decoding/scanning:
+   - **No valid deck codes or exported deck images found** (or attachment exceeds 10 MB / unsupported format / wrong aspect ratio): reacts with `❌`.
+   - **1 valid deck found**: replies directly to your message with the rendered deck image, **Copy sharing code** button, and any low-confidence warnings, then replaces `🔍` with `✅`.
+   - **Multiple valid decks found** *(up to 20 text codes, or up to 4 scanned images)*: posts a summary reply and creates a thread (`Sharing code list #...` or `Scanned deck list #...`) containing each deck image (or posts directly inside the current thread if you posted in a thread), then replaces `🔍` with `✅`.
 
 ---
 

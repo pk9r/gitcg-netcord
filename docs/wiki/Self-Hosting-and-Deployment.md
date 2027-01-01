@@ -25,7 +25,7 @@ This guide covers deploying **gitcg-netcord** (**Fischl TCG Bot**) on a **Bot Se
    - **Server Members Intent**
    - **Message Content Intent**
    *(Required because the bot registers `GatewayIntents.All` at startup.)*
-4. Under **OAuth2 → URL Generator**, select scopes `bot` and `applications.commands`, grant the permissions your server features need (viewing channels, sending messages/embeds/files, creating/managing public threads, reading message history), and invite the bot to your server.
+4. Under **OAuth2 → URL Generator**, select scopes `bot` and `applications.commands`, grant the permissions your server features need (viewing channels, sending messages/embeds/files, adding reactions, creating/managing public threads, reading message history), and invite the bot to your server. *(**`Add Reactions`** is required for auto-decoding/scanning reactions `🔍` → `✅` / `❌` in registered `/server cardcode` channels.)*
 
 ---
 
@@ -83,6 +83,13 @@ Configuration is loaded using standard ASP.NET Core configuration providers (env
 | `ForwardedHeaders__KnownIPNetworks__0` *(and `__1`, ...)* | Optional explicit trusted reverse-proxy CIDR ranges (`bot` only, e.g., `172.18.0.0/16`). Validated at startup. |
 | `ForwardedHeaders__KnownProxies__0` *(and `__1`, ...)* | Optional explicit trusted reverse-proxy IP addresses (`bot` only, e.g., `172.18.0.2`). Validated at startup. |
 | `ForwardedHeaders__ForwardLimit` | Optional maximum number of proxy hops processed from `X-Forwarded-For` (`>= 1`, default `1`, `bot` only). Increase for multi-hop trusted proxy chains. |
+| `DeckImageScanner__MaxFileSizeBytes` | Optional maximum attachment size accepted by `/deck-scan`, `Scan Deck Image`, and card-code auto-scan (`bot` only, default `10485760` / 10 MB). |
+| `DeckImageScanner__MaxDimensionPx` | Optional maximum image width/height allowed before decode (`bot` only, default `4096`). |
+| `DeckImageScanner__ConfidenceThreshold` | Optional minimum similarity score (`0`–`1`, default `0.80`) before a scanned card slot is flagged for review (`bot` only). |
+| `DeckImageScanner__MinScoreMargin` | Optional minimum gap between top-1 and top-2 candidate scores (`0`–`1`, default `0.03`) before a slot is flagged for review (`bot` only). |
+| `DeckImageScanner__MaxConcurrentArtworkDownloads` | Optional max concurrent HoYoLAB artwork downloads during fingerprint index warmup/rebuild (`bot` only, default `6`). |
+| `DeckImageScanner__MaxAttachmentsPerMessage` | Optional max image attachments scanned per message (`bot` only, default `4`). |
+| `DeckImageScanner__FingerprintCacheTtl` | Optional distributed cache TTL for the card fingerprint index (`bot` only, default `1.00:00:00` / 1 day). `MainApp` pre-configures `HybridCacheOptions.MaximumPayloadBytes = 8 MiB` to store the full serialized index. |
 
 *(Note: Auto-decoding card-code channels are persisted in PostgreSQL and managed dynamically per server via `/server cardcode add|remove|list`; `CardCodeModuleOptions:CardCodeChannels` is obsolete and unused.)*
 
@@ -163,6 +170,12 @@ services:
   - **Rate-limit & batch safety**: Missing icons are deduplicated by name and uploaded with bounded concurrency (`4` concurrent requests) alongside NetCord's built-in REST rate-limit retries, and the completion response is capped within Discord's 2,000-character limit.
   - **Cache & historical message behavior**: Completing `/update-emojis` immediately invalidates the shared `HybridCache` entries (`discord:application_emojis` and `card-roles:*`), so newly sent match-tracking notifications, `/tcg-track` embeds, and daily reports resolve the new emojis right away without waiting for the 1-hour cache expiration. Previously posted Discord messages showing literal `:question:` text (and historical `TrackedMatches` rows recorded with `CardId = 0` before HoYoLAB card metadata existed) are **not** retroactively rewritten.
 
+- **Resource sizing & startup fingerprint warmup (`v4.1.0+`).**
+  On startup, `DeckFingerprintWarmupWorker` warms the shared `en-us` deck scanner card fingerprint index once in the background without blocking `/alive`, `/health`, or Discord Gateway login (skipped in `--seed` mode).
+  - **Cold Redis warmup** downloads and indexes all official HoYoLAB role and action cards (~149 roles + ~493 actions in ~11–25s depending on network), peaking around **`~700 MiB` RAM** in `MainApp` and caching ~642 raw PNG artworks plus the ~2.6 MiB fingerprint index in Redis (**`~370–380 MiB`** Redis memory).
+  - **Warm restart** (existing Redis key `deck-scanner:fingerprints:{signature}`, TTL 1 day) completes in **`~127 ms`** with **`~92 MiB` RAM** in `MainApp`.
+  - Recommended minimums: **`1 GiB` RAM** for `bot` (`MainApp`) and **`512 MiB–1 GiB` RAM** for Redis (avoid tight `mem_limit: 512m` on `bot`).
+  - Partial builds (when any artwork fails to download/decode) log a warning and are **not** cached long-term in Redis so the next scan/restart retries cleanly.
 - **Do NOT expose internal container ports (`8080` or `8081`) directly to the public internet.**
   All services expose `/health` and `/alive` without built-in authentication, and `GitcgNetCord.InternalApi` additionally hosts `POST /api/reports/daily/trigger` (`DailyReportEndpoints.cs`) without built-in authentication. Keep `bot`, `match-tracker`, and `internal-api` ports unpublished in `docker-compose.yml` (only expose `MainApp`'s `/auth/hoyolab` paths via an HTTPS reverse proxy when `HoyolabWebAuth__PublicBaseUrl` is enabled), and restrict `internal-api` strictly to `127.0.0.1` or a private internal network.
 - **Built-in Docker `HEALTHCHECK` (`/health` and `/alive`).**
@@ -184,8 +197,10 @@ services:
 
 1. Review [`CHANGELOG.md`](https://github.com/pk9r/gitcg-netcord/blob/main/CHANGELOG.md) and the GitHub Release notes for breaking changes or configuration updates.
 2. **On the Database Server**, back up PostgreSQL and apply any new SQL migrations from the matching release tag/commit (see [Database & Redis Setup](Database-and-Redis-Setup#4-database-schema-migrations)).
-3. **On the Bot Server**, pull the target image tag(s) (e.g., `release-v3.0.0` / `tracker-v1.0.0` or `latest`) and recreate the updated service(s):
+3. **On the Bot Server**, pull the target image tag(s) (e.g., `release-v4.1.0` or `latest`) and recreate the updated service(s):
    ```bash
    docker compose pull bot match-tracker
    docker compose up -d bot match-tracker
    ```
+   *(For **`release-v4.1.0`**, only `bot` needs to be recreated — `match-tracker` stays on `tracker-v2.0.0`, `internal-api` stays on `internal-api-v1.0.0`, and no database migration is required: `docker compose pull bot && docker compose up -d bot`.)*
+4. **Post-upgrade check & rollback (`release-v4.1.0`)**: Confirm `bot` logs `Deck scanner fingerprint warmup completed` without `MaximumPayloadBytes` or `Skipping long-term cache write` errors. To roll back `MainApp` if needed, pin `ghcr.io/pk9r/gitcg-netcord:release-v4.0.1` and run `docker compose pull bot && docker compose up -d bot`.

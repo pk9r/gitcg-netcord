@@ -40,7 +40,12 @@ Khi người chơi chạy `/card-snapshot report list` trong DM, bot có thể g
 
 ## 3. Quản lý Kênh Tự động Giải mã Deck Code (`/server cardcode`)
 
-Đăng ký các kênh mà bot sẽ tự động nhận diện mã chia sẻ 68 ký tự khi thành viên gửi hoặc chuyển tiếp (forward) tin nhắn, sau đó trả lời kèm ảnh bộ bài mà không cần gõ `/deck`.
+Đăng ký các kênh mà bot sẽ tự động nhận diện mã chia sẻ 68 ký tự **hoặc** ảnh bộ bài xuất từ game khi thành viên gửi hoặc chuyển tiếp (forward) tin nhắn, sau đó trả lời kèm ảnh bộ bài mà không cần gõ `/deck` hay `/deck-scan`.
+
+- **Ưu tiên mã chữ trước**: Nếu tin nhắn chứa cả mã 68 ký tự hợp lệ và ảnh đính kèm, bot chỉ giải mã mã chữ.
+- **Giới hạn tự quét ảnh**: Nhận ảnh `PNG`, `JPEG`, `WebP` tối đa **10 MB** (tối đa **4 ảnh** mỗi tin nhắn; tin nhắn hơn 4 ảnh mà không có mã chữ sẽ được bỏ qua).
+- **Reaction**: Đổi `🔍` → `✅` khi thành công, hoặc `🔍` → `❌` nếu không nhận diện được mã/ảnh deck hợp lệ (kể cả ảnh chụp màn hình thường hoặc file không hỗ trợ).
+- **Quyền bot cần có**: **View Channel**, **Send Messages**, **Attach Files**, **Read Message History**, **Add Reactions** và **Create Public Threads** (khi tạo thread cho nhiều bộ bài).
 
 | Lệnh con | Tham số | Mô tả |
 | :--- | :--- | :--- |

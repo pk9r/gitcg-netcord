@@ -2,7 +2,7 @@
 
 # Tra cứu Bộ bài & Lá bài
 
-Trang này hướng dẫn cách vẽ ảnh bộ bài từ mã chia sẻ (sharing code), tra cứu lá bài hành động Thất Thánh Triệu Hồi và sử dụng tính năng tự động nhận diện mã deck trong kênh.
+Trang này hướng dẫn cách vẽ ảnh bộ bài từ mã chia sẻ (sharing code), quét ảnh bộ bài xuất từ game để lấy lại mã chia sẻ, tra cứu lá bài hành động Thất Thánh Triệu Hồi và sử dụng tính năng tự động nhận diện mã deck / ảnh deck trong kênh.
 
 ---
 
@@ -42,7 +42,39 @@ Mỗi kết quả `/deck` đều đi kèm nút **Copy sharing code** bên dướ
 
 ---
 
-## 2. Tra cứu Lá bài Hành động (`/tcg-card`)
+## 2. Quét Ảnh Bộ bài xuất từ Game (`/deck-scan` & Context Menu)
+
+Chuyển ảnh bộ bài xuất từ game (*Hộp Thánh Triệu Hồi → Xem trước Bộ bài → Chia sẻ → Lưu*) thành 3 thẻ nhân vật, 30 thẻ hành động, mã chia sẻ 68 ký tự và ảnh preview. Hỗ trợ mọi ngôn ngữ trong game (VI, EN, JP, CN, KR) cũng như viền thường, viền vàng Skin Động và viền xanh lá Bí Truyền (Arcane Legend).
+
+### Cú pháp lệnh Slash
+
+```text
+/deck-scan image:<ảnh_đính_kèm> [type:<kiểu_ảnh>] [validation_rule:<quy_tắc>] [lang:<ngôn_ngữ>]
+```
+
+### Tham số
+
+| Tham số | Bắt buộc | Mặc định | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `image` | Có | — | Ảnh bộ bài xuất từ game (`PNG`, `JPEG` hoặc `WebP`, tối đa **10 MB**, tối đa `4096×4096` / `16 MP`). Hỗ trợ ảnh bị resize hoặc nén nhưng vẫn giữ tỉ lệ `1200:1630`. |
+| `type` | Không | `img-game-background` | Giao diện ảnh đầu ra (`img-game-background`, `img-simplest` hoặc `img-genshincards`). |
+| `validation_rule` | Không | `Playable` | `Playable` hoặc `Decodable`. |
+| `lang` | Không | `en-us` | Ngôn ngữ tên thẻ bài hiển thị (15 ngôn ngữ HoYoLAB qua autocomplete). |
+
+### Menu ngữ cảnh tin nhắn (`Scan Deck Image`)
+
+Nhấn chuột phải (hoặc nhấn giữ trên điện thoại) vào tin nhắn chứa ảnh bộ bài (kể cả tin nhắn forward) rồi chọn **Apps → Scan Deck Image**:
+- Hoạt động trong **Server**, **Bot DM** và **DM**.
+- Luôn trả lời ở chế độ **ephemeral** (chỉ mình bạn thấy).
+- Quét tối đa **4 ảnh hỗ trợ** mỗi tin nhắn.
+
+### Cảnh báo ô bài độ tin cậy thấp
+
+Nếu có ô bài nào đạt điểm tương đồng thấp hoặc sát điểm với một lá bài khác, bot sẽ tô viền cam và liệt kê rõ vị trí ô (đánh số từ 1) kèm các ID lá bài ứng viên để bạn kiểm tra lại trước khi khóa deck giải đấu hoặc chia sẻ mã.
+
+---
+
+## 3. Tra cứu Lá bài Hành động (`/tcg-card`)
 
 Hiển thị chi phí xúc xắc, hình ảnh lá bài và mô tả hiệu ứng của bất kỳ lá bài hành động nào.
 
@@ -61,15 +93,17 @@ Hiển thị chi phí xúc xắc, hình ảnh lá bài và mô tả hiệu ứng
 
 ---
 
-## 3. Tự động nhận diện Deck Code trong Kênh
+## 4. Tự động nhận diện Deck Code & Ảnh Deck trong Kênh
 
-Nếu quản trị viên server đã đăng ký kênh nhận diện code (`/server cardcode add` — xem [Quản trị Server](Server-Administration-vi)), bạn chỉ cần gửi tin nhắn mà không cần gõ `/deck`:
+Nếu quản trị viên server đã đăng ký kênh nhận diện code (`/server cardcode add` — xem [Quản trị Server](Server-Administration-vi)), bạn chỉ cần gửi tin nhắn mà không cần gõ `/deck` hay `/deck-scan`:
 
-1. Gửi hoặc chuyển tiếp (forward) tin nhắn chứa một hoặc nhiều mã chia sẻ 68 ký tự vào kênh đó (hoặc thread bên trong kênh đó).
-2. Bot sẽ thả reaction `🔍` trong lúc giải mã:
-   - **Không tìm thấy mã hợp lệ**: bot thả reaction `❌`.
-   - **Có 1 mã hợp lệ**: bot reply trực tiếp tin nhắn của bạn kèm ảnh bộ bài và nút **Copy sharing code**, rồi đổi `🔍` thành `✅`.
-   - **Có nhiều mã hợp lệ** *(tối đa 20 mã mỗi tin nhắn)*: bot gửi tin nhắn tóm tắt và tạo một thread (`Sharing code list #...`) chứa từng ảnh bộ bài (hoặc gửi thẳng vào thread hiện tại nếu bạn nhắn trong thread), rồi đổi `🔍` thành `✅`.
+1. Gửi hoặc chuyển tiếp (forward) tin nhắn chứa một hoặc nhiều mã chia sẻ 68 ký tự **hoặc** ảnh bộ bài xuất từ game vào kênh đó (hoặc thread bên trong kênh đó).
+   - **Ưu tiên mã chữ trước**: Nếu tin nhắn có cả mã 68 ký tự hợp lệ và ảnh đính kèm, bot chỉ giải mã phần mã chữ để tránh reply trùng.
+   - Tin nhắn không có mã chữ nhưng đính kèm **hơn 4 ảnh** sẽ được bỏ qua để tránh spam.
+2. Bot sẽ thả reaction `🔍` trong lúc giải mã/quét:
+   - **Không tìm thấy mã hoặc ảnh deck hợp lệ** (hoặc ảnh vượt 10 MB / sai định dạng / sai tỉ lệ khung hình): bot thả reaction `❌`.
+   - **Tìm thấy 1 bộ bài hợp lệ**: bot reply trực tiếp tin nhắn của bạn kèm ảnh bộ bài, nút **Copy sharing code** và cảnh báo ô độ tin cậy thấp (nếu có), rồi đổi `🔍` thành `✅`.
+   - **Tìm thấy nhiều bộ bài hợp lệ** *(tối đa 20 mã chữ, hoặc tối đa 4 ảnh quét)*: bot gửi tin nhắn tóm tắt và tạo một thread (`Sharing code list #...` hoặc `Scanned deck list #...`) chứa từng ảnh bộ bài (hoặc gửi thẳng vào thread hiện tại nếu bạn nhắn trong thread), rồi đổi `🔍` thành `✅`.
 
 ---
 

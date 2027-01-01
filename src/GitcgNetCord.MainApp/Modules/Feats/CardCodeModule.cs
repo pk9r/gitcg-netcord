@@ -1,4 +1,5 @@
-﻿using GitcgNetCord.MainApp.Commands.Interactions;
+﻿using GitcgNetCord.MainApp.Commands.ContextMenus;
+using GitcgNetCord.MainApp.Commands.Interactions;
 using GitcgNetCord.MainApp.Commands.Slash;
 using NetCord;
 using NetCord.Hosting.Services.ApplicationCommands;
@@ -15,6 +16,25 @@ public static class CardCodeModule
             name: "deck",
             description: "View cards from deck sharing code.",
             handler: DeckSlashCommand.ExecuteAsync
+        ).AddContexts(
+            InteractionContextType.Guild,
+            InteractionContextType.BotDMChannel,
+            InteractionContextType.DMChannel
+        );
+
+        host.AddSlashCommand(
+            name: "deck-scan",
+            description: "Scan an in-game exported Genius Invokation TCG deck image.",
+            handler: DeckScanSlashCommand.ExecuteAsync
+        ).AddContexts(
+            InteractionContextType.Guild,
+            InteractionContextType.BotDMChannel,
+            InteractionContextType.DMChannel
+        );
+
+        host.AddMessageCommand(
+            name: ScanDeckImageMessageCommand.CommandName,
+            handler: ScanDeckImageMessageCommand.ExecuteAsync
         ).AddContexts(
             InteractionContextType.Guild,
             InteractionContextType.BotDMChannel,
