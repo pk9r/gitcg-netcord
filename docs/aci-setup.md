@@ -17,7 +17,7 @@ Install the required tools on your `PATH` so both contributors and shell-based a
 | `git` | Source control, branching, release tags | Standard Git CLI |
 | `.NET 11 SDK` (`11.0.x`) | Build, test, and `dotnet user-secrets` for `GitcgNetCord.slnx` | Targets `net11.0` |
 | `dotnet-ef` | EF Core CLI migrations (`migrations add`, `database update`) | Required; startup never runs `Database.Migrate()` |
-| `aspire` CLI | Local AppHost orchestration, logs, OTel, and `aspire agent mcp` | Matches Aspire `17.0.1` in `src/AppHost/AppHost.csproj` |
+| `aspire` CLI | Local AppHost orchestration, logs, OTel, and `aspire agent mcp` | Matches Aspire `17.0.2` in `src/AppHost/AppHost.csproj` |
 | Docker / Podman | Local container runtime for PostgreSQL (Aspire default `postgres:18.3`) and Redis | Required unless using remote DB/Redis |
 | `pwsh` (PowerShell 7+) | Runs `scripts/optimize-agent-skills.ps1` and avoids Windows PS 5.1 quirks | Supports `&&` and consistent UTF-8 output |
 
@@ -103,7 +103,7 @@ For Antigravity or clients that do not auto-load `.mcp.json`, register the same 
 
 ### `context7` (User-Local Setup)
 
-Used alongside [`.agents/skills/context7-mcp/SKILL.md`](../.agents/skills/context7-mcp/SKILL.md) to fetch current documentation for `.NET 11`, `NetCord` (`1.0.0-beta.29`), `.NET Aspire 17.0.1`, `SkiaSharp`, `EF Core 11`, and `VaultSharp`.
+Used alongside [`.agents/skills/context7-mcp/SKILL.md`](../.agents/skills/context7-mcp/SKILL.md) to fetch current documentation for `.NET 11`, `NetCord` (`1.0.0-beta.32`), `.NET Aspire 17.0.2`, `SkiaSharp`, `EF Core 11`, and `VaultSharp`.
 
 Add to your user-local MCP configuration (for example, Antigravity MCP settings or Claude user config):
 
