@@ -504,17 +504,36 @@ public sealed class MatchEngine
                 seq, commandSeq, state.Round, state.Phase, cmd.Player, card.InstanceId, card.CardId, "mulligan_return", cmd.TimestampUtc));
         }
 
-        deck.AddRange(returned);
-        if (_rng is not null && state.RngMode == RngMode.Simulated && returned.Count > 0)
+        var returnedCardIds = new HashSet<int>();
+        foreach (var card in returned)
         {
-            _rng.Shuffle(deck);
+            if (card.CardId.TryGetValue(out var cid))
+            {
+                returnedCardIds.Add(cid);
+            }
+        }
+
+        foreach (var card in returned)
+        {
+            if (_rng is not null && state.RngMode == RngMode.Simulated)
+            {
+                var insertAt = _rng.ChooseIndex("mulligan_insert", deck.Count + 1) ?? deck.Count;
+                deck.Insert(insertAt, card);
+            }
+            else
+            {
+                deck.Add(card);
+            }
         }
 
         state = state.WithPlayer(player with { Hand = hand, Deck = deck });
 
         if (replacedIds.Count > 0)
         {
-            state = DrawCards(state, cmd.Player, replacedIds.Count, commandSeq, cmd.TimestampUtc, emitted, cmd.ReplacementCardIds);
+            var skipCardIds = state.RngMode == RngMode.Simulated && cmd.ReplacementCardIds is null
+                ? returnedCardIds
+                : null;
+            state = DrawCards(state, cmd.Player, replacedIds.Count, commandSeq, cmd.TimestampUtc, emitted, cmd.ReplacementCardIds, skipCardIds);
         }
 
         state = state.WithPlayer(state.GetPlayer(cmd.Player) with { HasCompletedMulligan = true });
@@ -2163,7 +2182,8 @@ public sealed class MatchEngine
         int commandSeq,
         DateTimeOffset? timestampUtc,
         List<MatchEvent> emitted,
-        IReadOnlyList<int>? explicitCardIds = null
+        IReadOnlyList<int>? explicitCardIds = null,
+        IReadOnlySet<int>? skipCardIds = null
     )
     {
         for (var i = 0; i < count; i++)
@@ -2175,8 +2195,24 @@ public sealed class MatchEngine
             }
 
             var deck = player.Deck.ToList();
-            var drawn = deck[0];
-            deck.RemoveAt(0);
+            var pickIdx = 0;
+            if (skipCardIds is { Count: > 0 })
+            {
+                while (pickIdx < deck.Count &&
+                       deck[pickIdx].CardId.TryGetValue(out var candidateId) &&
+                       skipCardIds.Contains(candidateId))
+                {
+                    pickIdx++;
+                }
+
+                if (pickIdx >= deck.Count)
+                {
+                    pickIdx = 0;
+                }
+            }
+
+            var drawn = deck[pickIdx];
+            deck.RemoveAt(pickIdx);
             state = state.WithPlayer(player with { Deck = deck });
 
             if (explicitCardIds is not null)

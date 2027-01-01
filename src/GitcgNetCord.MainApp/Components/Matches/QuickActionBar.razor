@@ -119,6 +119,18 @@
                             }
                             @if (State.RngMode == RngMode.External && selectedCount > 0)
                             {
+                                var returnedCardIds = new HashSet<int>();
+                                foreach (var hc in ps.Hand)
+                                {
+                                    if (selected.Contains(hc.InstanceId) && hc.CardId.TryGetValue(out var hcid))
+                                    {
+                                        returnedCardIds.Add(hcid);
+                                    }
+                                }
+                                var replacementOptions = availableOptions
+                                    .OrderBy(o => returnedCardIds.Contains(o.CardId))
+                                    .ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase)
+                                    .ToArray();
                                 <div class="mr-redraw-panel">
                                     <div class="mr-meta">
                                         <strong>@Loc.Text("Drawn replacement cards (optional — or assign later in Hand)", "Lá rút thay thế (tùy chọn — hoặc chọn sau ở Tay bài)"):</strong>
@@ -134,9 +146,11 @@
                                                         value="@(currentVal?.ToString() ?? string.Empty)"
                                                         @onchange="@(e => SetReplacementSelection(p, idx, e.Value?.ToString()))">
                                                     <option value="">@Loc.Text("Unknown (pick later)", "Ẩn (chọn sau)")</option>
-                                                    @foreach (var opt in availableOptions)
+                                                    @foreach (var opt in replacementOptions)
                                                     {
-                                                        <option value="@opt.CardId">@opt.Name@(opt.Remaining > 1 ? $" (×{opt.Remaining})" : string.Empty)</option>
+                                                        var isReturned = returnedCardIds.Contains(opt.CardId);
+                                                        var returnedLabel = isReturned ? Loc.Text(" (returned)", " (đã đổi)") : string.Empty;
+                                                        <option value="@opt.CardId">@opt.Name@(opt.Remaining > 1 ? $" (×{opt.Remaining})" : string.Empty)@returnedLabel</option>
                                                     }
                                                 </select>
                                             </div>
