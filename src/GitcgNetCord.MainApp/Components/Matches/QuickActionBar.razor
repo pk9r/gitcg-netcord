@@ -461,7 +461,9 @@
                                 var isSelected = _selectedActionCardInstanceId == card.InstanceId;
                                 var isKnown = card.CardId.TryGetValue(out var cid);
                                 var cardLabel = isKnown ? Loc.GetCardName(cid) : Loc.Text("Unknown", "Ẩn");
-                                var iconUrl = isKnown ? Loc.GetCardImageUrl(cid) : null;
+                                var visual = isKnown ? Loc.ResolveCardVisual(cid) : null;
+                                var iconUrl = visual?.ImageUrl;
+                                var fallbackUrl = visual?.FallbackImageUrl;
                                 var effCardCost = isKnown ? Engine?.GetEffectiveCardCost(active.Id, card.InstanceId) : null;
                                 var costText = effCardCost is not null
                                     ? Loc.FormatDiceCost(effCardCost)
@@ -475,9 +477,11 @@
                                         {
                                             <img class="mr-hand-card-img"
                                                  src="@iconUrl"
+                                                 data-fallback="@fallbackUrl"
                                                  alt="@cardLabel"
                                                  loading="lazy"
-                                                 referrerpolicy="no-referrer" />
+                                                 referrerpolicy="no-referrer"
+                                                 onerror="this.onerror=null;if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback;}" />
                                         }
                                         else if (isKnown)
                                         {
@@ -488,6 +492,14 @@
                                             <span class="mr-hand-card-q">?</span>
                                         }
                                         <span class="mr-hand-card-seq">#@card.InstanceId</span>
+                                        @if (visual?.IsToken == true)
+                                        {
+                                            <span class="mr-card-token-badge">Token</span>
+                                            @if (!string.IsNullOrWhiteSpace(iconUrl))
+                                            {
+                                                <span class="mr-card-token-name mr-card-token-name-above-cost">@cardLabel</span>
+                                            }
+                                        }
                                         @if (isSelected)
                                         {
                                             <span class="mr-card-toggle-badge">@Loc.Text("Selected", "Đang chọn")</span>

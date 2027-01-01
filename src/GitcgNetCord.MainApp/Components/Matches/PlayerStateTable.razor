@@ -100,22 +100,34 @@
                     if (card.CardId.TryGetValue(out var cid))
                     {
                         var cardName = Loc.GetCardName(cid);
-                        var iconUrl = Loc.GetCardImageUrl(cid);
+                        var visual = Loc.ResolveCardVisual(cid);
+                        var iconUrl = visual.ImageUrl;
+                        var fallbackUrl = visual.FallbackImageUrl;
                         <div @key="card.InstanceId" class="mr-hand-card-slot">
                             <div class="mr-hand-card" title="@($"#{card.InstanceId}: {cardName}")">
                                 @if (!string.IsNullOrWhiteSpace(iconUrl))
                                 {
                                     <img class="mr-hand-card-img"
                                          src="@iconUrl"
+                                         data-fallback="@fallbackUrl"
                                          alt="@cardName"
                                          loading="lazy"
-                                         referrerpolicy="no-referrer" />
+                                         referrerpolicy="no-referrer"
+                                         onerror="this.onerror=null;if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback;}" />
                                 }
                                 else
                                 {
                                     <span class="mr-hand-card-fallback">@cardName</span>
                                 }
                                 <span class="mr-hand-card-seq">#@card.InstanceId</span>
+                                @if (visual.IsToken)
+                                {
+                                    <span class="mr-card-token-badge">Token</span>
+                                    @if (!string.IsNullOrWhiteSpace(iconUrl))
+                                    {
+                                        <span class="mr-card-token-name">@cardName</span>
+                                    }
+                                }
                             </div>
                         </div>
                     }

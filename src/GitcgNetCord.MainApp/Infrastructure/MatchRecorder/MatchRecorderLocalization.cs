@@ -70,8 +70,38 @@ public sealed class MatchRecorderLocalization(
             ?? $"#{cardId}";
     }
 
-    public string? GetCardImageUrl(int cardId) =>
-        _cachedIcons.TryGetValue(cardId, out var url) ? url : null;
+    public string? GetCardImageUrl(int cardId)
+    {
+        var visual = ResolveCardVisual(cardId);
+        return visual.ImageUrl ?? visual.FallbackImageUrl;
+    }
+
+    public ResolvedCardVisual ResolveCardVisual(int cardId)
+    {
+        if (VirtualCardVisuals.ByVirtualCardId.TryGetValue(cardId, out var tokenSpec))
+        {
+            var officialUrl = tokenSpec.OfficialCardId is { } oid && _cachedIcons.TryGetValue(oid, out var cachedOfficial)
+                ? cachedOfficial
+                : tokenSpec.OfficialImageUrl;
+            var fallbackUrl = _cachedIcons.TryGetValue(tokenSpec.ParentCardId, out var parentUrl)
+                ? parentUrl
+                : null;
+            return new ResolvedCardVisual(
+                officialUrl ?? fallbackUrl,
+                fallbackUrl,
+                IsToken: true,
+                tokenSpec.OfficialCardId
+            );
+        }
+
+        return new ResolvedCardVisual(
+            _cachedIcons.TryGetValue(cardId, out var url) ? url : null,
+            null,
+            IsToken: false
+        );
+    }
+
+    internal void SeedIconForTest(int cardId, string url) => _cachedIcons[cardId] = url;
 
     public string? GetActionCostText(int cardId)
     {
