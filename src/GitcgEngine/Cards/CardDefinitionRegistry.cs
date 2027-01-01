@@ -109,6 +109,12 @@ public sealed class CardDefinitionRegistry(string activeGameVersion = "current")
     public ElementType? GetCharacterElement(int characterCardId) =>
         GetRoleDefinition(characterCardId)?.Element;
 
+    public int? GetCharacterMaxHp(int characterCardId) =>
+        GetRoleDefinition(characterCardId)?.MaxHp;
+
+    public int? GetCharacterMaxEnergy(int characterCardId) =>
+        GetRoleDefinition(characterCardId)?.MaxEnergy;
+
     public SkillExecutionSpec? GetSkill(int characterCardId, int skillIndex)
     {
         var role = GetRoleDefinition(characterCardId);

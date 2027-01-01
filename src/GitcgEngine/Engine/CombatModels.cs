@@ -78,6 +78,10 @@ public interface IMatchRuleProvider
 {
     ElementType? GetCharacterElement(int characterCardId) => null;
 
+    int? GetCharacterMaxHp(int characterCardId) => null;
+
+    int? GetCharacterMaxEnergy(int characterCardId) => null;
+
     SkillExecutionSpec? GetSkill(int characterCardId, int skillIndex) => null;
 
     ActionCardExecutionSpec? GetActionCard(int cardId) => null;
