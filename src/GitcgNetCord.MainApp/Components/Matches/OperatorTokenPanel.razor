@@ -1,0 +1,67 @@
+@using GitcgNetCord.MainApp.Infrastructure.MatchRecorder
+
+<FluentCard>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px">
+        <div class="mr-section-title">
+            @Loc.Text("Operator Access (Required for Server Save/Edit/Delete)", "Quyền Operator (Cần để Lưu/Sửa/Xóa trên Server)")
+        </div>
+
+        @if (!AuthService.IsConfigured)
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                @Loc.Text(
+                    "MatchRecorder:OperatorToken is not configured. Server writes are disabled; local drafts and export remain available.",
+                    "Chưa cấu hình MatchRecorder:OperatorToken. Đã khóa ghi server; vẫn dùng được bản nháp local và xuất file.")
+            </FluentMessageBar>
+        }
+        else if (AuthService.IsUnlocked)
+        {
+            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
+                <span class="mr-badge mr-badge-ok">@Loc.Text("Unlocked", "Đã mở khóa")</span>
+                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="HandleLock">
+                    @Loc.Text("Lock", "Khóa")
+                </FluentButton>
+            </FluentStack>
+        }
+        else
+        {
+            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Bottom">
+                <FluentTextInput Label="@Loc.Text("Operator Token", "Mã Operator")"
+                                 TextInputType="TextInputType.Password"
+                                 @bind-Value="_tokenInput" />
+                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="HandleUnlock">
+                    @Loc.Text("Unlock", "Mở khóa")
+                </FluentButton>
+            </FluentStack>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_message))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_message</FluentMessageBar>
+        }
+    </FluentStack>
+</FluentCard>
+
+@code {
+    [Parameter, EditorRequired] public MatchRecorderOperatorAuthService AuthService { get; set; } = null!;
+    [Parameter, EditorRequired] public MatchRecorderLocalization Loc { get; set; } = null!;
+    [Parameter] public EventCallback OnAuthChanged { get; set; }
+
+    private string _tokenInput = string.Empty;
+    private string? _message;
+
+    private async Task HandleUnlock()
+    {
+        var result = AuthService.TryUnlock(_tokenInput);
+        _tokenInput = string.Empty;
+        _message = result.Succeeded ? null : result.ErrorMessage;
+        await OnAuthChanged.InvokeAsync();
+    }
+
+    private async Task HandleLock()
+    {
+        AuthService.Lock();
+        _message = null;
+        await OnAuthChanged.InvokeAsync();
+    }
+}

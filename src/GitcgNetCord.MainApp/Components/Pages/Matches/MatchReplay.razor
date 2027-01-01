@@ -1,0 +1,122 @@
+@page "/matches/{Id:guid}"
+@using GitcgEngine.Cards
+@using GitcgEngine.Commands
+@using GitcgEngine.Engine
+@using GitcgEngine.Serialization
+@using GitcgNetCord.MainApp.Components.Matches
+@using GitcgNetCord.MainApp.Configuration
+@using GitcgNetCord.MainApp.Infrastructure.MatchRecorder
+@using GitcgNetCord.MainApp.Infrastructure.MatchRecorder.Persistence
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Options
+@inject IOptions<MatchRecorderOptions> Options
+@inject IServiceProvider Services
+
+<PageTitle>Match Replay</PageTitle>
+
+<div class="mr-page">
+    @if (!Options.Value.Enabled)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
+            Match Recorder is currently disabled (<code>MatchRecorder:Enabled = false</code>).
+        </FluentMessageBar>
+    }
+    else if (_loading)
+    {
+        <FluentSpinner Size="SpinnerSize.Medium" />
+    }
+    else if (_notFound || _document is null || _loc is null || _currentEngine is null)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+            Match not found.
+        </FluentMessageBar>
+    }
+    else
+    {
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
+            <div class="mr-header">
+                <div>
+                    <h1>@(string.IsNullOrWhiteSpace(_document.Metadata.Title) ? Id.ToString("N")[..8] : _document.Metadata.Title)</h1>
+                    <div class="mr-meta">@_document.Metadata.Player1Name vs @_document.Metadata.Player2Name | @_document.GameVersion | R@(_currentEngine.State.Round)</div>
+                </div>
+                <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
+                    <LanguageToggle CurrentLang="@_loc.CurrentLang" OnLanguageChanged="HandleLangChangedAsync" />
+                    <a href="@($"/api/matches/{Id}/export?format=json")">JSON</a>
+                    <a href="@($"/api/matches/{Id}/export?format=notation")">TXT</a>
+                </FluentStack>
+            </div>
+
+            <FluentCard>
+                <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => SetStep(0))">|&lt;</FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => SetStep(_step - 1))">&lt;</FluentButton>
+                    <span>@_loc.Text("Step", "Bước") @_step / @_document.Commands.Count</span>
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => SetStep(_step + 1))">&gt;</FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => SetStep(_document.Commands.Count))">&gt;|</FluentButton>
+                </FluentStack>
+            </FluentCard>
+
+            <div class="mr-recorder-layout">
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
+                    <PlayerStateTable Title="@_document.Metadata.Player1Name" Player="_currentEngine.State.P1" Loc="_loc" />
+                    <PlayerStateTable Title="@_document.Metadata.Player2Name" Player="_currentEngine.State.P2" Loc="_loc" />
+                </FluentStack>
+                <MatchEventLogPanel Events="_currentEngine.Events" CompactNotation="@_currentNotation" Loc="_loc" />
+            </div>
+        </FluentStack>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private MatchRecorderLocalization? _loc;
+    private CardDefinitionRegistry? _registry;
+    private MatchTranscriptDocument? _document;
+    private MatchEngine? _currentEngine;
+    private string _currentNotation = string.Empty;
+    private int _step;
+    private bool _loading = true;
+    private bool _notFound;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Options.Value.Enabled)
+        {
+            _loading = false;
+            return;
+        }
+
+        _loc = Services.GetRequiredService<MatchRecorderLocalization>();
+        _registry = Services.GetRequiredService<CardDefinitionRegistry>();
+        await _loc.WarmCardNamesAsync();
+
+        var repo = Services.GetRequiredService<MatchRecordService>();
+        var record = await repo.GetByIdAsync(Id, includeEvents: true);
+        if (record is null)
+        {
+            _notFound = true;
+            _loading = false;
+            return;
+        }
+
+        _document = MatchRecordMapper.ToTranscriptDocument(record, _registry);
+        SetStep(_document.Commands.Count);
+        _loading = false;
+    }
+
+    private void SetStep(int targetStep)
+    {
+        if (_document is null || _registry is null) return;
+        _step = Math.Clamp(targetStep, 0, _document.Commands.Count);
+        _currentEngine = MatchEngine.RebuildFromCommands(_document.Commands.Take(_step), _registry);
+        _currentNotation = MatchTranscriptSerializer.FromEngine(_currentEngine, _document.Metadata).CompactNotation;
+    }
+
+    private async Task HandleLangChangedAsync(string lang)
+    {
+        if (_loc is null) return;
+        _loc.SetLanguage(lang);
+        await _loc.WarmCardNamesAsync(lang);
+    }
+}

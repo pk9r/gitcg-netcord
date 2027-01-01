@@ -8,6 +8,8 @@ using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.MainApp.GatewayHandlers;
 using GitcgNetCord.Core.Infrastructure;
+using GitcgEngine.Cards;
+using GitcgEngine.Cards.Packs;
 using GitcgNetCord.MainApp.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure.MatchRecorder;
 using GitcgNetCord.MainApp.Infrastructure.MatchRecorder.Persistence;
@@ -208,9 +210,13 @@ public static class Extensions
         var enabled = configuration.GetValue<bool>($"{MatchRecorderOptions.ConfigurationSectionName}:Enabled");
         if (enabled)
         {
+            services.AddSingleton(_ => MvpCurrentPack.CreateRegistry());
             services.AddScoped<MatchRecordService>();
             services.AddScoped<IGameVersionProvider, GameVersionProvider>();
             services.AddScoped<MatchRecorderOperatorAuthService>();
+            services.AddScoped<MatchDeckImportService>();
+            services.AddScoped<MatchRecorderLocalization>();
+            services.AddScoped<MatchDraftState>();
         }
 
         return services;
@@ -313,6 +319,20 @@ public static class Extensions
                         AutoReplenishment = true
                     }
                 )
+            );
+            options.AddPolicy("razor-components", httpContext =>
+                httpContext.Request.Path.StartsWithSegments("/matches", StringComparison.OrdinalIgnoreCase)
+                    ? RateLimitPartition.GetNoLimiter("match-recorder")
+                    : RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 20,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0,
+                            AutoReplenishment = true
+                        }
+                    )
             );
         });
 

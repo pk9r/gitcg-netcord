@@ -1,0 +1,428 @@
+@page "/matches/record"
+@page "/matches/{Id:guid}/record"
+@implements IAsyncDisposable
+@using System.Text.Json
+@using GitcgEngine.Cards
+@using GitcgEngine.Commands
+@using GitcgEngine.Engine
+@using GitcgEngine.Model
+@using GitcgEngine.Serialization
+@using GitcgNetCord.MainApp.Components.Matches
+@using GitcgNetCord.MainApp.Configuration
+@using GitcgNetCord.MainApp.Infrastructure.MatchRecorder
+@using GitcgNetCord.MainApp.Infrastructure.MatchRecorder.Persistence
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Options
+@using Microsoft.JSInterop
+@inject IOptions<MatchRecorderOptions> Options
+@inject IServiceProvider Services
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+<PageTitle>Match Quick-Log Recorder</PageTitle>
+
+<div class="mr-page">
+    @if (!Options.Value.Enabled)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
+            Match Recorder is currently disabled (<code>MatchRecorder:Enabled = false</code>).
+        </FluentMessageBar>
+    }
+    else if (_loc is not null && _auth is not null && _engine is not null)
+    {
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
+            <div class="mr-header">
+                <div>
+                    <h1>@(string.IsNullOrWhiteSpace(_title) ? _loc.Text("Match Recorder Draft", "Bản nháp biên bản") : _title)</h1>
+                    <div class="mr-meta">R@(_engine.State.Round) | @_engine.State.Phase | @_engine.State.GameVersion</div>
+                </div>
+                <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
+                    <LanguageToggle CurrentLang="@_loc.CurrentLang" OnLanguageChanged="HandleLangChangedAsync" />
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="HandleUndoAsync" Disabled="@(!_engine.CanUndo)">@_loc.Text("Undo", "Hoàn tác")</FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="HandleRedoAsync" Disabled="@(!_engine.CanRedo)">@_loc.Text("Redo", "Tiến lại")</FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="HandleNewMatchAsync">@_loc.Text("New Match", "Trận mới")</FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="HandleSaveAsync" Disabled="@(!_auth.IsUnlocked)">
+                        @_loc.Text("Save to Server", "Lưu lên server")
+                    </FluentButton>
+                    @if (Id.HasValue)
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="HandleDeleteAsync" Disabled="@(!_auth.IsUnlocked)">
+                            @_loc.Text("Delete", "Xóa")
+                        </FluentButton>
+                    }
+                </FluentStack>
+            </div>
+
+            <OperatorTokenPanel AuthService="_auth" Loc="_loc" OnAuthChanged="@(() => StateHasChanged())" />
+
+            @if (!string.IsNullOrWhiteSpace(_statusMessage))
+            {
+                <FluentMessageBar Intent="@_statusIntent" AllowDismiss="false">@_statusMessage</FluentMessageBar>
+            }
+
+            <div class="mr-recorder-layout">
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
+                    <PlayerStateTable Title="@_p1Name"
+                                      Player="_engine.State.P1"
+                                      Loc="_loc"
+                                      DeckActionCardIds="@(StartCommand?.P1Deck.ActionCardIds ?? [])"
+                                      AllowHandReveal="@(_engine.State.Phase != GamePhase.Setup)"
+                                      AllowDieReveal="@(_engine.State.Phase != GamePhase.Setup)"
+                                      OnRevealCard="HandleRevealCardAsync"
+                                      OnRevealDice="HandleRevealDiceAsync" />
+                    <PlayerStateTable Title="@_p2Name"
+                                      Player="_engine.State.P2"
+                                      Loc="_loc"
+                                      DeckActionCardIds="@(StartCommand?.P2Deck.ActionCardIds ?? [])"
+                                      AllowHandReveal="@(_engine.State.Phase != GamePhase.Setup)"
+                                      AllowDieReveal="@(_engine.State.Phase != GamePhase.Setup)"
+                                      OnRevealCard="HandleRevealCardAsync"
+                                      OnRevealDice="HandleRevealDiceAsync" />
+                    <QuickActionBar State="_engine.State"
+                                    Loc="_loc"
+                                    P1DeckActionCardIds="@(StartCommand?.P1Deck.ActionCardIds ?? [])"
+                                    P2DeckActionCardIds="@(StartCommand?.P2Deck.ActionCardIds ?? [])"
+                                    OnCommand="HandleCommandAsync" />
+                </FluentStack>
+
+                <MatchEventLogPanel Events="_engine.Events" CompactNotation="@_compactNotation" Loc="_loc" />
+            </div>
+        </FluentStack>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private const string DraftStorageKey = "gitcg-match-recorder-draft-v1";
+
+    private sealed record SavedDraftEnvelope(
+        int Version,
+        string Title,
+        string Player1Name,
+        string Player2Name,
+        string? Player1SharingCode,
+        string? Player2SharingCode,
+        string Language,
+        List<MatchCommand> Commands,
+        List<MatchCommand>? RedoCommands
+    );
+
+    private MatchRecorderLocalization? _loc;
+    private MatchRecorderOperatorAuthService? _auth;
+    private CardDefinitionRegistry? _registry;
+    private MatchEngine? _engine;
+    private MatchDraftStorageInterop? _storage;
+
+    private string _title = string.Empty;
+    private string _p1Name = "Player 1";
+    private string _p2Name = "Player 2";
+    private string? _p1SharingCode;
+    private string? _p2SharingCode;
+    private int _concurrencyVersion = 1;
+    private string _compactNotation = string.Empty;
+    private string? _statusMessage;
+    private MessageBarIntent _statusIntent = MessageBarIntent.Info;
+    private bool _needsRestoreFromLocalStorage;
+    private bool _needsInitialAutosave;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Options.Value.Enabled) return;
+
+        _loc = Services.GetRequiredService<MatchRecorderLocalization>();
+        _auth = Services.GetRequiredService<MatchRecorderOperatorAuthService>();
+        _registry = Services.GetRequiredService<CardDefinitionRegistry>();
+        var draftState = Services.GetRequiredService<MatchDraftState>();
+        await _loc.WarmCardNamesAsync();
+
+        if (Id.HasValue)
+        {
+            var repo = Services.GetRequiredService<MatchRecordService>();
+            var existing = await repo.GetByIdAsync(Id.Value, includeEvents: true);
+            if (existing is not null)
+            {
+                _title = existing.Title;
+                _p1Name = existing.Player1Name;
+                _p2Name = existing.Player2Name;
+                _p1SharingCode = existing.Player1SharingCode;
+                _p2SharingCode = existing.Player2SharingCode;
+                _concurrencyVersion = existing.ConcurrencyVersion;
+
+                var doc = MatchRecordMapper.ToTranscriptDocument(existing, _registry);
+                _engine = MatchEngine.RebuildFromCommands(doc.Commands, _registry);
+                RefreshNotation();
+                return;
+            }
+        }
+
+        if (draftState.PendingCommands.Count > 0)
+        {
+            _title = draftState.Title;
+            _p1Name = draftState.Player1Name;
+            _p2Name = draftState.Player2Name;
+            _p1SharingCode = draftState.Player1SharingCode;
+            _p2SharingCode = draftState.Player2SharingCode;
+            _engine = MatchEngine.RebuildFromCommands(draftState.PendingCommands, _registry);
+            draftState.Clear();
+            _needsInitialAutosave = true;
+            RefreshNotation();
+            return;
+        }
+
+        _engine = new MatchEngine(_registry);
+        _needsRestoreFromLocalStorage = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!Options.Value.Enabled || !firstRender) return;
+
+        _storage = new MatchDraftStorageInterop(JS);
+        if (_needsInitialAutosave)
+        {
+            _needsInitialAutosave = false;
+            await AutosaveDraftAsync();
+            return;
+        }
+
+        if (_needsRestoreFromLocalStorage && _registry is not null)
+        {
+            _needsRestoreFromLocalStorage = false;
+            var saved = await _storage.LoadDraftAsync(DraftStorageKey);
+            if (!string.IsNullOrWhiteSpace(saved))
+            {
+                await TryRestoreDraftAsync(saved);
+            }
+        }
+    }
+
+    private async Task TryRestoreDraftAsync(string savedJson)
+    {
+        if (_registry is null || _loc is null) return;
+
+        try
+        {
+            List<MatchCommand>? cmds = null;
+            List<MatchCommand>? redoCmds = null;
+
+            if (savedJson.TrimStart().StartsWith('{'))
+            {
+                var env = JsonSerializer.Deserialize<SavedDraftEnvelope>(savedJson, EngineJsonDefaults.Options);
+                if (env?.Commands is { Count: > 0 })
+                {
+                    _title = env.Title;
+                    _p1Name = string.IsNullOrWhiteSpace(env.Player1Name) ? "Player 1" : env.Player1Name;
+                    _p2Name = string.IsNullOrWhiteSpace(env.Player2Name) ? "Player 2" : env.Player2Name;
+                    _p1SharingCode = env.Player1SharingCode;
+                    _p2SharingCode = env.Player2SharingCode;
+                    if (!string.IsNullOrWhiteSpace(env.Language))
+                    {
+                        _loc.SetLanguage(env.Language);
+                        await _loc.WarmCardNamesAsync(env.Language);
+                    }
+
+                    cmds = env.Commands;
+                    redoCmds = env.RedoCommands;
+                }
+            }
+            else
+            {
+                // Backward compatibility with legacy command-array drafts.
+                cmds = JsonSerializer.Deserialize<List<MatchCommand>>(savedJson, EngineJsonDefaults.Options);
+            }
+
+            if (cmds is { Count: > 0 })
+            {
+                _engine = MatchEngine.RebuildFromCommands(cmds, _registry);
+                if (redoCmds is { Count: > 0 })
+                {
+                    _engine.RestoreRedoStack(redoCmds);
+                }
+
+                RefreshNotation();
+                _statusIntent = MessageBarIntent.Info;
+                _statusMessage = _loc.Text(
+                    $"Restored autosaved draft ({cmds.Count} step(s)).",
+                    $"Đã tự khôi phục bản nháp ({cmds.Count} bước).");
+                StateHasChanged();
+            }
+        }
+        catch
+        {
+            _statusIntent = MessageBarIntent.Warning;
+            _statusMessage = _loc.Text(
+                "Could not replay the previous autosaved draft; kept in browser storage.",
+                "Không thể phát lại bản nháp cũ (đã giữ nguyên trong trình duyệt).");
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleCommandAsync(MatchCommand cmd)
+    {
+        if (_engine is null) return;
+        var res = _engine.Apply(cmd);
+        if (!res.Succeeded)
+        {
+            _statusIntent = MessageBarIntent.Error;
+            _statusMessage = $"[{res.ErrorCode}] {res.ErrorMessage}";
+            return;
+        }
+
+        _statusMessage = null;
+        RefreshNotation();
+        await AutosaveDraftAsync();
+    }
+
+    private async Task HandleUndoAsync()
+    {
+        if (_engine is null || !_engine.UndoLastCommand()) return;
+        _statusMessage = null;
+        RefreshNotation();
+        await AutosaveDraftAsync();
+    }
+
+    private async Task HandleRedoAsync()
+    {
+        if (_engine is null || !_engine.RedoLastCommand()) return;
+        _statusMessage = null;
+        RefreshNotation();
+        await AutosaveDraftAsync();
+    }
+
+    private async Task HandleSaveAsync()
+    {
+        if (_engine is null || _auth is null || !_auth.IsUnlocked) return;
+
+        try
+        {
+            var repo = Services.GetRequiredService<MatchRecordService>();
+            var doc = BuildDocument();
+            var (record, events) = MatchRecordMapper.ToEntities(doc, _title, Id);
+
+            if (Id.HasValue)
+            {
+                var updated = await repo.UpdateAsync(record, events, _concurrencyVersion);
+                _concurrencyVersion = updated.ConcurrencyVersion;
+            }
+            else
+            {
+                var created = await repo.CreateAsync(record, events);
+                Id = created.Id;
+                _concurrencyVersion = created.ConcurrencyVersion;
+            }
+
+            if (_storage is not null)
+            {
+                await _storage.ClearDraftAsync(DraftStorageKey);
+            }
+
+            _statusIntent = MessageBarIntent.Success;
+            _statusMessage = _loc!.Text($"Saved match {Id}.", $"Đã lưu trận {Id}.");
+        }
+        catch (Exception ex)
+        {
+            _statusIntent = MessageBarIntent.Error;
+            _statusMessage = ex.Message;
+        }
+    }
+
+    private async Task HandleDeleteAsync()
+    {
+        if (!Id.HasValue || _auth is null || !_auth.IsUnlocked) return;
+
+        var repo = Services.GetRequiredService<MatchRecordService>();
+        await repo.DeleteAsync(Id.Value);
+        Navigation.NavigateTo("/matches");
+    }
+
+    private Task HandleRevealCardAsync((PlayerId Player, int InstanceId, int CardId) args) =>
+        HandleCommandAsync(new RevealHiddenCardCommand(args.Player, args.InstanceId, args.CardId));
+
+    private async Task HandleRevealDiceAsync((PlayerId Player, IReadOnlyList<int> DieIds, DiceType ActualType) args)
+    {
+        if (_engine is null || args.DieIds.Count == 0) return;
+
+        var allOk = true;
+        foreach (var dieId in args.DieIds)
+        {
+            var res = _engine.Apply(new RevealHiddenDieCommand(args.Player, dieId, args.ActualType));
+            if (!res.Succeeded)
+            {
+                allOk = false;
+                _statusIntent = MessageBarIntent.Error;
+                _statusMessage = $"[{res.ErrorCode}] {res.ErrorMessage}";
+                break;
+            }
+        }
+
+        if (allOk)
+        {
+            _statusMessage = null;
+        }
+        RefreshNotation();
+        await AutosaveDraftAsync();
+    }
+
+    private async Task HandleNewMatchAsync()
+    {
+        if (_storage is not null)
+        {
+            await _storage.ClearDraftAsync(DraftStorageKey);
+        }
+
+        Services.GetRequiredService<MatchDraftState>().Clear();
+        Navigation.NavigateTo("/matches/new");
+    }
+
+    private async Task HandleLangChangedAsync(string lang)
+    {
+        if (_loc is null) return;
+        _loc.SetLanguage(lang);
+        await _loc.WarmCardNamesAsync(lang);
+        await AutosaveDraftAsync();
+    }
+
+    private async Task AutosaveDraftAsync()
+    {
+        if (_storage is null || _engine is null || _loc is null || Id.HasValue) return;
+        var envelope = new SavedDraftEnvelope(
+            Version: 2,
+            Title: _title,
+            Player1Name: _p1Name,
+            Player2Name: _p2Name,
+            Player1SharingCode: _p1SharingCode,
+            Player2SharingCode: _p2SharingCode,
+            Language: _loc.CurrentLang,
+            Commands: _engine.Commands.ToList(),
+            RedoCommands: _engine.RedoCommands.ToList()
+        );
+        var json = JsonSerializer.Serialize(envelope, EngineJsonDefaults.Options);
+        await _storage.SaveDraftAsync(DraftStorageKey, json);
+    }
+
+    private MatchTranscriptDocument BuildDocument() =>
+        MatchTranscriptSerializer.FromEngine(_engine!, new MatchTranscriptMetadata(
+            Title: _title,
+            Player1Name: _p1Name,
+            Player2Name: _p2Name,
+            Player1SharingCode: _p1SharingCode,
+            Player2SharingCode: _p2SharingCode
+        ));
+
+    private StartMatchCommand? StartCommand => _engine?.Commands.OfType<StartMatchCommand>().FirstOrDefault();
+
+    private void RefreshNotation()
+    {
+        if (_engine is null) return;
+        _compactNotation = BuildDocument().CompactNotation;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_storage is not null)
+        {
+            await _storage.DisposeAsync();
+        }
+    }
+}

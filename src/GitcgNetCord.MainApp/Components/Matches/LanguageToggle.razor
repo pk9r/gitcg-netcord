@@ -1,0 +1,17 @@
+@using GitcgNetCord.MainApp.Infrastructure.MatchRecorder
+
+<div class="mr-lang-toggle">
+    <FluentButton Appearance="@(CurrentLang == "en-us" ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                  OnClick="@(() => OnLanguageChanged.InvokeAsync("en-us"))">
+        EN
+    </FluentButton>
+    <FluentButton Appearance="@(CurrentLang == "vi-vn" ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                  OnClick="@(() => OnLanguageChanged.InvokeAsync("vi-vn"))">
+        VI
+    </FluentButton>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string CurrentLang { get; set; } = "en-us";
+    [Parameter] public EventCallback<string> OnLanguageChanged { get; set; }
+}

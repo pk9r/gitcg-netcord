@@ -1,0 +1,170 @@
+@page "/matches/new"
+@using GitcgEngine.Commands
+@using GitcgEngine.Model
+@using GitcgNetCord.MainApp.Components.Matches
+@using GitcgNetCord.MainApp.Configuration
+@using GitcgNetCord.MainApp.Infrastructure.MatchRecorder
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Options
+@inject IOptions<MatchRecorderOptions> Options
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+<PageTitle>New Match Draft</PageTitle>
+
+<div class="mr-page">
+    @if (!Options.Value.Enabled)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
+            Match Recorder is currently disabled (<code>MatchRecorder:Enabled = false</code>).
+        </FluentMessageBar>
+    }
+    else if (_loc is not null && _importService is not null)
+    {
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
+            <div class="mr-header">
+                <h1>@_loc.Text("New Match Setup", "Thiết lập trận đấu mới")</h1>
+                <LanguageToggle CurrentLang="@_loc.CurrentLang" OnLanguageChanged="HandleLangChangedAsync" />
+            </div>
+
+            <FluentCard>
+                <div class="mr-grid-2">
+                    <FluentTextInput Label="@_loc.Text("Title", "Tiêu đề")" @bind-Value="_title" />
+                    <FluentTextInput Label="@_loc.Text("Game Version", "Phiên bản game")" @bind-Value="_gameVersion" />
+                    <FluentTextInput Label="@_loc.Text("Player 1 Name", "Tên người chơi 1")" @bind-Value="_p1Name" />
+                    <FluentTextInput Label="@_loc.Text("Player 2 Name", "Tên người chơi 2")" @bind-Value="_p2Name" />
+                    <div>
+                        <label class="mr-label">@_loc.Text("RNG Mode", "Chế độ RNG")</label>
+                        <select class="mr-select" @bind="_rngMode">
+                            <option value="External">External (Recorded / Partial Info)</option>
+                            <option value="Simulated">Simulated (Seeded PRNG)</option>
+                        </select>
+                    </div>
+                    <FluentTextInput Label="@_loc.Text("Optional Seed (Simulated)", "Seed (tùy chọn)")" @bind-Value="_seedInput" />
+                </div>
+            </FluentCard>
+
+            <div class="mr-grid-2">
+                <DeckImportPanel @ref="_p1Panel"
+                                 Label="@_loc.Text("Player 1 Deck", "Bộ bài người chơi 1")"
+                                 ImportService="_importService"
+                                 Loc="_loc"
+                                 MaxUploadBytes="@Options.Value.MaxUploadBytes"
+                                 OnDeckImported="@(r => _p1Deck = r)" />
+                <DeckImportPanel @ref="_p2Panel"
+                                 Label="@_loc.Text("Player 2 Deck", "Bộ bài người chơi 2")"
+                                 ImportService="_importService"
+                                 Loc="_loc"
+                                 MaxUploadBytes="@Options.Value.MaxUploadBytes"
+                                 OnDeckImported="@(r => _p2Deck = r)" />
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(_error))
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_error</FluentMessageBar>
+            }
+
+            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">
+                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="StartDraftAsync" Disabled="@_isStarting">
+                    @(_isStarting
+                        ? _loc.Text("Starting...", "Đang bắt đầu...")
+                        : _loc.Text("Start Recording", "Bắt đầu ghi biên bản"))
+                </FluentButton>
+                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => Navigation.NavigateTo("/matches"))" Disabled="@_isStarting">
+                    @_loc.Text("Back", "Quay lại")
+                </FluentButton>
+            </FluentStack>
+        </FluentStack>
+    }
+</div>
+
+@code {
+    private MatchRecorderLocalization? _loc;
+    private MatchDeckImportService? _importService;
+    private MatchDraftState? _draftState;
+
+    private string _title = string.Empty;
+    private string _gameVersion = "current";
+    private string _p1Name = "Player 1";
+    private string _p2Name = "Player 2";
+    private string _rngMode = "External";
+    private string _seedInput = string.Empty;
+    private DeckImportPanel? _p1Panel;
+    private DeckImportPanel? _p2Panel;
+    private bool _isStarting;
+    private ImportedDeckResult? _p1Deck;
+    private ImportedDeckResult? _p2Deck;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Options.Value.Enabled) return;
+
+        _loc = Services.GetRequiredService<MatchRecorderLocalization>();
+        _importService = Services.GetRequiredService<MatchDeckImportService>();
+        _draftState = Services.GetRequiredService<MatchDraftState>();
+        await _loc.WarmCardNamesAsync();
+
+        var versionProvider = Services.GetRequiredService<IGameVersionProvider>();
+        _gameVersion = await versionProvider.GetDefaultGameVersionAsync();
+    }
+
+    private async Task HandleLangChangedAsync(string lang)
+    {
+        if (_loc is null) return;
+        _loc.SetLanguage(lang);
+        await _loc.WarmCardNamesAsync(lang);
+    }
+
+    private async Task StartDraftAsync()
+    {
+        if (_isStarting) return;
+
+        _error = null;
+        _isStarting = true;
+        try
+        {
+            if (_p1Panel is not null)
+            {
+                _p1Deck = await _p1Panel.EnsureImportedAsync();
+            }
+
+            if (_p2Panel is not null)
+            {
+                _p2Deck = await _p2Panel.EnsureImportedAsync();
+            }
+
+            if (_p1Deck is not { Succeeded: true } || _p2Deck is not { Succeeded: true })
+            {
+                _error = _loc!.Text("Import both Player 1 and Player 2 decks first.", "Vui lòng nhập đủ bộ bài của cả 2 người chơi.");
+                return;
+            }
+
+            var mode = Enum.TryParse<RngMode>(_rngMode, ignoreCase: true, out var parsedMode) ? parsedMode : RngMode.External;
+            ulong? seed = ulong.TryParse(_seedInput, out var s) ? s : null;
+
+            var startCmd = new StartMatchCommand(
+                GameVersion: string.IsNullOrWhiteSpace(_gameVersion) ? Options.Value.DefaultGameVersion : _gameVersion.Trim(),
+                Mode: mode,
+                P1Deck: new DeckSetup(_p1Deck.RoleCardIds, _p1Deck.ActionCardIds),
+                P2Deck: new DeckSetup(_p2Deck.RoleCardIds, _p2Deck.ActionCardIds),
+                Seed: seed,
+                InitialFirstPlayer: PlayerId.P1
+            );
+
+            _draftState!.Clear();
+            _draftState.Title = _title;
+            _draftState.Player1Name = _p1Name;
+            _draftState.Player2Name = _p2Name;
+            _draftState.Player1SharingCode = _p1Deck.SharingCode;
+            _draftState.Player2SharingCode = _p2Deck.SharingCode;
+            _draftState.PendingCommands.Add(startCmd);
+
+            Navigation.NavigateTo("/matches/record");
+        }
+        finally
+        {
+            _isStarting = false;
+        }
+    }
+}

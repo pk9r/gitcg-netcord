@@ -1,0 +1,211 @@
+@using GitcgEngine.Model
+@using GitcgNetCord.MainApp.Infrastructure.MatchRecorder
+
+<FluentCard>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
+        <div class="mr-player-header">
+            <strong>@Title (@Player.Id)</strong>
+            <span class="mr-meta">
+                @Loc.Text("Deck", "Bộ bài"): @Player.Deck.Count |
+                @Loc.Text("Hand", "Tay"): @Player.Hand.Count |
+                @Loc.Text("Discard", "Bỏ"): @Player.DiscardPile.Count
+            </span>
+        </div>
+
+        <table class="mr-table">
+            <thead>
+                <tr>
+                    <th>@Loc.Text("Slot", "Ô")</th>
+                    <th>@Loc.Text("Character", "Nhân vật")</th>
+                    <th>HP</th>
+                    <th>EN</th>
+                    <th>@Loc.Text("Aura / Status", "Ấn / Trạng thái")</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var ch in Player.Characters)
+                {
+                    var isActive = ch.SlotIndex == Player.ActiveCharacterIndex;
+                    <tr @key="ch.SlotIndex" class="@(ch.IsDefeated ? "mr-row-defeated" : isActive ? "mr-row-active" : string.Empty)">
+                        <td>@(isActive ? "★" : "") C@(ch.SlotIndex)</td>
+                        <td>@Loc.GetCardName(ch.CardId)</td>
+                        <td>@ch.Hp / @ch.MaxHp</td>
+                        <td>@ch.Energy / @ch.MaxEnergy</td>
+                        <td>
+                            @if (ch.AppliedElements.Count > 0)
+                            {
+                                <span>[@string.Join(", ", ch.AppliedElements)] </span>
+                            }
+                            @if (ch.EffectiveStatuses.Count > 0)
+                            {
+                                <span>@string.Join(", ", ch.EffectiveStatuses.Select(s => s.StatusKey))</span>
+                            }
+                            @if (ch.IsFullThisRound)
+                            {
+                                <span class="mr-badge">@Loc.Text("Full", "No")</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <div class="mr-meta">
+            <strong>@Loc.Text("Dice", "Xúc xắc") (@Player.Dice.Count):</strong>
+            <div class="mr-dice-row">
+                @for (var i = 0; i < Player.Dice.Count; i++)
+                {
+                    var idx = i;
+                    var die = Player.Dice[idx];
+                    if (die.Type == DiceType.Unknown)
+                    {
+                        <span @key="die.DieId" class="mr-die-chip mr-die-unknown" title="@($"DieId #{die.DieId}")">
+                            <span>#@(idx + 1):?</span>
+                            @if (AllowDieReveal)
+                            {
+                                <select class="mr-select mr-die-select"
+                                        value=""
+                                        @onchange="@(e => RevealDieRangeAsync(idx, e.Value?.ToString()))">
+                                    <option value="">@Loc.Text("Type...", "Hệ...")</option>
+                                    @foreach (var dt in KnownDiceTypes)
+                                    {
+                                        <option value="@dt">@dt</option>
+                                    }
+                                </select>
+                            }
+                        </span>
+                    }
+                    else
+                    {
+                        <span @key="die.DieId"
+                              class="mr-die-chip mr-die-@die.Type.ToString().ToLowerInvariant()"
+                              title="@($"DieId #{die.DieId}")">
+                            #@(idx + 1):@die.Type
+                        </span>
+                    }
+                }
+            </div>
+        </div>
+
+        <div class="mr-meta">
+            <strong>@Loc.Text("Hand", "Tay bài"):</strong>
+            @{
+                var availableOptions = AllowHandReveal
+                    ? Loc.GetAvailableDeckOptions(Player, DeckActionCardIds)
+                    : [];
+            }
+            <div class="mr-hand-grid">
+                @foreach (var card in Player.Hand)
+                {
+                    if (card.CardId.TryGetValue(out var cid))
+                    {
+                        var cardName = Loc.GetCardName(cid);
+                        var iconUrl = Loc.GetCardImageUrl(cid);
+                        <div @key="card.InstanceId" class="mr-hand-card-slot">
+                            <div class="mr-hand-card" title="@($"#{card.InstanceId}: {cardName}")">
+                                @if (!string.IsNullOrWhiteSpace(iconUrl))
+                                {
+                                    <img class="mr-hand-card-img"
+                                         src="@iconUrl"
+                                         alt="@cardName"
+                                         loading="lazy"
+                                         referrerpolicy="no-referrer" />
+                                }
+                                else
+                                {
+                                    <span class="mr-hand-card-fallback">@cardName</span>
+                                }
+                                <span class="mr-hand-card-seq">#@card.InstanceId</span>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div @key="card.InstanceId" class="mr-hand-card-slot">
+                            <div class="mr-hand-card mr-hand-card-unknown" title="@($"#{card.InstanceId}: {Loc.Text("Unknown", "Ẩn")}")">
+                                <span class="mr-hand-card-q">?</span>
+                                <span class="mr-hand-card-seq">#@card.InstanceId</span>
+                            </div>
+                            @if (AllowHandReveal && availableOptions.Count > 0)
+                            {
+                                <select class="mr-select mr-inline-select"
+                                        value=""
+                                        @onchange="@(e => RevealAsync(card.InstanceId, e.Value?.ToString()))">
+                                    <option value="">@Loc.Text("Reveal...", "Chọn lá...")</option>
+                                    @foreach (var opt in availableOptions)
+                                    {
+                                        <option value="@opt.CardId">@opt.Name@(opt.Remaining > 1 ? $" (×{opt.Remaining})" : string.Empty)</option>
+                                    }
+                                </select>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+
+        @if (Player.Summons.Count > 0 || Player.Supports.Count > 0 || Player.TeamStatuses.Count > 0)
+        {
+            <div class="mr-meta">
+                @if (Player.Summons.Count > 0)
+                {
+                    <div><strong>@Loc.Text("Summons", "Triệu hồi"):</strong> @string.Join(", ", Player.Summons.Select(s => $"{s.SummonKey}({s.Counter?.Value ?? 0})"))</div>
+                }
+                @if (Player.Supports.Count > 0)
+                {
+                    <div><strong>@Loc.Text("Supports", "Hỗ trợ"):</strong> @string.Join(", ", Player.Supports.Select(s => $"{s.SupportKey}({s.Counter?.Value ?? 0})"))</div>
+                }
+                @if (Player.TeamStatuses.Count > 0)
+                {
+                    <div><strong>@Loc.Text("Team Status", "Trạng thái đội"):</strong> @string.Join(", ", Player.TeamStatuses.Select(s => $"{s.StatusKey}({s.Counter?.Value ?? 0})"))</div>
+                }
+            </div>
+        }
+    </FluentStack>
+</FluentCard>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public PlayerState Player { get; set; } = null!;
+    [Parameter, EditorRequired] public MatchRecorderLocalization Loc { get; set; } = null!;
+    [Parameter] public IReadOnlyList<int> DeckActionCardIds { get; set; } = [];
+    [Parameter] public bool AllowHandReveal { get; set; }
+    [Parameter] public bool AllowDieReveal { get; set; }
+    [Parameter] public EventCallback<(PlayerId Player, int InstanceId, int CardId)> OnRevealCard { get; set; }
+    [Parameter] public EventCallback<(PlayerId Player, IReadOnlyList<int> DieIds, DiceType ActualType)> OnRevealDice { get; set; }
+
+    private static readonly DiceType[] KnownDiceTypes =
+    [
+        DiceType.Omni, DiceType.Cryo, DiceType.Hydro, DiceType.Pyro,
+        DiceType.Electro, DiceType.Anemo, DiceType.Geo, DiceType.Dendro
+    ];
+
+    private Task RevealAsync(int instanceId, string? rawCardId) =>
+        int.TryParse(rawCardId, out var cardId) && cardId > 0
+            ? OnRevealCard.InvokeAsync((Player.Id, instanceId, cardId))
+            : Task.CompletedTask;
+
+    private Task RevealDieRangeAsync(int index, string? rawType)
+    {
+        if (!Enum.TryParse<DiceType>(rawType, out var dt) || dt == DiceType.Unknown)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (index < 0 || index >= Player.Dice.Count)
+        {
+            return Task.CompletedTask;
+        }
+
+        var dieIds = new List<int>();
+        for (var i = index; i >= 0 && Player.Dice[i].Type == DiceType.Unknown; i--)
+        {
+            dieIds.Add(Player.Dice[i].DieId);
+        }
+
+        dieIds.Reverse();
+        return dieIds.Count == 0
+            ? Task.CompletedTask
+            : OnRevealDice.InvokeAsync((Player.Id, dieIds, dt));
+    }
+}
