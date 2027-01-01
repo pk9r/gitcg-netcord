@@ -633,7 +633,7 @@ public static class MvpCurrentPack
         }
         if (converted > 0)
         {
-            ctx.State = ctx.State.WithPlayer(p with { Dice = dice });
+            ctx.State = ctx.State.WithPlayer(p with { Dice = RuleInvariants.SortDice(p, dice, ctx.RuleProvider) });
         }
     }
 
@@ -652,7 +652,7 @@ public static class MvpCurrentPack
         }
         if (converted > 0)
         {
-            ctx.State = ctx.State.WithPlayer(p with { Dice = dice });
+            ctx.State = ctx.State.WithPlayer(p with { Dice = RuleInvariants.SortDice(p, dice, ctx.RuleProvider) });
         }
     }
 

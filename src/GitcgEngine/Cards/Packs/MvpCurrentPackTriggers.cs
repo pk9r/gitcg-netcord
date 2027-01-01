@@ -1176,7 +1176,7 @@ internal static class MvpCurrentPackTriggers
                     var die = new DieInstance(ctx.State.NextInstanceId, DiceType.Omni);
                     dice.Add(die);
                     ctx.State = ctx.State with { NextInstanceId = ctx.State.NextInstanceId + 1 };
-                    ctx.State = ctx.State.WithPlayer(ownerState with { Dice = dice });
+                    ctx.State = ctx.State.WithPlayer(ownerState with { Dice = RuleInvariants.SortDice(ownerState, dice, ctx.RuleProvider) });
                     ctx.Emit(seq => new DiceRolledEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, owner, [die], ctx.TimestampUtc));
                 }
                 else
@@ -1201,7 +1201,7 @@ internal static class MvpCurrentPackTriggers
                 var die = new DieInstance(ctx.State.NextInstanceId, DiceType.Omni);
                 dice.Add(die);
                 ctx.State = ctx.State with { NextInstanceId = ctx.State.NextInstanceId + 1 };
-                ctx.State = ctx.State.WithPlayer(p with { Dice = dice });
+                ctx.State = ctx.State.WithPlayer(p with { Dice = RuleInvariants.SortDice(p, dice, ctx.RuleProvider) });
                 ctx.Emit(seq => new DiceRolledEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, pid, [die], ctx.TimestampUtc));
             }
 

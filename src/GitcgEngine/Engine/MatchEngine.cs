@@ -551,7 +551,10 @@ public sealed class MatchEngine
             }
 
             var nextId = state.NextInstanceId;
-            var diceInstances = rolledTypes.Select(t => new DieInstance(nextId++, t)).ToArray();
+            var diceInstances = RuleInvariants.SortDice(
+                player,
+                rolledTypes.Select(t => new DieInstance(nextId++, t)).ToArray(),
+                _ruleProvider);
             state = state with { NextInstanceId = nextId };
             state = state.WithPlayer(player with
             {
@@ -559,13 +562,16 @@ public sealed class MatchEngine
                 HasRolledThisRound = true
             });
 
-            state = AppendEvent(state, emitted, seq => new DiceRolledEvent(
-                seq, commandSeq, state.Round, state.Phase, cmd.Player, diceInstances, cmd.TimestampUtc));
-
             if (state.RngMode == RngMode.Simulated)
             {
                 state = FireHook(state, TriggerHook.OnAfterDiceRoll, commandSeq, cmd.TimestampUtc, emitted, cmd.Player);
+                var afterRollPlayer = state.GetPlayer(cmd.Player);
+                diceInstances = RuleInvariants.SortDice(afterRollPlayer, afterRollPlayer.Dice, _ruleProvider);
+                state = state.WithPlayer(afterRollPlayer with { Dice = diceInstances });
             }
+
+            state = AppendEvent(state, emitted, seq => new DiceRolledEvent(
+                seq, commandSeq, state.Round, state.Phase, cmd.Player, diceInstances, cmd.TimestampUtc));
         }
         else
         {
@@ -625,7 +631,7 @@ public sealed class MatchEngine
 
             state = state.WithPlayer(player with
             {
-                Dice = dice,
+                Dice = RuleInvariants.SortDice(player, dice, _ruleProvider),
                 RerollsRemaining = player.RerollsRemaining - 1
             });
 
@@ -1094,7 +1100,12 @@ public sealed class MatchEngine
         discard.Add(card);
         dice[dieIdx] = dice[dieIdx] with { Type = toType };
 
-        state = state.WithPlayer(player with { Hand = hand, DiscardPile = discard, Dice = dice });
+        state = state.WithPlayer(player with
+        {
+            Hand = hand,
+            DiscardPile = discard,
+            Dice = RuleInvariants.SortDice(player, dice, _ruleProvider)
+        });
         state = AppendEvent(state, emitted, seq => new CardDiscardedEvent(
             seq, commandSeq, state.Round, state.Phase, cmd.Player, card.InstanceId, card.CardId, "tune", cmd.TimestampUtc));
         state = AppendEvent(state, emitted, seq => new CardTunedEvent(
@@ -1682,7 +1693,7 @@ public sealed class MatchEngine
         if (existing.Type == DiceType.Unknown)
         {
             dice[index] = existing with { Type = cmd.ActualType };
-            state = state.WithPlayer(player with { Dice = dice });
+            state = state.WithPlayer(player with { Dice = RuleInvariants.SortDice(player, dice, _ruleProvider) });
             state = AppendEvent(state, emitted, seq => new DieRevealedEvent(
                 seq, commandSeq, state.Round, state.Phase, cmd.Player, cmd.DieId, cmd.ActualType, cmd.TimestampUtc));
         }

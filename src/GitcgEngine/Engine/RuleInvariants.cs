@@ -700,6 +700,61 @@ public static class RuleInvariants
         return SetPreparedSkill(state, playerId, slotIndex, ch.PreparedSkill with { RemainingTurns = remaining });
     }
 
+    /// <summary>
+    /// Sorts dice in official GITCG / piovium order:
+    /// Omni first, Unknown last, then count descending, active character element priority,
+    /// alive teammate element priority, official element order, and DieId ascending.
+    /// </summary>
+    public static DieInstance[] SortDice(
+        PlayerState player,
+        IReadOnlyList<DieInstance> dice,
+        IMatchRuleProvider? ruleProvider = null
+    )
+    {
+        if (dice.Count <= 1)
+        {
+            return dice.Count == 0 ? [] : [dice[0]];
+        }
+
+        var counts = new Dictionary<DiceType, int>();
+        foreach (var die in dice)
+        {
+            counts[die.Type] = counts.TryGetValue(die.Type, out var c) ? c + 1 : 1;
+        }
+
+        DiceType? activeDiceType = null;
+        var teamDiceTypes = new HashSet<DiceType>();
+        if (ruleProvider is not null)
+        {
+            foreach (var ch in player.Characters)
+            {
+                if (ch.IsDefeated) continue;
+                var elem = ruleProvider.GetCharacterElement(ch.CardId);
+                if (!elem.HasValue || elem.Value is ElementType.None or ElementType.Physical) continue;
+                var dt = DicePaymentValidator.ToDiceType(elem.Value);
+                if (ch.SlotIndex == player.ActiveCharacterIndex)
+                {
+                    activeDiceType = dt;
+                }
+                else
+                {
+                    teamDiceTypes.Add(dt);
+                }
+            }
+        }
+
+        return dice
+            .OrderBy(d => d.Type == DiceType.Omni ? 0 : d.Type == DiceType.Unknown ? 2 : 1)
+            .ThenByDescending(d => d.Type is DiceType.Omni or DiceType.Unknown ? 0 : counts[d.Type])
+            .ThenBy(d =>
+                d.Type == activeDiceType ? 0
+                : teamDiceTypes.Contains(d.Type) ? 1
+                : 2)
+            .ThenBy(d => (int)d.Type)
+            .ThenBy(d => d.DieId)
+            .ToArray();
+    }
+
     private static PlayerState ResetPlayerFullness(PlayerState player) =>
         player with
         {

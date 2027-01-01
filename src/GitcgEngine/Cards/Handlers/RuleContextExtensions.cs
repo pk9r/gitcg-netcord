@@ -308,7 +308,7 @@ public static class RuleContextExtensions
         }
 
         ctx.State = ctx.State with { NextInstanceId = nextId };
-        ctx.State = ctx.State.WithPlayer(player with { Dice = dice });
+        ctx.State = ctx.State.WithPlayer(player with { Dice = RuleInvariants.SortDice(player, dice, ctx.RuleProvider) });
         ctx.Emit(seq => new DiceRolledEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, ctx.Player, added, ctx.TimestampUtc));
         if (ctx.Triggers is not null)
         {
