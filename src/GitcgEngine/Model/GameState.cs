@@ -141,6 +141,13 @@ public sealed record CharacterState(
     );
 }
 
+public sealed record EndPhaseResumeState(
+    PlayerId FirstOrder,
+    int Stage,
+    int OwnerIndex,
+    IReadOnlyList<int>? RemainingIds = null
+);
+
 public sealed record PlayerState(
     PlayerId Id,
     int ActiveCharacterIndex,
@@ -167,7 +174,8 @@ public sealed record PlayerState(
     int GamblersEarringsTriggers = 0,
     IReadOnlyList<int>? InitialDeckActionCardIds = null,
     int InitialTalentCount = 0,
-    bool CanChargedThisAction = false
+    bool CanChargedThisAction = false,
+    PlungingStatus PlungingStatus = PlungingStatus.None
 )
 {
     public IReadOnlyList<string> EffectiveUsedThisRoundKeys => UsedThisRoundKeys ?? [];
@@ -190,6 +198,8 @@ public sealed record GameState(
     PlayerState P2,
     PendingChoice? PendingChoice = null,
     PlayerId? PendingDefeatSwitchPlayer = null,
+    bool PendingTurnPassAfterDefeatSwitch = false,
+    EndPhaseResumeState? PendingEndPhaseResume = null,
     PlayerId? Winner = null,
     string? EndReason = null,
     int NextInstanceId = 1,

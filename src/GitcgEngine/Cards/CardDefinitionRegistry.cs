@@ -19,6 +19,7 @@ public sealed class CardDefinitionRegistry(string activeGameVersion = "current")
     private readonly Dictionary<int, (DiceCost Cost, Action<RuleExecutionContext, int> Handler)> _techniqueHandlers = [];
     private readonly Dictionary<int, Action<RuleExecutionContext, int>> _techniqueDepletedHandlers = [];
     private readonly Dictionary<string, Action<RuleExecutionContext, PlayerId, SummonInstance>> _summonDisposedAtZeroHandlers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Action<RuleExecutionContext, int>> _preparedSkillHandlers = new(StringComparer.Ordinal);
     private readonly Dictionary<int, Func<GameState, PlayerId, IReadOnlyList<int>?, (bool Ok, string? ErrorCode, string? ErrorMessage)>> _actionCardFilters = [];
     private readonly Dictionary<int, Func<GameState, PlayerId, int, (bool Ok, string? ErrorCode, string? ErrorMessage)>> _techniqueFilters = [];
     private readonly Dictionary<(int RoleCardId, int SkillIndex), Func<CharacterState, DiceCost?>> _skillCostOverrides = [];
@@ -146,6 +147,17 @@ public sealed class CardDefinitionRegistry(string activeGameVersion = "current")
         ArgumentException.ThrowIfNullOrWhiteSpace(summonKey);
         ArgumentNullException.ThrowIfNull(handler);
         _summonDisposedAtZeroHandlers[summonKey] = handler;
+        return this;
+    }
+
+    public CardDefinitionRegistry RegisterPreparedSkillHandler(
+        string skillKey,
+        Action<RuleExecutionContext, int> handler
+    )
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(skillKey);
+        ArgumentNullException.ThrowIfNull(handler);
+        _preparedSkillHandlers[skillKey] = handler;
         return this;
     }
 
@@ -385,6 +397,16 @@ public sealed class CardDefinitionRegistry(string activeGameVersion = "current")
         {
             handler(context, owner, summon);
         }
+    }
+
+    public bool ResolvePreparedSkill(RuleExecutionContext context, int characterSlotIndex, PreparedSkillState prepared)
+    {
+        if (prepared.SkillKey is { } key && _preparedSkillHandlers.TryGetValue(key, out var handler))
+        {
+            handler(context, characterSlotIndex);
+            return true;
+        }
+        return false;
     }
 
     public void OnMatchStarted(RuleExecutionContext context)

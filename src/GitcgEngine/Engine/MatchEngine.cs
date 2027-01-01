@@ -728,7 +728,7 @@ public sealed class MatchEngine
             state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(
                 seq, commandSeq, state.Round, GamePhase.ActionPhase, null, prev, cmd.TimestampUtc));
             state = FireHook(state, TriggerHook.OnActionPhaseStart, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
-            state = FireHook(state, TriggerHook.OnBeforeCharacterAction, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
+            state = RunTurnStartAndPreparedSkills(state, commandSeq, cmd.TimestampUtc, emitted);
         }
 
         return MatchStepResult.Success(state, emitted);
@@ -875,10 +875,24 @@ public sealed class MatchEngine
         _triggers.Fire(afterSkillCtx);
         state = afterSkillCtx.State;
 
-        if (state.Phase != GamePhase.Finished && state.PendingChoice is null && state.PendingDefeatSwitchPlayer is null)
+        // Clear PlungingStatus after any character skill completes
+        var afterPlungeOwner = state.GetPlayer(cmd.Player);
+        if (afterPlungeOwner.PlungingStatus != PlungingStatus.None)
         {
-            state = PassTurnIfOpponentActive(state, cmd.Player);
-            state = FireHook(state, TriggerHook.OnBeforeCharacterAction, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
+            state = state.WithPlayer(afterPlungeOwner with { PlungingStatus = PlungingStatus.None });
+        }
+
+        if (state.Phase != GamePhase.Finished && state.PendingChoice is null)
+        {
+            if (state.PendingDefeatSwitchPlayer is not null)
+            {
+                state = state with { PendingTurnPassAfterDefeatSwitch = true };
+            }
+            else
+            {
+                state = PassTurnIfOpponentActive(state, cmd.Player);
+                state = RunTurnStartAndPreparedSkills(state, commandSeq, cmd.TimestampUtc, emitted);
+            }
         }
 
         return MatchStepResult.Success(state, emitted);
@@ -1113,10 +1127,17 @@ public sealed class MatchEngine
         _triggers.Fire(afterPlayCtx);
         state = afterPlayCtx.State;
 
-        if (passTurn && state.Phase != GamePhase.Finished && state.PendingChoice is null && state.PendingDefeatSwitchPlayer is null)
+        if (passTurn && state.Phase != GamePhase.Finished && state.PendingChoice is null)
         {
-            state = PassTurnIfOpponentActive(state, cmd.Player);
-            state = FireHook(state, TriggerHook.OnBeforeCharacterAction, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
+            if (state.PendingDefeatSwitchPlayer is not null)
+            {
+                state = state with { PendingTurnPassAfterDefeatSwitch = true };
+            }
+            else
+            {
+                state = PassTurnIfOpponentActive(state, cmd.Player);
+                state = RunTurnStartAndPreparedSkills(state, commandSeq, cmd.TimestampUtc, emitted);
+            }
         }
         else if (state.Phase == GamePhase.ActionPhase)
         {
@@ -1174,6 +1195,15 @@ public sealed class MatchEngine
             ? DiceType.Omni
             : (targetElement.HasValue ? DicePaymentValidator.ToDiceType(targetElement.Value) : DiceType.Omni);
         var fromType = dice[dieIdx].Type;
+        if (fromType == DiceType.Omni)
+        {
+            return MatchStepResult.Failure(state, "INVALID_TUNE_DIE", "Omni dice cannot be used for Elemental Tuning.");
+        }
+
+        if (fromType != DiceType.Unknown && fromType == toType)
+        {
+            return MatchStepResult.Failure(state, "INVALID_TUNE_DIE", $"Die is already {toType} and cannot be tuned to {toType}.");
+        }
 
         hand.RemoveAt(handIdx);
         var discard = player.DiscardPile.ToList();
@@ -1247,7 +1277,18 @@ public sealed class MatchEngine
 
         player = state.GetPlayer(cmd.Player);
         var fromSlot = player.ActiveCharacterIndex;
-        state = state.WithPlayer(player with { ActiveCharacterIndex = cmd.TargetCharacterSlotIndex });
+        // Switching away cancels any prepared skill on the outgoing character and sets PlungingStatus = Ready in ActionPhase.
+        var switchChars = player.Characters.ToList();
+        if (fromSlot >= 0 && fromSlot < switchChars.Count && switchChars[fromSlot].PreparedSkill is not null)
+        {
+            switchChars[fromSlot] = switchChars[fromSlot] with { PreparedSkill = null };
+        }
+        state = state.WithPlayer(player with
+        {
+            ActiveCharacterIndex = cmd.TargetCharacterSlotIndex,
+            Characters = switchChars,
+            PlungingStatus = state.Phase == GamePhase.ActionPhase ? PlungingStatus.Ready : player.PlungingStatus
+        });
 
         // Track opponent switch count for Overloaded: Pursuing Fire / Thunderstrike
         var opp = state.GetPlayer(cmd.Player.Opponent());
@@ -1275,8 +1316,15 @@ public sealed class MatchEngine
 
         if (!switchCtx.IsFastAction && state.Phase != GamePhase.Finished)
         {
-            state = PassTurnIfOpponentActive(state, cmd.Player);
-            state = FireHook(state, TriggerHook.OnBeforeCharacterAction, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
+            if (state.PendingDefeatSwitchPlayer is not null)
+            {
+                state = state with { PendingTurnPassAfterDefeatSwitch = true };
+            }
+            else
+            {
+                state = PassTurnIfOpponentActive(state, cmd.Player);
+                state = RunTurnStartAndPreparedSkills(state, commandSeq, cmd.TimestampUtc, emitted);
+            }
         }
         else if (state.Phase == GamePhase.ActionPhase)
         {
@@ -1310,6 +1358,17 @@ public sealed class MatchEngine
 
         state = AppendEvent(state, emitted, seq => new CharacterSelectedEvent(
             seq, commandSeq, state.Round, state.Phase, cmd.Player, cmd.CharacterSlotIndex, target.CardId, "after_defeat", cmd.TimestampUtc));
+
+        if (state.PendingEndPhaseResume is not null)
+        {
+            state = ContinueEndPhase(state, commandSeq, cmd.TimestampUtc, emitted);
+        }
+        else if (state.PendingTurnPassAfterDefeatSwitch && state.Phase == GamePhase.ActionPhase)
+        {
+            state = state with { PendingTurnPassAfterDefeatSwitch = false };
+            state = PassTurnIfOpponentActive(state, state.ActivePlayer);
+            state = RunTurnStartAndPreparedSkills(state, commandSeq, cmd.TimestampUtc, emitted);
+        }
 
         return MatchStepResult.Success(state, emitted);
     }
@@ -1357,7 +1416,9 @@ public sealed class MatchEngine
                 TimestampUtc = cmd.TimestampUtc,
                 EmittedEvents = emitted,
                 Combat = _combat,
-                Triggers = _triggers
+                Triggers = _triggers,
+                Rng = _rng,
+                RuleProvider = _ruleProvider
             };
             _ruleProvider.ResolveChoice(execCtx, pending, selected);
             state = execCtx.State;
@@ -1389,6 +1450,7 @@ public sealed class MatchEngine
         if (!state.GetPlayer(cmd.Player.Opponent()).HasDeclaredRoundEnd)
         {
             state = state with { ActivePlayer = cmd.Player.Opponent() };
+            state = RunTurnStartAndPreparedSkills(state, commandSeq, cmd.TimestampUtc, emitted);
             return MatchStepResult.Success(state, emitted);
         }
 
@@ -1402,36 +1464,130 @@ public sealed class MatchEngine
             seq, commandSeq, state.Round, GamePhase.EndPhase, null, prevPhase, cmd.TimestampUtc));
 
         state = FireHook(state, TriggerHook.OnEndPhase, commandSeq, cmd.TimestampUtc, emitted, firstOrder);
-
-        // Execute summons in slot order (first player next round, then opponent)
-        state = ExecuteSummonsEndPhase(state, firstOrder, commandSeq, cmd.TimestampUtc, emitted);
         if (state.Phase == GamePhase.Finished)
         {
             return MatchStepResult.Success(state, emitted);
         }
 
-        state = ExecuteSummonsEndPhase(state, firstOrder.Opponent(), commandSeq, cmd.TimestampUtc, emitted);
-        if (state.Phase == GamePhase.Finished)
+        state = state with { PendingEndPhaseResume = new EndPhaseResumeState(firstOrder, Stage: 0, OwnerIndex: 0, RemainingIds: null) };
+        if (state.PendingDefeatSwitchPlayer is not null)
         {
             return MatchStepResult.Success(state, emitted);
         }
 
-        // Electric Shock cards in hand
-        state = ResolveElectricShockEndPhase(state, firstOrder, commandSeq, cmd.TimestampUtc, emitted);
-        if (state.Phase == GamePhase.Finished) return MatchStepResult.Success(state, emitted);
-        state = ResolveElectricShockEndPhase(state, firstOrder.Opponent(), commandSeq, cmd.TimestampUtc, emitted);
-        if (state.Phase == GamePhase.Finished) return MatchStepResult.Success(state, emitted);
+        state = ContinueEndPhase(state, commandSeq, cmd.TimestampUtc, emitted);
+        return MatchStepResult.Success(state, emitted);
+    }
 
-        // Draw 2 cards BEFORE onRoundEnd tick/reset (matches piovium endPhase ordering)
-        state = DrawCards(state, firstOrder, GameConstants.EndRoundDrawCount, commandSeq, cmd.TimestampUtc, emitted);
-        state = DrawCards(state, firstOrder.Opponent(), GameConstants.EndRoundDrawCount, commandSeq, cmd.TimestampUtc, emitted);
+    private GameState ContinueEndPhase(
+        GameState state,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted
+    )
+    {
+        var resume = state.PendingEndPhaseResume;
+        if (resume is null || state.Phase == GamePhase.Finished)
+        {
+            return state with { PendingEndPhaseResume = null };
+        }
 
-        // Tick DurationRounds statuses (incl. removing frozen) and reset Fullness
-        state = TickEndPhaseStatuses(state, PlayerId.P1, commandSeq, cmd.TimestampUtc, emitted);
-        state = TickEndPhaseStatuses(state, PlayerId.P2, commandSeq, cmd.TimestampUtc, emitted);
+        var firstOrder = resume.FirstOrder;
+        var stage = resume.Stage;
+        var ownerIdx = resume.OwnerIndex;
+        var remainingIds = resume.RemainingIds;
+
+        // Stage 0: Summons (firstOrder then opponent)
+        while (stage == 0 && ownerIdx < 2)
+        {
+            var owner = ownerIdx == 0 ? firstOrder : firstOrder.Opponent();
+            var ids = remainingIds ?? state.GetPlayer(owner).Summons.Select(s => s.InstanceId).ToArray();
+            for (var i = 0; i < ids.Count; i++)
+            {
+                if (state.Phase == GamePhase.Finished)
+                {
+                    return state with { PendingEndPhaseResume = null };
+                }
+
+                state = ExecuteSingleSummonEndPhase(state, owner, ids[i], commandSeq, timestampUtc, emitted);
+                if (state.Phase == GamePhase.Finished)
+                {
+                    return state with { PendingEndPhaseResume = null };
+                }
+
+                if (state.PendingDefeatSwitchPlayer is not null)
+                {
+                    var rest = ids.Skip(i + 1).ToArray();
+                    return rest.Length > 0
+                        ? state with { PendingEndPhaseResume = new EndPhaseResumeState(firstOrder, 0, ownerIdx, rest) }
+                        : state with { PendingEndPhaseResume = new EndPhaseResumeState(firstOrder, ownerIdx == 0 ? 0 : 1, ownerIdx == 0 ? 1 : 0, null) };
+                }
+            }
+
+            ownerIdx++;
+            remainingIds = null;
+        }
+
+        if (stage == 0)
+        {
+            stage = 1;
+            ownerIdx = 0;
+            remainingIds = null;
+        }
+
+        // Stage 1: Electric Shock cards in hand (firstOrder then opponent)
+        while (stage == 1 && ownerIdx < 2)
+        {
+            var owner = ownerIdx == 0 ? firstOrder : firstOrder.Opponent();
+            var ids = remainingIds ?? state.GetPlayer(owner).Hand.Where(c => c.ElectricShockStacks > 0).Select(c => c.InstanceId).ToArray();
+            for (var i = 0; i < ids.Count; i++)
+            {
+                if (state.Phase == GamePhase.Finished)
+                {
+                    return state with { PendingEndPhaseResume = null };
+                }
+
+                var card = state.GetPlayer(owner).Hand.FirstOrDefault(c => c.InstanceId == ids[i]);
+                if (card is null || card.ElectricShockStacks <= 0) continue;
+                var targetSlot = RuleInvariants.FindHighestHpAliveSlot(state.GetPlayer(owner));
+                if (targetSlot < 0) break;
+
+                state = _combat.DealDamage(
+                    state,
+                    new DamageRequest(owner.Opponent(), owner, targetSlot, ElementType.Physical, card.ElectricShockStacks, IsPiercing: true, AllowBonusModifiers: false),
+                    _triggers,
+                    commandSeq,
+                    timestampUtc,
+                    emitted
+                );
+
+                if (state.Phase == GamePhase.Finished)
+                {
+                    return state with { PendingEndPhaseResume = null };
+                }
+
+                if (state.PendingDefeatSwitchPlayer is not null)
+                {
+                    var rest = ids.Skip(i + 1).ToArray();
+                    return rest.Length > 0
+                        ? state with { PendingEndPhaseResume = new EndPhaseResumeState(firstOrder, 1, ownerIdx, rest) }
+                        : state with { PendingEndPhaseResume = new EndPhaseResumeState(firstOrder, ownerIdx == 0 ? 1 : 2, ownerIdx == 0 ? 1 : 0, null) };
+                }
+            }
+
+            ownerIdx++;
+            remainingIds = null;
+        }
+
+        // Stage 2: Draw 2, tick durations, reset fullness & plunging status, enforce MaxRounds, start next round
+        state = state with { PendingEndPhaseResume = null };
+        state = DrawCards(state, firstOrder, GameConstants.EndRoundDrawCount, commandSeq, timestampUtc, emitted);
+        state = DrawCards(state, firstOrder.Opponent(), GameConstants.EndRoundDrawCount, commandSeq, timestampUtc, emitted);
+
+        state = TickEndPhaseStatuses(state, PlayerId.P1, commandSeq, timestampUtc, emitted);
+        state = TickEndPhaseStatuses(state, PlayerId.P2, commandSeq, timestampUtc, emitted);
         state = RuleInvariants.ResetAllFullness(state);
 
-        // Enforce MaxRounds = 15 at the end of Round 15
         if (state.Round >= GameConstants.MaxRounds)
         {
             var endPrev = state.Phase;
@@ -1441,12 +1597,11 @@ public sealed class MatchEngine
                 Winner = null,
                 EndReason = "max_rounds"
             };
-            state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(seq, commandSeq, state.Round, GamePhase.Finished, null, endPrev, cmd.TimestampUtc));
-            state = AppendEvent(state, emitted, seq => new MatchEndedEvent(seq, commandSeq, state.Round, GamePhase.Finished, null, null, "max_rounds", cmd.TimestampUtc));
-            return MatchStepResult.Success(state, emitted);
+            state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(seq, commandSeq, state.Round, GamePhase.Finished, null, endPrev, timestampUtc));
+            state = AppendEvent(state, emitted, seq => new MatchEndedEvent(seq, commandSeq, state.Round, GamePhase.Finished, null, null, "max_rounds", timestampUtc));
+            return state;
         }
 
-        // Start next round
         var nextRound = state.Round + 1;
         state = state with
         {
@@ -1463,7 +1618,8 @@ public sealed class MatchEngine
             RerollsRemaining = GameConstants.DefaultRerollsPerRollPhase,
             Dice = [],
             UsedThisRoundKeys = [],
-            CardsPlayedThisRound = 0
+            CardsPlayedThisRound = 0,
+            PlungingStatus = PlungingStatus.None
         });
         state = state.WithPlayer(state.P2 with
         {
@@ -1472,49 +1628,89 @@ public sealed class MatchEngine
             RerollsRemaining = GameConstants.DefaultRerollsPerRollPhase,
             Dice = [],
             UsedThisRoundKeys = [],
-            CardsPlayedThisRound = 0
+            CardsPlayedThisRound = 0,
+            PlungingStatus = PlungingStatus.None
         });
 
-        state = AppendEvent(state, emitted, seq => new RoundStartedEvent(seq, commandSeq, nextRound, GamePhase.RollPhase, null, firstOrder, cmd.TimestampUtc));
-        state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(seq, commandSeq, nextRound, GamePhase.RollPhase, null, GamePhase.EndPhase, cmd.TimestampUtc));
-        state = FireHook(state, TriggerHook.OnRoundStart, commandSeq, cmd.TimestampUtc, emitted, firstOrder);
+        state = AppendEvent(state, emitted, seq => new RoundStartedEvent(seq, commandSeq, nextRound, GamePhase.RollPhase, null, firstOrder, timestampUtc));
+        state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(seq, commandSeq, nextRound, GamePhase.RollPhase, null, GamePhase.EndPhase, timestampUtc));
+        state = FireHook(state, TriggerHook.OnRoundStart, commandSeq, timestampUtc, emitted, firstOrder);
 
-        return MatchStepResult.Success(state, emitted);
+        return state;
     }
 
-    private GameState ExecuteSummonsEndPhase(
+    private GameState ExecuteSingleSummonEndPhase(
         GameState state,
         PlayerId owner,
+        int summonInstanceId,
         int commandSeq,
         DateTimeOffset? timestampUtc,
         List<MatchEvent> emitted
     )
     {
-        var snapshot = state.GetPlayer(owner).Summons.ToArray();
-        foreach (var summon in snapshot)
+        var summon = state.GetPlayer(owner).Summons.FirstOrDefault(s => s.InstanceId == summonInstanceId);
+        if (summon is null)
         {
-            if (state.Phase == GamePhase.Finished)
-            {
-                break;
-            }
+            return state;
+        }
 
-            if (string.Equals(summon.SummonKey, CoreStatusKeys.BurningFlame, StringComparison.Ordinal))
+        if (string.Equals(summon.SummonKey, CoreStatusKeys.BurningFlame, StringComparison.Ordinal))
+        {
+            var opponent = owner.Opponent();
+            var oppActive = state.GetPlayer(opponent).ActiveCharacterIndex;
+            state = _combat.DealDamage(
+                state,
+                new DamageRequest(owner, opponent, oppActive, ElementType.Pyro, 1, IsPiercing: false, SourceCardId: summon.SourceCardId, IsSummonDamage: true),
+                _triggers,
+                commandSeq,
+                timestampUtc,
+                emitted,
+                ruleProvider: _ruleProvider
+            );
+        }
+        else if (_ruleProvider is not null)
+        {
+            var execCtx = new RuleExecutionContext
             {
-                var opponent = owner.Opponent();
-                var oppActive = state.GetPlayer(opponent).ActiveCharacterIndex;
-                state = _combat.DealDamage(
-                    state,
-                    new DamageRequest(owner, opponent, oppActive, ElementType.Pyro, 1, IsPiercing: false, SourceCardId: summon.SourceCardId, IsSummonDamage: true),
-                    _triggers,
-                    commandSeq,
-                    timestampUtc,
-                    emitted,
-                    ruleProvider: _ruleProvider
-                );
-            }
-            else if (_ruleProvider is not null)
+                State = state,
+                Player = owner,
+                CommandSeq = commandSeq,
+                TimestampUtc = timestampUtc,
+                EmittedEvents = emitted,
+                Combat = _combat,
+                Triggers = _triggers,
+                SourceCardId = summon.SourceCardId,
+                Rng = _rng,
+                RuleProvider = _ruleProvider
+            };
+            _ruleProvider.ExecuteSummonEndPhase(execCtx, owner, summon);
+            state = execCtx.State;
+        }
+
+        // Decrement Usage counter and remove when depleted
+        var player = state.GetPlayer(owner);
+        var summons = player.Summons.ToList();
+        var idx = summons.FindIndex(s => s.InstanceId == summon.InstanceId);
+        if (idx < 0)
+        {
+            return state;
+        }
+
+        var current = summons[idx];
+        var nextCounter = RuleInvariants.DecrementCounter(current.Counter, CounterKind.Usage, 1);
+        if (nextCounter is null && current.Counter?.Kind == CounterKind.Usage)
+        {
+            summons.RemoveAt(idx);
+            state = state.WithPlayer(player with
             {
-                var execCtx = new RuleExecutionContext
+                Summons = summons,
+                DiscardedSummonsCount = player.DiscardedSummonsCount + 1
+            });
+            state = AppendEvent(state, emitted, seq => new SummonChangedEvent(
+                seq, commandSeq, state.Round, state.Phase, owner, "removed", current with { Counter = current.Counter with { Value = 0 } }, timestampUtc));
+            if (_ruleProvider is not null)
+            {
+                var disposeCtx = new RuleExecutionContext
                 {
                     State = state,
                     Player = owner,
@@ -1523,89 +1719,21 @@ public sealed class MatchEngine
                     EmittedEvents = emitted,
                     Combat = _combat,
                     Triggers = _triggers,
-                    SourceCardId = summon.SourceCardId,
+                    SourceCardId = current.SourceCardId,
                     Rng = _rng,
                     RuleProvider = _ruleProvider
                 };
-                _ruleProvider.ExecuteSummonEndPhase(execCtx, owner, summon);
-                state = execCtx.State;
-            }
-
-            // Decrement Usage counter and remove when depleted
-            var player = state.GetPlayer(owner);
-            var summons = player.Summons.ToList();
-            var idx = summons.FindIndex(s => s.InstanceId == summon.InstanceId);
-            if (idx < 0)
-            {
-                continue;
-            }
-
-            var current = summons[idx];
-            var nextCounter = RuleInvariants.DecrementCounter(current.Counter, CounterKind.Usage, 1);
-            if (nextCounter is null && current.Counter?.Kind == CounterKind.Usage)
-            {
-                summons.RemoveAt(idx);
-                state = state.WithPlayer(player with
-                {
-                    Summons = summons,
-                    DiscardedSummonsCount = player.DiscardedSummonsCount + 1
-                });
-                state = AppendEvent(state, emitted, seq => new SummonChangedEvent(
-                    seq, commandSeq, state.Round, state.Phase, owner, "removed", current with { Counter = current.Counter with { Value = 0 } }, timestampUtc));
-                if (_ruleProvider is not null)
-                {
-                    var disposeCtx = new RuleExecutionContext
-                    {
-                        State = state,
-                        Player = owner,
-                        CommandSeq = commandSeq,
-                        TimestampUtc = timestampUtc,
-                        EmittedEvents = emitted,
-                        Combat = _combat,
-                        Triggers = _triggers,
-                        SourceCardId = current.SourceCardId,
-                        Rng = _rng,
-                        RuleProvider = _ruleProvider
-                    };
-                    _ruleProvider.OnSummonDisposedAtZeroUsage(disposeCtx, owner, current with { Counter = current.Counter with { Value = 0 } });
-                    state = disposeCtx.State;
-                }
-            }
-            else if (nextCounter != current.Counter)
-            {
-                var updated = current with { Counter = nextCounter };
-                summons[idx] = updated;
-                state = state.WithPlayer(player with { Summons = summons });
-                state = AppendEvent(state, emitted, seq => new SummonChangedEvent(
-                    seq, commandSeq, state.Round, state.Phase, owner, "updated", updated, timestampUtc));
+                _ruleProvider.OnSummonDisposedAtZeroUsage(disposeCtx, owner, current with { Counter = current.Counter with { Value = 0 } });
+                state = disposeCtx.State;
             }
         }
-
-        return state;
-    }
-
-    private GameState ResolveElectricShockEndPhase(
-        GameState state,
-        PlayerId playerId,
-        int commandSeq,
-        DateTimeOffset? timestampUtc,
-        List<MatchEvent> emitted
-    )
-    {
-        var shockedCards = state.GetPlayer(playerId).Hand.Where(c => c.ElectricShockStacks > 0).ToArray();
-        foreach (var card in shockedCards)
+        else if (nextCounter != current.Counter)
         {
-            if (state.Phase == GamePhase.Finished) break;
-            var targetSlot = RuleInvariants.FindHighestHpAliveSlot(state.GetPlayer(playerId));
-            if (targetSlot < 0) break;
-            state = _combat.DealDamage(
-                state,
-                new DamageRequest(playerId.Opponent(), playerId, targetSlot, ElementType.Physical, card.ElectricShockStacks, IsPiercing: true, AllowBonusModifiers: false),
-                _triggers,
-                commandSeq,
-                timestampUtc,
-                emitted
-            );
+            var updated = current with { Counter = nextCounter };
+            summons[idx] = updated;
+            state = state.WithPlayer(player with { Summons = summons });
+            state = AppendEvent(state, emitted, seq => new SummonChangedEvent(
+                seq, commandSeq, state.Round, state.Phase, owner, "updated", updated, timestampUtc));
         }
 
         return state;
@@ -1922,10 +2050,17 @@ public sealed class MatchEngine
             state = depCtx.State;
         }
 
-        if (!execCtx.ForceFastAction && state.Phase != GamePhase.Finished && state.PendingChoice is null && state.PendingDefeatSwitchPlayer is null)
+        if (!execCtx.ForceFastAction && state.Phase != GamePhase.Finished && state.PendingChoice is null)
         {
-            state = PassTurnIfOpponentActive(state, cmd.Player);
-            state = FireHook(state, TriggerHook.OnBeforeCharacterAction, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
+            if (state.PendingDefeatSwitchPlayer is not null)
+            {
+                state = state with { PendingTurnPassAfterDefeatSwitch = true };
+            }
+            else
+            {
+                state = PassTurnIfOpponentActive(state, cmd.Player);
+                state = RunTurnStartAndPreparedSkills(state, commandSeq, cmd.TimestampUtc, emitted);
+            }
         }
         else if (state.Phase == GamePhase.ActionPhase)
         {
@@ -2068,6 +2203,97 @@ public sealed class MatchEngine
     {
         var p = state.GetPlayer(playerId);
         return state.WithPlayer(p with { CanChargedThisAction = p.Dice.Count % 2 == 0 });
+    }
+
+    private GameState RunTurnStartAndPreparedSkills(
+        GameState state,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted
+    )
+    {
+        for (var guard = 0; guard < 8 && state.Phase == GamePhase.ActionPhase && state.PendingChoice is null && state.PendingDefeatSwitchPlayer is null; guard++)
+        {
+            var current = state.ActivePlayer;
+            var player = state.GetPlayer(current);
+            if (player.HasDeclaredRoundEnd)
+            {
+                break;
+            }
+
+            state = FireHook(state, TriggerHook.OnBeforeCharacterAction, commandSeq, timestampUtc, emitted, current);
+            if (state.Phase != GamePhase.ActionPhase || state.PendingChoice is not null || state.PendingDefeatSwitchPlayer is not null)
+            {
+                break;
+            }
+
+            player = state.GetPlayer(current);
+            var activeSlot = player.ActiveCharacterIndex;
+            if (activeSlot < 0 || activeSlot >= player.Characters.Count)
+            {
+                break;
+            }
+
+            var activeChar = player.Characters[activeSlot];
+            if (activeChar.PreparedSkill is null)
+            {
+                break;
+            }
+
+            // Frozen cancels prepared skill on turn start
+            if (RuleInvariants.IsCharacterFrozen(activeChar))
+            {
+                state = RuleInvariants.SetPreparedSkill(state, current, activeSlot, null);
+                break;
+            }
+
+            state = RuleInvariants.TickPreparedSkill(state, current, activeSlot, out var ready, out var triggered);
+            if (!ready || triggered is null)
+            {
+                break;
+            }
+
+            if (_ruleProvider is not null)
+            {
+                var execCtx = new RuleExecutionContext
+                {
+                    State = state,
+                    Player = current,
+                    CommandSeq = commandSeq,
+                    TimestampUtc = timestampUtc,
+                    EmittedEvents = emitted,
+                    Combat = _combat,
+                    Triggers = _triggers,
+                    SourceCardId = triggered.CharacterCardId,
+                    Rng = _rng,
+                    RuleProvider = _ruleProvider
+                };
+                _ruleProvider.ResolvePreparedSkill(execCtx, activeSlot, triggered);
+                state = execCtx.State;
+            }
+
+            if (state.Phase == GamePhase.Finished || state.PendingChoice is not null)
+            {
+                break;
+            }
+
+            if (state.PendingDefeatSwitchPlayer is not null)
+            {
+                state = state with { PendingTurnPassAfterDefeatSwitch = true };
+                break;
+            }
+
+            var next = PassTurnIfOpponentActive(state, current);
+            if (next.ActivePlayer == current)
+            {
+                state = next;
+                break;
+            }
+
+            state = next;
+        }
+
+        return state;
     }
 
     private GameState FireHook(

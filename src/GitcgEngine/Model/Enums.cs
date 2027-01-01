@@ -95,6 +95,12 @@ public enum RngMode
     External
 }
 
+public enum PlungingStatus
+{
+    None,
+    Ready
+}
+
 public enum ChoiceKind
 {
     None,

@@ -878,6 +878,14 @@ internal static class MvpCurrentPackTriggers
                 }
 
                 p = ctx.State.GetPlayer(pid);
+                if (MvpCurrentPack.TryDecrementTeamStatus(ctx, pid, MvpCurrentPack.FlamestriderFullThrottleInEffectStatus, 1))
+                {
+                    var execFt = CreateExec(ctx, pid);
+                    execFt.GenerateDice(DiceType.Omni, DiceType.Omni);
+                    ctx.State = execFt.State;
+                }
+
+                p = ctx.State.GetPlayer(pid);
                 if (p.TeamStatuses.Any(s => s.StatusKey == "the_other_side_of_the_frostmoon"))
                 {
                     MvpCurrentPack.ApplyCostReductionToRandomHandCard(ctx.State, pid, 1, ctx.Rng, out var updated, ctx.RuleProvider);
@@ -1193,14 +1201,16 @@ internal static class MvpCurrentPackTriggers
                 var ownerState = ctx.State.GetPlayer(owner);
                 if (!ownerState.HasDeclaredRoundEnd)
                 {
-                    var exec = CreateExec(ctx, owner);
-                    // Avoid infinite mutual recursion by adding die directly without re-firing OnDiceGenerated
-                    var dice = ownerState.Dice.ToList();
-                    var die = new DieInstance(ctx.State.NextInstanceId, DiceType.Omni);
-                    dice.Add(die);
-                    ctx.State = ctx.State with { NextInstanceId = ctx.State.NextInstanceId + 1 };
-                    ctx.State = ctx.State.WithPlayer(ownerState with { Dice = RuleInvariants.SortDice(ownerState, dice, ctx.RuleProvider) });
-                    ctx.Emit(seq => new DiceRolledEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, owner, [die], ctx.TimestampUtc));
+                    if (ownerState.Dice.Count < GameConstants.MaxDice)
+                    {
+                        // Avoid infinite mutual recursion by adding die directly without re-firing OnDiceGenerated
+                        var dice = ownerState.Dice.ToList();
+                        var die = new DieInstance(ctx.State.NextInstanceId, DiceType.Omni);
+                        dice.Add(die);
+                        ctx.State = ctx.State with { NextInstanceId = ctx.State.NextInstanceId + 1 };
+                        ctx.State = ctx.State.WithPlayer(ownerState with { Dice = RuleInvariants.SortDice(ownerState, dice, ctx.RuleProvider) });
+                        ctx.Emit(seq => new DiceRolledEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, owner, [die], ctx.TimestampUtc));
+                    }
                 }
                 else
                 {
@@ -1220,12 +1230,15 @@ internal static class MvpCurrentPackTriggers
             if (ctx.DiscardReason == "equipment_replaced" && MvpCurrentPack.TryDecrementTeamStatus(ctx, pid, MvpCurrentPack.BoarPrincessStatus, 1))
             {
                 var p = ctx.State.GetPlayer(pid);
-                var dice = p.Dice.ToList();
-                var die = new DieInstance(ctx.State.NextInstanceId, DiceType.Omni);
-                dice.Add(die);
-                ctx.State = ctx.State with { NextInstanceId = ctx.State.NextInstanceId + 1 };
-                ctx.State = ctx.State.WithPlayer(p with { Dice = RuleInvariants.SortDice(p, dice, ctx.RuleProvider) });
-                ctx.Emit(seq => new DiceRolledEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, pid, [die], ctx.TimestampUtc));
+                if (p.Dice.Count < GameConstants.MaxDice)
+                {
+                    var dice = p.Dice.ToList();
+                    var die = new DieInstance(ctx.State.NextInstanceId, DiceType.Omni);
+                    dice.Add(die);
+                    ctx.State = ctx.State with { NextInstanceId = ctx.State.NextInstanceId + 1 };
+                    ctx.State = ctx.State.WithPlayer(p with { Dice = RuleInvariants.SortDice(p, dice, ctx.RuleProvider) });
+                    ctx.Emit(seq => new DiceRolledEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, pid, [die], ctx.TimestampUtc));
+                }
             }
 
             if (ctx.DiscardedCard is { } disc && disc.CardId.TryGetValue(out var cid))

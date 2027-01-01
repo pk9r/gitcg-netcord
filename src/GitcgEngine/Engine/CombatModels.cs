@@ -136,6 +136,8 @@ public interface IMatchRuleProvider
 
     void OnSummonDisposedAtZeroUsage(RuleExecutionContext context, PlayerId owner, SummonInstance summon) { }
 
+    bool ResolvePreparedSkill(RuleExecutionContext context, int characterSlotIndex, PreparedSkillState prepared) => false;
+
     void ResolveTechnique(RuleExecutionContext context, int characterSlotIndex, int techniqueCardId) { }
 
     void OnMatchStarted(RuleExecutionContext context) { }

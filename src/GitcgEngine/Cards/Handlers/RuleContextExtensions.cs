@@ -281,13 +281,20 @@ public static class RuleContextExtensions
         }
 
         var player = ctx.State.GetPlayer(ctx.Player);
+        var availableSlots = GameConstants.MaxDice - player.Dice.Count;
+        if (availableSlots <= 0)
+        {
+            return ctx;
+        }
+
+        var toAddCount = Math.Min(diceTypes.Length, availableSlots);
         var dice = player.Dice.ToList();
         var nextId = ctx.State.NextInstanceId;
-        var added = new List<DieInstance>(diceTypes.Length);
+        var added = new List<DieInstance>(toAddCount);
 
-        foreach (var type in diceTypes)
+        for (var i = 0; i < toAddCount; i++)
         {
-            var die = new DieInstance(nextId++, type);
+            var die = new DieInstance(nextId++, diceTypes[i]);
             dice.Add(die);
             added.Add(die);
         }

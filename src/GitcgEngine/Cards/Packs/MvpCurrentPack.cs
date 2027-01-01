@@ -49,6 +49,7 @@ public static class MvpCurrentPack
     public const string LunarDomainStatus = "lunar_domain";
     public const string PropSurplusStatus = "prop_surplus";
     public const string NightsoulBlessingStatus = "nightsoul_blessing";
+    public const string FlamestriderFullThrottleInEffectStatus = "flamestrider_full_throttle_in_effect";
     public const string CrucibleOfDeathAndLifeStatus = "crucible_of_death_and_life";
     public const string AllFireArmamentsStatus = "all_fire_armaments";
     public const string TheWolfWithinStatus = "the_wolf_within";
@@ -382,12 +383,21 @@ public static class MvpCurrentPack
         r.RegisterTechniqueHandler(313001, DiceCost.Any(2), (ctx, _) =>
             ctx.DealDamageToOpponentActive(ElementType.Physical, 2, sourceCardId: 313001));
 
-        // 113156 - Flamestrider: Full Throttle -> cost 2 Void, consume 1 Nightsoul, prepare 2 Omni Dice; draw 4 at 0 usage
+        // 113156 - Flamestrider: Full Throttle -> cost 2 Void, requires Nightsoul, consume 1 Nightsoul, prepare 2 Omni Dice at next Action Phase; draw 4 at 0 usage
+        r.RegisterTechniqueFilter(FlamestriderFullThrottleCardId, (state, playerId, slot) =>
+        {
+            var hasNs = state.GetPlayer(playerId).Characters[slot].EffectiveStatuses.Any(s => s.StatusKey == NightsoulBlessingStatus);
+            return hasNs
+                ? (true, null, null)
+                : (false, "NIGHTSOUL_REQUIRED", "Full Throttle requires Nightsoul's Blessing.");
+        });
         r.RegisterTechniqueHandler(FlamestriderFullThrottleCardId, DiceCost.Any(2), (ctx, slot) =>
         {
             ConsumeNightsoulPoint(ctx, ctx.Player, slot);
             ctx.PrepareSkill(slot, 0, 1, "flamestrider_full_throttle");
         });
+        r.RegisterPreparedSkillHandler("flamestrider_full_throttle", (ctx, _) =>
+            ctx.AddTeamStatus(FlamestriderFullThrottleInEffectStatus, new CounterState(CounterKind.Usage, 1), maxValue: 1, addValue: false));
         r.RegisterTechniqueDepletedHandler(FlamestriderFullThrottleCardId, (ctx, _) =>
             ctx.DrawCards(4));
 
