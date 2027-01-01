@@ -368,14 +368,11 @@ public static class MvpCurrentPack
             }
         });
 
-        // Silver Capybara disposed at 0 usage deals ferocity (EffectValue) Physical DMG
+        // Silver Capybara disposed at 0 usage deals ferocity (EffectValue) Physical DMG (even at 0, matching piovium so bonuses/shatter/log events apply)
         r.RegisterSummonDisposedAtZeroUsage(SilverCapybaraSummon, (ctx, owner, summon) =>
         {
             var ferocity = summon.EffectValue ?? 0;
-            if (ferocity > 0)
-            {
-                DealSummonDamageToOppActive(ctx, owner, ElementType.Physical, ferocity, SilverCapybaraCardId);
-            }
+            DealSummonDamageToOppActive(ctx, owner, ElementType.Physical, ferocity, SilverCapybaraCardId);
         });
     }
 

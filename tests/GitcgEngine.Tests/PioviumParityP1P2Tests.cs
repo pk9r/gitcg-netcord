@@ -279,4 +279,28 @@ public sealed class PioviumParityP1P2Tests
         Assert.DoesNotContain(e2.State.P1.Summons, s => s.SummonKey == MvpCurrentPack.SilverCapybaraSummon);
         Assert.Equal(p2HpBefore - 2, e2.State.P2.Characters[0].Hp);
     }
+
+    [Fact]
+    public void SilverCapybara_AtZeroFerocity_StillDealsZeroPhysicalDamageOnDisposal()
+    {
+        var registry = MvpCurrentPack.CreateRegistry();
+        var e = CreateEngine([1614, 1612, 1217], [1310, 1408, 2306], [MvpCurrentPack.SilverCapybaraCardId], [DiceType.Geo], registry);
+        Assert.True(e.Apply(new PlayCardCommand(PlayerId.P1, 1, [])).Succeeded);
+
+        // Set Silver Capybara to Usage 1, ferocity 0, and remove Linnea's SummonDmgIncreaseStatus so raw 0 DMG is verified
+        var p1Summons = e.State.P1.Summons.Select(s => s with { Counter = new CounterState(CounterKind.Usage, 1), EffectValue = 0 }).ToArray();
+        var p1Statuses = e.State.P1.TeamStatuses.Where(s => s.StatusKey != MvpCurrentPack.SummonDmgIncreaseStatus).ToArray();
+        var e2 = new MatchEngine(e.State.WithPlayer(e.State.P1 with { Summons = p1Summons, TeamStatuses = p1Statuses }), ruleProvider: registry);
+
+        Assert.True(e2.Apply(new DeclareEndRoundCommand(PlayerId.P1)).Succeeded);
+        var res = e2.Apply(new DeclareEndRoundCommand(PlayerId.P2));
+        Assert.True(res.Succeeded);
+        Assert.DoesNotContain(e2.State.P1.Summons, s => s.SummonKey == MvpCurrentPack.SilverCapybaraSummon);
+        Assert.Contains(res.EmittedEvents.OfType<DamageCalculatedEvent>(), d =>
+            d.PlayerSide == PlayerId.P1 &&
+            d.TargetPlayer == PlayerId.P2 &&
+            d.Element == ElementType.Physical &&
+            d.BaseDamage == 0 &&
+            d.FinalDamage == 0);
+    }
 }
