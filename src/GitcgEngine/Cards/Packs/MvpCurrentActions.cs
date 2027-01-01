@@ -6,7 +6,8 @@ using GitcgEngine.Model;
 namespace GitcgEngine.Cards.Packs;
 
 /// <summary>
-/// Full clean-room action handlers for all 50 MVP action cards plus generated/virtual token cards,
+/// Action handlers for the current card pack plus generated/virtual token cards.
+/// Rules derived from HoYoLAB live data and piovium/genius-invokation (AGPL-3.0-or-later).
 /// faithfully matching official HoYoLAB Wiki wording.
 /// </summary>
 internal static class MvpCurrentActions
@@ -56,6 +57,28 @@ internal static class MvpCurrentActions
                 var spec = r.GetSkill(1517, 1);
                 spec?.Resolve?.Invoke(ctx);
             }
+        }));
+
+        // 212111 - "Hear Me — Let Us Raise the Chalice of Love!" (Furina Talent, 3 Hydro, Combat Action)
+        // Ported from piovium/genius-invokation characters/hydro/furina.gts (AGPL-3.0-or-later)
+        r.RegisterActionHandler(MvpCurrentPack.Version, 212111, new DelegateActionCardRuleHandler(ctx =>
+        {
+            var p = ctx.State.GetPlayer(ctx.Player);
+            var activeSlot = p.ActiveCharacterIndex;
+            if (activeSlot < 0 || activeSlot >= p.Characters.Count || p.Characters[activeSlot].CardId is not (1211 or 1212))
+            {
+                return;
+            }
+
+            var furinaId = p.Characters[activeSlot].CardId;
+            var chars = p.Characters.ToList();
+            chars[activeSlot] = chars[activeSlot] with { TalentCardId = 212111 };
+            ctx.State = ctx.State.WithPlayer(p with { Characters = chars });
+            ctx.AddCharacterStatus(activeSlot, MvpCurrentPack.FurinaTalentStatus);
+
+            var spec = r.GetSkill(furinaId, 1);
+            spec?.Resolve?.Invoke(ctx);
+            ctx.AddCharacterStatus(activeSlot, MvpCurrentPack.CenterOfAttentionStatus, new CounterState(CounterKind.Usage, 1));
         }));
 
         // 216141 - Master Adventurer (Linnea Talent, 1 Geo + 1 Unaligned, Combat Action)

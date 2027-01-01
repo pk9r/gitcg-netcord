@@ -1193,6 +1193,31 @@
                         "energyCost":  0,
                         "cardId":  321024,
                         "requiresTarget":  false
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "hear_me_let_us_raise_the_chalice_of_love",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/5682) + ported from piovium furina.gts (AGPL-3.0-or-later).",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  3,
+                                     "fixedElement":  "hydro",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "talent",
+                        "tags":  [
+                                     "6",
+                                     "2",
+                                     "talent"
+                                 ],
+                        "name":  "\"Hear Me — Let Us Raise the Chalice of Love!\"",
+                        "isFastAction":  false,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  212111,
+                        "requiresTarget":  false
                     }
                 ],
     "gameVersion":  "current"

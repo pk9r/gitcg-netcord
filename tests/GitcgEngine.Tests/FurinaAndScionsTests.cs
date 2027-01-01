@@ -187,4 +187,55 @@ public sealed class FurinaAndScionsTests
             Assert.NotNull(registry.GetActionCard(aid));
         }
     }
+
+    [Fact]
+    public void FurinaTalent_CenterOfAttention_HealsStandbyInOusia_AndBoostsPlusSelfPiercingInPneuma()
+    {
+        var registry = MvpCurrentPack.CreateRegistry();
+        var engine = CreateEngine(
+            [1211, 1614, 1612],
+            [1104, 1408, 2306],
+            [212111, MvpCurrentPack.SeatsSacredAndSecularCardId],
+            [DiceType.Hydro, DiceType.Hydro, DiceType.Hydro, DiceType.Hydro, DiceType.Hydro, DiceType.Hydro],
+            registry
+        );
+
+        // Injure standby slot 1 to 6 HP so Ousia Center of Attention heal is observable
+        var chars = engine.State.P1.Characters.ToList();
+        chars[1] = chars[1] with { Hp = 6 };
+        engine = new MatchEngine(engine.State.WithPlayer(engine.State.P1 with { Characters = chars }), ruleProvider: registry);
+
+        // Play Furina Talent (3 Hydro) -> summons Salon Members + attaches Center of Attention
+        Assert.True(engine.Apply(new PlayCardCommand(PlayerId.P1, 1, [100, 101, 102])).Succeeded);
+        Assert.Equal(212111, engine.State.P1.Characters[0].TalentCardId);
+        Assert.Contains(engine.State.P1.Characters[0].EffectiveStatuses, s => s.StatusKey == MvpCurrentPack.CenterOfAttentionStatus);
+
+        Assert.True(engine.Apply(new DeclareEndRoundCommand(PlayerId.P2)).Succeeded);
+
+        // Ousia (1211) NA -> converts to Hydro, heals standby slot 1 (6 -> 7) and slot 2 (stays max), consumes Center of Attention
+        var oppHpBefore = engine.State.P2.Characters[0].Hp;
+        Assert.True(engine.Apply(new UseSkillCommand(PlayerId.P1, 0, [103, 104, 105])).Succeeded);
+        Assert.Equal(oppHpBefore - 2, engine.State.P2.Characters[0].Hp);
+        Assert.Contains(ElementType.Hydro, engine.State.P2.Characters[0].AppliedElements);
+        Assert.Equal(7, engine.State.P1.Characters[1].Hp);
+        Assert.DoesNotContain(engine.State.P1.Characters[0].EffectiveStatuses, s => s.StatusKey == MvpCurrentPack.CenterOfAttentionStatus);
+
+        // Switch to Pneuma (1212), cast ES (re-applies Center of Attention), then NA -> +2 DMG (4 Hydro) + 1 self Piercing!
+        var st2 = engine.State
+            .WithPlayer(engine.State.P1 with { Dice = [new DieInstance(200, DiceType.Hydro), new DieInstance(201, DiceType.Hydro), new DieInstance(202, DiceType.Hydro), new DieInstance(203, DiceType.Hydro), new DieInstance(204, DiceType.Hydro), new DieInstance(205, DiceType.Hydro)] }) with
+        {
+            ActivePlayer = PlayerId.P1
+        };
+        engine = new MatchEngine(st2, ruleProvider: registry);
+        Assert.True(engine.Apply(new PlayCardCommand(PlayerId.P1, 2, [])).Succeeded);
+        Assert.Equal(1212, engine.State.P1.Characters[0].CardId);
+        Assert.True(engine.Apply(new UseSkillCommand(PlayerId.P1, 1, [200, 201, 202])).Succeeded);
+        Assert.Contains(engine.State.P1.Characters[0].EffectiveStatuses, s => s.StatusKey == MvpCurrentPack.CenterOfAttentionStatus);
+
+        var p2Hp2 = engine.State.P2.Characters[0].Hp;
+        var p1Hp2 = engine.State.P1.Characters[0].Hp;
+        Assert.True(engine.Apply(new UseSkillCommand(PlayerId.P1, 0, [203, 204, 205])).Succeeded);
+        Assert.Equal(p2Hp2 - 4, engine.State.P2.Characters[0].Hp);
+        Assert.Equal(p1Hp2 - 1, engine.State.P1.Characters[0].Hp);
+    }
 }

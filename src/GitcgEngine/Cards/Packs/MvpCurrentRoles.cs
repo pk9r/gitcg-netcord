@@ -5,7 +5,7 @@ using GitcgEngine.Model;
 namespace GitcgEngine.Cards.Packs;
 
 /// <summary>
-/// Full clean-room role handlers for all 12 MVP characters matching official HoYoLAB Wiki wording.
+/// Role handlers for the current card pack matching HoYoLAB live data and piovium/genius-invokation (AGPL-3.0-or-later).
 /// </summary>
 internal static class MvpCurrentRoles
 {
@@ -46,6 +46,11 @@ internal static class MvpCurrentRoles
                     break;
                 case 1: // Salon Solitaire (Ousia -> Salon Members)
                     ctx.AddSummon(MvpCurrentPack.SalonMembersSummon, ElementType.Hydro, new CounterState(CounterKind.Usage, 2), maxCounterValue: 4);
+                    var ousiaEsSlot = ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex;
+                    if (ousiaEsSlot >= 0 && ctx.State.GetPlayer(ctx.Player).Characters[ousiaEsSlot].TalentCardId == 212111)
+                    {
+                        ctx.AddCharacterStatus(ousiaEsSlot, MvpCurrentPack.CenterOfAttentionStatus, new CounterState(CounterKind.Usage, 1));
+                    }
                     break;
                 case 2: // Let the People Rejoice
                     ctx.DealDamageToOpponentActive(ElementType.Hydro, 2)
@@ -59,8 +64,28 @@ internal static class MvpCurrentRoles
         {
             switch (skill)
             {
-                case 0: // Soloist's Solicitation
+                case 0: // Soloist's Solicitation (Pneuma 1212: Center of Attention deals 1 Piercing to least-injured ally after attack)
+                    var pneumaSlot = ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex;
+                    var hasCenterPneuma = pneumaSlot >= 0 &&
+                        ctx.State.GetPlayer(ctx.Player).Characters[pneumaSlot].EffectiveStatuses.Any(s => s.StatusKey == MvpCurrentPack.CenterOfAttentionStatus);
                     ctx.DealDamageToOpponentActive(ElementType.Physical, 2);
+                    if (hasCenterPneuma && ctx.State.Phase != GamePhase.Finished)
+                    {
+                        var ownerState = ctx.State.GetPlayer(ctx.Player);
+                        var leastInjured = RuleInvariants.FindLeastInjuredSlot(ownerState);
+                        if (leastInjured >= 0)
+                        {
+                            ctx.State = ctx.Combat.DealDamage(
+                                ctx.State,
+                                new DamageRequest(ctx.Player, ctx.Player, leastInjured, ElementType.Physical, 1, IsPiercing: true, SourceCardId: 1212),
+                                ctx.Triggers,
+                                ctx.CommandSeq,
+                                ctx.TimestampUtc,
+                                ctx.EmittedEvents,
+                                ruleProvider: ctx.RuleProvider
+                            );
+                        }
+                    }
                     var p = ctx.State.GetPlayer(ctx.Player);
                     if (!p.HasUsedThisRound(MvpCurrentPack.KeyFurinaNaSeats) &&
                         !p.Hand.Any(c => c.CardId.TryGetValue(out var cid) && cid == MvpCurrentPack.SeatsSacredAndSecularCardId))
@@ -71,6 +96,11 @@ internal static class MvpCurrentRoles
                     break;
                 case 1: // Salon Solitaire (Pneuma -> Singer of Many Waters)
                     ctx.AddSummon(MvpCurrentPack.SingerOfManyWatersSummon, ElementType.Hydro, new CounterState(CounterKind.Usage, 2), maxCounterValue: 4);
+                    var pneumaEsSlot = ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex;
+                    if (pneumaEsSlot >= 0 && ctx.State.GetPlayer(ctx.Player).Characters[pneumaEsSlot].TalentCardId == 212111)
+                    {
+                        ctx.AddCharacterStatus(pneumaEsSlot, MvpCurrentPack.CenterOfAttentionStatus, new CounterState(CounterKind.Usage, 1));
+                    }
                     break;
                 case 2: // Let the People Rejoice
                     ctx.DealDamageToOpponentActive(ElementType.Hydro, 2)

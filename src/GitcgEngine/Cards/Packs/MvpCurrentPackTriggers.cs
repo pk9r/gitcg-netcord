@@ -6,7 +6,7 @@ using GitcgEngine.Model;
 namespace GitcgEngine.Cards.Packs;
 
 /// <summary>
-/// Full clean-room TriggerBus registrations for all 12 MVP characters and 50 MVP action cards.
+/// TriggerBus registrations for the current card pack matching HoYoLAB live data and piovium/genius-invokation (AGPL-3.0-or-later).
 /// Every cost-reduction trigger respects <see cref="TriggerContext.IsDryRun"/> so UI cost previews
 /// never mutate state or consume once-per-round flags.
 /// </summary>
@@ -369,6 +369,46 @@ internal static class MvpCurrentPackTriggers
             ctx.ConvertPhysicalToElement = true;
             ctx.ConvertedElement = ElementType.Electro;
         }, priority: 22);
+
+        // Furina Center of Attention (112116) -> NA Physical converted to Hydro;
+        // Ousia (1211) heals all alive standby allies 1 HP; Pneuma (1212) gains +2 DMG (self-piercing runs in NA skill handler).
+        // Ported from piovium/genius-invokation characters/hydro/furina.gts (AGPL-3.0-or-later).
+        bus.Register(TriggerHook.OnConvertDamageElement, MvpCurrentPack.CenterOfAttentionStatus, ctx =>
+        {
+            if (!ctx.Player.HasValue || ctx.SkillType != SkillType.NormalAttack || ctx.Element != ElementType.Physical || ctx.IsSummonDamage) return;
+            var p = ctx.State.GetPlayer(ctx.Player.Value);
+            if (p.ActiveCharacterIndex < 0) return;
+            if (!p.Characters[p.ActiveCharacterIndex].EffectiveStatuses.Any(s => s.StatusKey == MvpCurrentPack.CenterOfAttentionStatus)) return;
+
+            ctx.ConvertPhysicalToElement = true;
+            ctx.ConvertedElement = ElementType.Hydro;
+        }, priority: 23);
+
+        bus.Register(TriggerHook.OnModifyOutgoingDamage, MvpCurrentPack.CenterOfAttentionStatus, ctx =>
+        {
+            if (!ctx.Player.HasValue || !ctx.IsSkillAction || ctx.SkillType != SkillType.NormalAttack || ctx.IsSummonDamage) return;
+            var pid = ctx.Player.Value;
+            var p = ctx.State.GetPlayer(pid);
+            var activeSlot = p.ActiveCharacterIndex;
+            if (activeSlot < 0) return;
+            var ch = p.Characters[activeSlot];
+            if (!MvpCurrentPack.TryDecrementCharacterStatus(ctx, pid, activeSlot, MvpCurrentPack.CenterOfAttentionStatus, 1)) return;
+
+            if (ch.CardId == 1211 && ctx.Combat is not null)
+            {
+                for (var slot = 0; slot < p.Characters.Count; slot++)
+                {
+                    if (slot != activeSlot && !ctx.State.GetPlayer(pid).Characters[slot].IsDefeated)
+                    {
+                        ctx.State = ctx.Combat.HealCharacter(ctx.State, pid, slot, 1, pid, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, triggers: ctx.Triggers, ruleProvider: ctx.RuleProvider);
+                    }
+                }
+            }
+            else if (ch.CardId == 1212)
+            {
+                ctx.DamageModifier += 2;
+            }
+        }, priority: 33);
 
         bus.Register(TriggerHook.OnModifyOutgoingDamage, MvpCurrentPack.TwilightMeditationStatus, ctx =>
         {

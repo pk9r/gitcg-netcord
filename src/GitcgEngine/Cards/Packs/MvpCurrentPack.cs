@@ -6,11 +6,11 @@ using GitcgEngine.Model;
 namespace GitcgEngine.Cards.Packs;
 
 /// <summary>
-/// Clean-room MVP card pack covering all 4 selected tournament meta decks from Issue #110
-/// (12 unique characters and 50 unique action cards) under gameVersion "current".
-/// Official card wording is sourced from HoYoLAB Wiki (wiki_url per card) and live
-/// balance stats from HoYoLAB decode_card_code; edge-case sequencing is cross-checked
-/// conceptually without copying external script code.
+/// Current-version card pack covering the selected tournament decks from Issue #110
+/// plus requested extensions (e.g. Furina 1211/1212 + 212111, Scions of the Canopy 321024).
+/// Official card balance stats are sourced from HoYoLAB decode_card_code / Wiki;
+/// resolution order and ported card rules are derived from piovium/genius-invokation
+/// (Copyright (C) Guyutongxue / Piovium Labs, AGPL-3.0-or-later; see THIRD_PARTY_NOTICES.md).
 /// </summary>
 public static class MvpCurrentPack
 {
@@ -92,6 +92,8 @@ public static class MvpCurrentPack
     public const string LunarCyclesUnendingStatus = "lunar_cycles_unending";
     public const string UniversalRevelryStatus = "universal_revelry";
     public const string RevelryStatus = "revelry";
+    public const string CenterOfAttentionStatus = "center_of_attention";
+    public const string FurinaTalentStatus = "hear_me_chalice_of_love";
     public const string ElectroSigilStatus = "electro_sigil";
     public const string GoldenFlameFormStatus = "golden_flame_form";
 
