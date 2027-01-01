@@ -10,4 +10,8 @@
     <InternalsVisibleTo Include="GitcgEngine.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Cards\Data\**\*.json" />
+  </ItemGroup>
+
 </Project>
