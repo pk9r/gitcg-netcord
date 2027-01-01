@@ -27,7 +27,7 @@ Discord Bot & .NET Aspire application for **Genshin Impact Genius Invokation TCG
 
 ## 2. ⚙️ Core Libraries & APIs
 
-- [.NET 11 & .NET Aspire 17.0.1](https://learn.microsoft.com/dotnet/aspire/): Distributed app orchestration, health checks, and OpenTelemetry defaults.
+- [.NET 11 & .NET Aspire 17.0.2](https://learn.microsoft.com/dotnet/aspire/): Distributed app orchestration, health checks, and OpenTelemetry defaults.
 - [NetCord](https://github.com/NetCordDev/NetCord): Discord gateway & slash/component interaction framework.
 - [SkiaSharp](https://github.com/mono/SkiaSharp): Native cross-platform deck & card image rendering (`SkiaSharp.NativeAssets.Linux.NoDependencies`).
 - [Entity Framework Core (Npgsql)](https://www.npgsql.org/efcore/) & [Redis](https://redis.io/): PostgreSQL persistence and Redis `HybridCache` distributed caching.

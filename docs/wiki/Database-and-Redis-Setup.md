@@ -14,7 +14,7 @@
 +--------------------------------------+      Private Network / TLS      +---------------------------------------+
 |              BOT SERVER              | ------------------------------> |       DATABASE & CACHE SERVER         |
 |                                      |   TCP 5432 (PostgreSQL)         |                                       |
-|  - ghcr.io/pk9r/gitcg-netcord        |   TCP 6379 (Redis)              |  - PostgreSQL 18.3 ("gitcgnetcord")   |
+|  - ghcr.io/pk9r/gitcg-netcord        |   TCP 6379 (Redis)              |  - PostgreSQL 18.7 ("gitcgnetcord")   |
 |  - Connects outbound to DB & Redis   |                                 |  - Redis 8 (HybridCache)              |
 +--------------------------------------+                                 +---------------------------------------+
 ```
@@ -37,7 +37,7 @@ Create a `docker-compose.yml` on your **Database Server**. Bind ports `5432` and
 ```yaml
 services:
   postgres:
-    image: postgres:18.3
+    image: postgres:18.7
     restart: unless-stopped
     environment:
       POSTGRES_USER: gitcgnetcord

@@ -5,8 +5,8 @@ set -euo pipefail
 # Matches versions pinned in Directory.Packages.props and docs/aci-setup.md.
 
 DOTNET_CHANNEL="${DOTNET_CHANNEL:-11.0}"
-DOTNET_EF_VERSION="${DOTNET_EF_VERSION:-11.0.0}"
-ASPIRE_VERSION="${ASPIRE_VERSION:-17.0.1}"
+DOTNET_EF_VERSION="${DOTNET_EF_VERSION:-11.0.1}"
+ASPIRE_VERSION="${ASPIRE_VERSION:-17.0.2}"
 PWSH_VERSION="${PWSH_VERSION:-7.7.1}"
 
 BASHRC="$HOME/.bashrc"
@@ -35,8 +35,8 @@ PATH_EXPORT='export PATH="$HOME/.dotnet:$HOME/.dotnet/tools:$HOME/.aspire/bin:$H
 grep -qxF "$PATH_EXPORT" "$BASHRC" || echo "$PATH_EXPORT" >> "$BASHRC"
 
 # 2. EF Core CLI (dotnet-ef)
-if ! dotnet tool list --global 2>/dev/null | awk 'NR>2 {print tolower($1)}' | grep -qx 'dotnet-ef'; then
-  dotnet tool install --global dotnet-ef --version "$DOTNET_EF_VERSION"
+if ! dotnet tool list --global 2>/dev/null | awk 'NR>2 {print tolower($1), $2}' | grep -qx "dotnet-ef ${DOTNET_EF_VERSION}"; then
+  dotnet tool update --global dotnet-ef --version "$DOTNET_EF_VERSION"
 fi
 
 # 3. Aspire CLI
