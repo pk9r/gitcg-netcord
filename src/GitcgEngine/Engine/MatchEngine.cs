@@ -273,6 +273,67 @@ public sealed class MatchEngine
     }
 
     /// <summary>
+    /// Returns the effective dice cost of the active character's equipped Technique (dry-run).
+    /// </summary>
+    public DiceCost? GetEffectiveTechniqueCost(PlayerId playerId)
+    {
+        var player = _state.GetPlayer(playerId);
+        if (player.ActiveCharacterIndex < 0 || player.ActiveCharacterIndex >= player.Characters.Count)
+        {
+            return null;
+        }
+
+        var activeChar = player.Characters[player.ActiveCharacterIndex];
+        if (activeChar.TechniqueCardId is not > 0 || activeChar.TechniqueUsages <= 0)
+        {
+            return null;
+        }
+
+        return _ruleProvider?.GetTechniqueCost(activeChar.TechniqueCardId.Value) ?? DiceCost.Any(1);
+    }
+
+    /// <summary>
+    /// Checks whether the active character currently meets non-dice prerequisites for its equipped Technique (dry-run).
+    /// </summary>
+    public bool CanUseTechnique(PlayerId playerId, out string? reason)
+    {
+        var player = _state.GetPlayer(playerId);
+        if (player.ActiveCharacterIndex < 0 || player.ActiveCharacterIndex >= player.Characters.Count)
+        {
+            reason = "No active character.";
+            return false;
+        }
+
+        var activeChar = player.Characters[player.ActiveCharacterIndex];
+        if (activeChar.IsDefeated)
+        {
+            reason = "Active character is defeated.";
+            return false;
+        }
+
+        if (RuleInvariants.IsCharacterFrozen(activeChar))
+        {
+            reason = "Character is Frozen.";
+            return false;
+        }
+
+        if (activeChar.TechniqueCardId is not > 0 || activeChar.TechniqueUsages <= 0)
+        {
+            reason = "No usable Technique equipped.";
+            return false;
+        }
+
+        if (_ruleProvider is not null && !_ruleProvider.CanUseTechnique(_state, playerId, player.ActiveCharacterIndex, activeChar.TechniqueCardId.Value, out _, out var msg))
+        {
+            reason = msg ?? "Technique condition not met.";
+            return false;
+        }
+
+        reason = null;
+        return true;
+    }
+
+    /// <summary>
     /// Computes effective character switch dice cost after active switch triggers (dry-run).
     /// </summary>
     public DiceCost GetEffectiveSwitchCost(PlayerId playerId, int targetSlotIndex)

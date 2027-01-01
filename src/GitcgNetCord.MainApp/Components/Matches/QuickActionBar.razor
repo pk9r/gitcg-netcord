@@ -358,8 +358,11 @@
                             var effCost = Engine?.GetEffectiveSkillCost(State.ActivePlayer, sk.Index) ?? sk.Cost;
                             var costStr = Loc.FormatDiceCost(effCost, sk.EnergyCost);
                             var skillDice = GetAutoOrSelectedDice(active, effCost);
+                            var canUse = CanUseSkillButton(active, activeChar, sk.Index, effCost, sk.EnergyCost, out var skillReason);
                             <FluentButton @key="sk.Index"
                                           Appearance="ButtonAppearance.Primary"
+                                          Disabled="@(!canUse)"
+                                          Title="@skillReason"
                                           OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, sk.Index, skillDice)))">
                                 @sk.Name (@costStr)
                             </FluentButton>
@@ -382,10 +385,14 @@
                     }
                     @if (activeChar.TechniqueCardId is > 0 && activeChar.TechniqueUsages > 0)
                     {
-                        var techDice = GetAutoOrSelectedDice(active, DiceCost.Any(1));
+                        var techCost = Engine?.GetEffectiveTechniqueCost(State.ActivePlayer) ?? DiceCost.Any(1);
+                        var techDice = GetAutoOrSelectedDice(active, techCost);
+                        var canUseTech = CanUseTechniqueButton(active, techCost, out var techReason);
                         <FluentButton Appearance="ButtonAppearance.Primary"
+                                      Disabled="@(!canUseTech)"
+                                      Title="@techReason"
                                       OnClick="@(() => OnCommand.InvokeAsync(new UseTechniqueCommand(State.ActivePlayer, techDice)))">
-                            @Loc.Text("Use Technique", "Dùng Kỹ năng Đặc biệt") (1)
+                            @Loc.Text("Use Technique", "Dùng Kỹ năng Đặc biệt") (@Loc.FormatDiceCost(techCost))
                         </FluentButton>
                     }
                     <FluentButton Appearance="ButtonAppearance.Outline"
@@ -399,7 +406,9 @@
                     {
                         var swCost = Engine?.GetEffectiveSwitchCost(State.ActivePlayer, ch.SlotIndex) ?? DiceCost.Any(1);
                         var swDice = GetAutoOrSelectedDice(active, swCost);
+                        var canSwitch = CanAffordCost(active, swCost);
                         <FluentButton @key="ch.SlotIndex" Appearance="ButtonAppearance.Outline"
+                                      Disabled="@(!canSwitch)"
                                       OnClick="@(() => OnCommand.InvokeAsync(new SwitchCharacterCommand(State.ActivePlayer, ch.SlotIndex, swDice)))">
                             @Loc.Text("Switch", "Đổi") C@(ch.SlotIndex) (@swCost.TotalDice)
                         </FluentButton>
@@ -739,9 +748,74 @@
             ? _selectedSpendDieIds.ToArray()
             : active.Dice.Take(fallbackCount).Select(d => d.DieId).ToArray();
 
-    private int[] GetAutoOrSelectedDice(PlayerState active, DiceCost cost)
+    private bool CanAffordCost(PlayerState active, DiceCost cost)
     {
-        if (_selectedSpendDieIds.Count > 0)
+        if (cost.TotalDice <= 0)
+        {
+            return true;
+        }
+
+        var candidateIds = GetAutoOrSelectedDice(active, cost, ignoreSelection: true);
+        return DicePaymentValidator.TryValidatePayment(active, State.RngMode, candidateIds, cost, out _, out _, out _);
+    }
+
+    private bool CanUseSkillButton(PlayerState active, CharacterState activeChar, int skillIndex, DiceCost effCost, int energyCost, out string? reason)
+    {
+        if (activeChar.IsDefeated)
+        {
+            reason = Loc.Text("Character is defeated.", "Nhân vật đã bị hạ gục.");
+            return false;
+        }
+
+        if (RuleInvariants.IsCharacterFrozen(activeChar))
+        {
+            reason = Loc.Text("Character is Frozen.", "Nhân vật đang bị Đóng Băng.");
+            return false;
+        }
+
+        if (energyCost > 0 && activeChar.Energy < energyCost)
+        {
+            reason = Loc.Text($"Requires {energyCost} Energy (has {activeChar.Energy}).", $"Cần {energyCost} Năng lượng (đang có {activeChar.Energy}).");
+            return false;
+        }
+
+        if (activeChar.CardId == 1315 && skillIndex == 2 && (activeChar.FightingSpirit ?? 0) < 3)
+        {
+            var fs = activeChar.FightingSpirit ?? 0;
+            reason = Loc.Text($"Requires 3 Fighting Spirit (has {fs}).", $"Cần 3 Chiến Ý (đang có {fs}).");
+            return false;
+        }
+
+        if (!CanAffordCost(active, effCost))
+        {
+            reason = Loc.Text("Insufficient dice.", "Không đủ xúc xắc.");
+            return false;
+        }
+
+        reason = null;
+        return true;
+    }
+
+    private bool CanUseTechniqueButton(PlayerState active, DiceCost techCost, out string? reason)
+    {
+        if (Engine is not null && !Engine.CanUseTechnique(State.ActivePlayer, out reason))
+        {
+            return false;
+        }
+
+        if (!CanAffordCost(active, techCost))
+        {
+            reason = Loc.Text("Insufficient dice.", "Không đủ xúc xắc.");
+            return false;
+        }
+
+        reason = null;
+        return true;
+    }
+
+    private int[] GetAutoOrSelectedDice(PlayerState active, DiceCost cost, bool ignoreSelection = false)
+    {
+        if (!ignoreSelection && _selectedSpendDieIds.Count > 0)
         {
             return _selectedSpendDieIds.ToArray();
         }
