@@ -46,7 +46,13 @@ Discord Bot & .NET Aspire application for **Genshin Impact Genius Invokation TCG
 
 ## 5. 📜 License
 
-This repository is released under the [MIT License](LICENSE).
+Copyright (c) 2025–2027 La Minh Phuc
+
+This repository is released under the [GNU Affero General Public License v3.0 or later](LICENSE) (`AGPL-3.0-or-later`).
+
+### Acknowledgments
+
+- Portions of the design and domain references in this project are inspired by and adapted from open-source **Genius Invokation TCG** work by [Piovium Labs (`piovium`)](https://github.com/piovium) (licensed under `AGPL-3.0-or-later`).
 
 ## 6. 🛠️ Development
 
