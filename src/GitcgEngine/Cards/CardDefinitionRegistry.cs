@@ -16,7 +16,12 @@ public sealed class CardDefinitionRegistry(string activeGameVersion = "current")
     private readonly Dictionary<(string Version, int CardId), IRoleRuleHandler> _roleHandlers = new();
     private readonly Dictionary<(string Version, int CardId), IActionCardRuleHandler> _actionHandlers = new();
     private readonly Dictionary<string, Action<RuleExecutionContext, PlayerId, SummonInstance>> _summonEndPhaseHandlers = new(StringComparer.Ordinal);
-    private readonly Dictionary<int, Action<RuleExecutionContext, int>> _techniqueHandlers = [];
+    private readonly Dictionary<int, (DiceCost Cost, Action<RuleExecutionContext, int> Handler)> _techniqueHandlers = [];
+    private readonly Dictionary<int, Action<RuleExecutionContext, int>> _techniqueDepletedHandlers = [];
+    private readonly Dictionary<string, Action<RuleExecutionContext, PlayerId, SummonInstance>> _summonDisposedAtZeroHandlers = new(StringComparer.Ordinal);
+    private readonly Dictionary<int, Func<GameState, PlayerId, IReadOnlyList<int>?, (bool Ok, string? ErrorCode, string? ErrorMessage)>> _actionCardFilters = [];
+    private readonly Dictionary<int, Func<GameState, PlayerId, int, (bool Ok, string? ErrorCode, string? ErrorMessage)>> _techniqueFilters = [];
+    private readonly Dictionary<(int RoleCardId, int SkillIndex), Func<CharacterState, DiceCost?>> _skillCostOverrides = [];
     private readonly Dictionary<string, Action<RuleExecutionContext, PendingChoice, IReadOnlyList<int>>> _choiceResolvers = new(StringComparer.Ordinal);
     private readonly List<Action<TriggerBus>> _triggerRegistrars = [];
     private readonly List<Action<RuleExecutionContext>> _matchStartedHandlers = [];
@@ -108,10 +113,69 @@ public sealed class CardDefinitionRegistry(string activeGameVersion = "current")
     public CardDefinitionRegistry RegisterTechniqueHandler(
         int techniqueCardId,
         Action<RuleExecutionContext, int> handler
+    ) => RegisterTechniqueHandler(techniqueCardId, DiceCost.Any(1), handler);
+
+    public CardDefinitionRegistry RegisterTechniqueHandler(
+        int techniqueCardId,
+        DiceCost cost,
+        Action<RuleExecutionContext, int> handler
+    )
+    {
+        ArgumentNullException.ThrowIfNull(cost);
+        ArgumentNullException.ThrowIfNull(handler);
+        _techniqueHandlers[techniqueCardId] = (cost, handler);
+        return this;
+    }
+
+    public CardDefinitionRegistry RegisterTechniqueDepletedHandler(
+        int techniqueCardId,
+        Action<RuleExecutionContext, int> handler
     )
     {
         ArgumentNullException.ThrowIfNull(handler);
-        _techniqueHandlers[techniqueCardId] = handler;
+        _techniqueDepletedHandlers[techniqueCardId] = handler;
+        return this;
+    }
+
+    public CardDefinitionRegistry RegisterSummonDisposedAtZeroUsage(
+        string summonKey,
+        Action<RuleExecutionContext, PlayerId, SummonInstance> handler
+    )
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(summonKey);
+        ArgumentNullException.ThrowIfNull(handler);
+        _summonDisposedAtZeroHandlers[summonKey] = handler;
+        return this;
+    }
+
+    public CardDefinitionRegistry RegisterActionCardFilter(
+        int cardId,
+        Func<GameState, PlayerId, IReadOnlyList<int>?, (bool Ok, string? ErrorCode, string? ErrorMessage)> filter
+    )
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        _actionCardFilters[cardId] = filter;
+        return this;
+    }
+
+    public CardDefinitionRegistry RegisterTechniqueFilter(
+        int techniqueCardId,
+        Func<GameState, PlayerId, int, (bool Ok, string? ErrorCode, string? ErrorMessage)> filter
+    )
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        _techniqueFilters[techniqueCardId] = filter;
+        return this;
+    }
+
+    public CardDefinitionRegistry RegisterSkillCostOverride(
+        int roleCardId,
+        int skillIndex,
+        Func<CharacterState, DiceCost?> resolver
+    )
+    {
+        ArgumentNullException.ThrowIfNull(resolver);
+        _skillCostOverrides[(roleCardId, skillIndex)] = resolver;
         return this;
     }
 
@@ -225,6 +289,44 @@ public sealed class CardDefinitionRegistry(string activeGameVersion = "current")
     public bool IsCardType(int cardId, ActionCardType type) =>
         GetActionDefinition(cardId)?.CardType == type;
 
+    public bool CanPlayActionCard(GameState state, PlayerId playerId, int cardId, IReadOnlyList<int>? targetRefs, out string? errorCode, out string? errorMessage)
+    {
+        if (_actionCardFilters.TryGetValue(cardId, out var filter))
+        {
+            var res = filter(state, playerId, targetRefs);
+            errorCode = res.ErrorCode;
+            errorMessage = res.ErrorMessage;
+            return res.Ok;
+        }
+
+        errorCode = null;
+        errorMessage = null;
+        return true;
+    }
+
+    public DiceCost? GetSkillCostOverride(CharacterState character, int skillIndex) =>
+        _skillCostOverrides.TryGetValue((character.CardId, skillIndex), out var resolver)
+            ? resolver(character)
+            : null;
+
+    public DiceCost? GetTechniqueCost(int techniqueCardId) =>
+        _techniqueHandlers.TryGetValue(techniqueCardId, out var entry) ? entry.Cost : null;
+
+    public bool CanUseTechnique(GameState state, PlayerId playerId, int characterSlotIndex, int techniqueCardId, out string? errorCode, out string? errorMessage)
+    {
+        if (_techniqueFilters.TryGetValue(techniqueCardId, out var filter))
+        {
+            var res = filter(state, playerId, characterSlotIndex);
+            errorCode = res.ErrorCode;
+            errorMessage = res.ErrorMessage;
+            return res.Ok;
+        }
+
+        errorCode = null;
+        errorMessage = null;
+        return true;
+    }
+
     public void ExecuteSummonEndPhase(RuleExecutionContext context, PlayerId owner, SummonInstance summon)
     {
         if (_summonEndPhaseHandlers.TryGetValue(summon.SummonKey, out var handler))
@@ -235,9 +337,25 @@ public sealed class CardDefinitionRegistry(string activeGameVersion = "current")
 
     public void ResolveTechnique(RuleExecutionContext context, int characterSlotIndex, int techniqueCardId)
     {
-        if (_techniqueHandlers.TryGetValue(techniqueCardId, out var handler))
+        if (_techniqueHandlers.TryGetValue(techniqueCardId, out var entry))
+        {
+            entry.Handler(context, characterSlotIndex);
+        }
+    }
+
+    public void OnTechniqueDepleted(RuleExecutionContext context, int characterSlotIndex, int techniqueCardId)
+    {
+        if (_techniqueDepletedHandlers.TryGetValue(techniqueCardId, out var handler))
         {
             handler(context, characterSlotIndex);
+        }
+    }
+
+    public void OnSummonDisposedAtZeroUsage(RuleExecutionContext context, PlayerId owner, SummonInstance summon)
+    {
+        if (_summonDisposedAtZeroHandlers.TryGetValue(summon.SummonKey, out var handler))
+        {
+            handler(context, owner, summon);
         }
     }
 

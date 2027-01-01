@@ -45,6 +45,7 @@ public static class MvpCurrentPack
     public const string LakkaberryPieStatus = "lakkaberry_pie";
     public const string ChonghuaFrostFieldStatus = "chonghua_frost_field";
     public const string GravityRippleStatus = "gravity_ripple";
+    public const string GravityInterferenceStatus = "gravity_interference";
     public const string LunarDomainStatus = "lunar_domain";
     public const string PropSurplusStatus = "prop_surplus";
     public const string NightsoulBlessingStatus = "nightsoul_blessing";
@@ -77,6 +78,8 @@ public static class MvpCurrentPack
     public const string StreamingSongStatus = "streaming_song";
     public const string VarkaSwirlBuffAnemoStatus = "varka_swirl_buff_anemo";
     public const string VarkaSwirlBuffElementStatus = "varka_swirl_buff_element";
+    public const string VarkaNorthwindAvatarStatus = "varka_northwind_avatar_in_effect";
+    public const string VarkaPendingWindboundStatus = "varka_pending_windbound";
     public const string LavaTurnfireCountStatus = "lava_turnfire_count";
     public const string OverloadPursuingCountStatus = "overload_pursuing_count";
     public const string OverloadThunderBonusStatus = "overload_thunder_bonus";
@@ -96,6 +99,10 @@ public static class MvpCurrentPack
     public const string FellDragonSummon = "fell_dragon";
     public const string ToyGuardSummon = "toy_guard";
     public const string RareColoredCapybaraSummon = "rare_colored_capybara";
+    public const string LumiStandardPowerSummon = "lumi_standard_power_form";
+    public const string LumiSuperPowerSummon = "lumi_super_power_form";
+    public const string FierceCompanionSummon = "fierce_companion";
+    public const string SilverCapybaraSummon = "silver_capybara";
     public const string WolfSoulSummon = "wolf_soul";
     public const string GravityRippleSummon = "gravity_ripple";
 
@@ -129,6 +136,8 @@ public static class MvpCurrentPack
     internal const string KeyLinneaTalent = "linnea_talent_na";
     internal const string KeyLavaTurnfirePrefix = "lava_turnfire_dmg";
     internal const string KeyLavaRemelting = "lava_remelting_shield";
+    internal const string KeyStreamingSongDmgPrefix = "streaming_song_dmg";
+    internal const string KeyStreamingSongHealPrefix = "streaming_song_heal";
 
     internal static readonly DiceType[] BasicDiceTypes =
     [
@@ -145,8 +154,92 @@ public static class MvpCurrentPack
         RegisterMatchStart(registry);
         RegisterSummonEndPhases(registry);
         RegisterTechniques(registry);
+        RegisterSkillCostOverrides(registry);
+        RegisterActionFilters(registry);
         RegisterChoiceResolvers(registry);
         return registry;
+    }
+
+    private static void RegisterSkillCostOverrides(CardDefinitionRegistry r)
+    {
+        // Azhdaha (2602) skill 3 costs 3 of the currently absorbed element
+        r.RegisterSkillCostOverride(2602, 3, ch =>
+            ch.AbsorbedElement is ElementType.Cryo or ElementType.Hydro or ElementType.Pyro or ElementType.Electro
+                ? DiceCost.Aligned(ch.AbsorbedElement.Value, 3)
+                : null);
+    }
+
+    private static void RegisterActionFilters(CardDefinitionRegistry r)
+    {
+        // Sing Your Heart Out (333027): satiatedFilter "allNot" - playable ONLY when NO alive ally is Satiated
+        r.RegisterActionCardFilter(333027, (state, playerId, _) =>
+        {
+            var p = state.GetPlayer(playerId);
+            if (p.Characters.Any(c => !c.IsDefeated && c.IsFullThisRound))
+            {
+                return (false, "CHARACTER_FULL", "Sing Your Heart Out requires no ally character to be Satiated.");
+            }
+            return (true, null, null);
+        });
+
+        // Lumi virtual cards (116143 / 116144): only playable when no Lumi summon is on field
+        static (bool, string?, string?) CheckNoLumi(GameState state, PlayerId playerId, IReadOnlyList<int>? _)
+        {
+            var hasLumi = state.GetPlayer(playerId).Summons.Any(s =>
+                s.SummonKey is LumiStandardPowerSummon or LumiSuperPowerSummon);
+            return hasLumi
+                ? (false, "LUMI_ALREADY_ON_FIELD", "Cannot play this card while a Lumi summon is already on the field.")
+                : (true, null, null);
+        }
+
+        r.RegisterActionCardFilter(LumiImpressiveStrikeCardId, CheckNoLumi);
+        r.RegisterActionCardFilter(LumiSuperDuperStrikeCardId, CheckNoLumi);
+
+        // Changing Shifts (332002) & Leave It to Me! (332006): require at least 1 alive standby ally
+        static (bool, string?, string?) CheckHasStandby(GameState state, PlayerId playerId, IReadOnlyList<int>? _)
+        {
+            var p = state.GetPlayer(playerId);
+            var hasStandby = p.Characters.Any(c => !c.IsDefeated && c.SlotIndex != p.ActiveCharacterIndex);
+            return hasStandby
+                ? (true, null, null)
+                : (false, "NO_STANDBY_CHARACTER", "Requires at least one alive standby character.");
+        }
+
+        r.RegisterActionCardFilter(332002, CheckHasStandby);
+        r.RegisterActionCardFilter(332006, CheckHasStandby);
+
+        // Lyresong (332024): require at least 1 ally with an Artifact equipped
+        r.RegisterActionCardFilter(332024, (state, playerId, _) =>
+        {
+            var hasArtifact = state.GetPlayer(playerId).Characters.Any(c => c.ArtifactCardId.HasValue);
+            return hasArtifact
+                ? (true, null, null)
+                : (false, "NO_ARTIFACT_EQUIPPED", "Lyresong requires an ally character with an Artifact equipped.");
+        });
+
+        // A Blessing From 'M' (332054): require at least 1 summon on own field
+        r.RegisterActionCardFilter(332054, (state, playerId, _) =>
+        {
+            var hasSummon = state.GetPlayer(playerId).Summons.Count > 0;
+            return hasSummon
+                ? (true, null, null)
+                : (false, "NO_SUMMON_ON_FIELD", "A Blessing From 'M' requires at least one summon on your field.");
+        });
+
+        // Streaming Song (330015): require >= 3 distinct character elements in team (including defeated)
+        r.RegisterActionCardFilter(330015, (state, playerId, _) =>
+        {
+            var p = state.GetPlayer(playerId);
+            var distinct = p.Characters
+                .Select(c => r.GetCharacterElement(c.CardId))
+                .Where(e => e.HasValue && e.Value is not (ElementType.None or ElementType.Physical))
+                .Select(e => e!.Value)
+                .Distinct()
+                .Count();
+            return distinct >= 3
+                ? (true, null, null)
+                : (false, "ELEMENT_DIVERSITY_REQUIRED", "Streaming Song requires at least 3 characters of different Elemental Types.");
+        });
     }
 
     private static void RegisterMatchStart(CardDefinitionRegistry r)
@@ -188,8 +281,9 @@ public static class MvpCurrentPack
         r.RegisterSummonEndPhase(GrinMalkinHatSummon, (ctx, owner, _) =>
             DealSummonDamageToOppActive(ctx, owner, ElementType.Pyro, 1, 1310));
 
-        r.RegisterSummonEndPhase(SesshouSakuraSummon, (ctx, owner, _) =>
-            DealSummonDamageToOppActive(ctx, owner, ElementType.Electro, 1, 1408));
+        // Yae Miko Sesshou Sakura deals EffectValue (1, or 2 when re-summoned while on field)
+        r.RegisterSummonEndPhase(SesshouSakuraSummon, (ctx, owner, summon) =>
+            DealSummonDamageToOppActive(ctx, owner, ElementType.Electro, Math.Clamp(summon.EffectValue ?? 1, 1, 2), 1408));
 
         r.RegisterSummonEndPhase(ThundercloudSummon, (ctx, owner, _) =>
         {
@@ -197,51 +291,98 @@ public static class MvpCurrentPack
             DealSummonDamageToOppActive(ctx, owner, ElementType.Electro, hasLunarDomain ? 3 : 2, 1217);
         });
 
+        // Moondrift: Usage 2, deals EffectValue (1..3) Geo DMG
         r.RegisterSummonEndPhase(MoondriftSummon, (ctx, owner, summon) =>
         {
-            var dmg = Math.Max(1, summon.Counter?.Value ?? 1);
+            var dmg = Math.Max(1, summon.EffectValue ?? 1);
             DealSummonDamageToOppActive(ctx, owner, ElementType.Geo, dmg, 1217);
         });
 
-        r.RegisterSummonEndPhase(FellDragonSummon, (ctx, owner, _) =>
+        // Fell Dragon: deals EffectValue (1 + min(4, discarded summons)) Piercing DMG
+        r.RegisterSummonEndPhase(FellDragonSummon, (ctx, owner, summon) =>
         {
-            var ownerState = ctx.State.GetPlayer(owner);
-            var dmg = 1 + Math.Min(4, ownerState.DiscardedSummonsCount);
-            DealSummonDamageToOppActive(ctx, owner, ElementType.Physical, dmg, 332051, isPiercing: true);
+            var dmg = summon.EffectValue ?? (1 + Math.Min(4, ctx.State.GetPlayer(owner).DiscardedSummonsCount));
+            DealSummonDamageToOppActive(ctx, owner, ElementType.Physical, Math.Max(1, dmg), 332051, isPiercing: true);
         });
 
         r.RegisterSummonEndPhase(ToyGuardSummon, (ctx, owner, _) =>
             DealSummonDamageToOppActive(ctx, owner, ElementType.Physical, 1, 332052));
+
+        // Linnea summons
+        r.RegisterSummonEndPhase(LumiStandardPowerSummon, (ctx, owner, _) =>
+            DealSummonDamageToOppActive(ctx, owner, ElementType.Geo, 1, LumiSuperDuperStrikeCardId));
+
+        r.RegisterSummonEndPhase(LumiSuperPowerSummon, (ctx, owner, _) =>
+            DealSummonDamageToOppActive(ctx, owner, ElementType.Geo, 2, LumiImpressiveStrikeCardId));
+
+        r.RegisterSummonEndPhase(FierceCompanionSummon, (ctx, owner, self) =>
+        {
+            DealSummonDamageToOppActive(ctx, owner, ElementType.Physical, 2, FierceCompanionCardId);
+            var others = ctx.State.GetPlayer(owner).Summons.Where(s => s.InstanceId != self.InstanceId).ToArray();
+            foreach (var other in others)
+            {
+                if (ctx.State.Phase == GamePhase.Finished) break;
+                ctx.RuleProvider?.ExecuteSummonEndPhase(ctx, owner, other);
+            }
+        });
+
+        r.RegisterSummonEndPhase(SilverCapybaraSummon, (ctx, owner, _) =>
+        {
+            var injured = RuleInvariants.FindMostInjuredSlot(ctx.State.GetPlayer(owner));
+            if (injured >= 0)
+            {
+                ctx.State = ctx.Combat.HealCharacter(ctx.State, owner, injured, 1, owner, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+            }
+        });
+
+        // Silver Capybara disposed at 0 usage deals ferocity (EffectValue) Physical DMG
+        r.RegisterSummonDisposedAtZeroUsage(SilverCapybaraSummon, (ctx, owner, summon) =>
+        {
+            var ferocity = summon.EffectValue ?? 0;
+            if (ferocity > 0)
+            {
+                DealSummonDamageToOppActive(ctx, owner, ElementType.Physical, ferocity, SilverCapybaraCardId);
+            }
+        });
     }
 
     private static void RegisterTechniques(CardDefinitionRegistry r)
     {
-        // 313001 - Xenochromatic Hunter's Ray -> 2 Physical DMG (not a Skill!)
-        r.RegisterTechniqueHandler(313001, (ctx, _) =>
+        // 313001 - Xenochromatic Hunter's Ray -> cost 2 Void, 2 Physical DMG (not a Skill!)
+        r.RegisterTechniqueHandler(313001, DiceCost.Any(2), (ctx, _) =>
             ctx.DealDamageToOpponentActive(ElementType.Physical, 2, sourceCardId: 313001));
 
-        // 900006 - Flamestrider: Full Throttle -> consume 1 Nightsoul, prepare 2 Omni Dice
-        r.RegisterTechniqueHandler(FlamestriderFullThrottleCardId, (ctx, slot) =>
+        // 900006 - Flamestrider: Full Throttle -> cost 2 Void, consume 1 Nightsoul, prepare 2 Omni Dice; draw 4 at 0 usage
+        r.RegisterTechniqueHandler(FlamestriderFullThrottleCardId, DiceCost.Any(2), (ctx, slot) =>
         {
             ConsumeNightsoulPoint(ctx, ctx.Player, slot);
             ctx.PrepareSkill(slot, 0, 1, "flamestrider_full_throttle");
         });
+        r.RegisterTechniqueDepletedHandler(FlamestriderFullThrottleCardId, (ctx, _) =>
+            ctx.DrawCards(4));
 
-        // 900007 - Flamestrider: Soaring Ascent -> consume 1 Nightsoul, 4 Pyro DMG
-        r.RegisterTechniqueHandler(FlamestriderSoaringAscentCardId, (ctx, slot) =>
+        // 900007 - Flamestrider: Soaring Ascent -> cost 1 Void, requires Nightsoul, consume 1 Nightsoul, 4 Pyro DMG
+        r.RegisterTechniqueFilter(FlamestriderSoaringAscentCardId, (state, playerId, slot) =>
+        {
+            var hasNs = state.GetPlayer(playerId).Characters[slot].EffectiveStatuses.Any(s => s.StatusKey == NightsoulBlessingStatus);
+            return hasNs
+                ? (true, null, null)
+                : (false, "NIGHTSOUL_REQUIRED", "Soaring Ascent requires Nightsoul's Blessing.");
+        });
+        r.RegisterTechniqueHandler(FlamestriderSoaringAscentCardId, DiceCost.Any(1), (ctx, slot) =>
         {
             ConsumeNightsoulPoint(ctx, ctx.Player, slot);
             ctx.DealDamageToOpponentActive(ElementType.Pyro, 4, sourceCardId: FlamestriderSoaringAscentCardId);
         });
 
-        // 900008 - Flamestrider: Blazing Trail -> switch to next character, convert 2 dice to Omni (Fast Action)
-        r.RegisterTechniqueHandler(FlamestriderBlazingTrailCardId, (ctx, _) =>
+        // 900008 - Flamestrider: Blazing Trail -> cost 0, switch to next character, convert 2 dice to Omni (Fast only if !opp.declaredEnd)
+        r.RegisterTechniqueHandler(FlamestriderBlazingTrailCardId, DiceCost.Zero, (ctx, _) =>
         {
             var p = ctx.State.GetPlayer(ctx.Player);
             var nextSlot = RuleInvariants.FindNextAliveStandbySlot(p, p.ActiveCharacterIndex);
             ctx.ForceSwitch(ctx.Player, nextSlot);
             ConvertDiceToOmni(ctx, ctx.Player, 2);
-            ctx.ForceFastAction = true;
+            ctx.ForceFastAction = !ctx.State.GetPlayer(ctx.Player.Opponent()).HasDeclaredRoundEnd;
         });
     }
 
@@ -311,32 +452,16 @@ public static class MvpCurrentPack
                 ctx.AddGeneratedCardToHand(OverloadedPursuingFireCardId, "overload_pursuing");
         });
 
-        // Varka Windbound Execution choice: 1 = Four Winds' Ascension (6 Anemo), 2 = Infusion + 2 NAs
+        // Varka Windbound Execution choice: schedule 1 = Four Winds' Ascension (6 Anemo) or 2 = Azure Devour (2x infused) for start of NEXT round's Action Phase
         r.RegisterChoiceResolver("varka_windbound_choice", (ctx, _, selectedOptionIds) =>
         {
             var picked = selectedOptionIds.Count > 0 ? selectedOptionIds[0] : 1;
             var p = ctx.State.GetPlayer(ctx.Player);
-            var varkaSlot = p.Characters.ToList().FindIndex(c => c.CardId == 1517 && !c.IsDefeated);
-            if (varkaSlot < 0) return;
-
-            if (p.Dice.Count > 0)
-            {
-                var remaining = p.Dice.Skip(1).ToArray();
-                ctx.State = ctx.State.WithPlayer(p with { Dice = remaining });
-            }
-
-            ctx.ForceSwitch(ctx.Player, varkaSlot);
-            if (picked == 1)
-            {
-                ctx.DealDamageToOpponentActive(ElementType.Anemo, 6, sourceCardId: 1517);
-            }
-            else
-            {
-                var infused = ResolveVarkaInfusion(ctx.State.GetPlayer(ctx.Player), ctx.RuleProvider);
-                var elem = infused ?? ElementType.Physical;
-                ctx.DealDamageToOpponentActive(elem, 2, sourceCardId: 1517);
-                ctx.DealDamageToOpponentActive(elem, 2, sourceCardId: 1517);
-            }
+            var tList = p.TeamStatuses.ToList();
+            tList.RemoveAll(s => s.StatusKey == VarkaPendingWindboundStatus);
+            tList.Add(new StatusInstance(ctx.State.NextInstanceId, 1517, VarkaPendingWindboundStatus, new CounterState(CounterKind.Usage, 1), picked));
+            ctx.State = ctx.State with { NextInstanceId = ctx.State.NextInstanceId + 1 };
+            ctx.State = ctx.State.WithPlayer(p with { TeamStatuses = tList });
         });
 
         // A Blessing From 'M': discard selected summon instance -> dice (+heal if usage >= 3)
@@ -384,6 +509,21 @@ public static class MvpCurrentPack
             ctx.EmittedEvents,
             ruleProvider: ctx.RuleProvider
         );
+
+        // Silver Capybara gains +1 ferocity (EffectValue) when another ally summon deals DMG
+        if (sourceCardId != SilverCapybaraCardId)
+        {
+            var ownerState = ctx.State.GetPlayer(owner);
+            var capIdx = ownerState.Summons.ToList().FindIndex(s => s.SummonKey == SilverCapybaraSummon);
+            if (capIdx >= 0)
+            {
+                var list = ownerState.Summons.ToList();
+                var cap = list[capIdx];
+                list[capIdx] = cap with { EffectValue = (cap.EffectValue ?? 0) + 1 };
+                ctx.State = ctx.State.WithPlayer(ownerState with { Summons = list });
+                ctx.Emit(seq => new SummonChangedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, owner, "updated", list[capIdx], ctx.TimestampUtc));
+            }
+        }
     }
 
     internal static bool ConsumeNightsoulPoint(RuleExecutionContext ctx, PlayerId playerId, int slotIndex)
@@ -488,13 +628,30 @@ public static class MvpCurrentPack
         PlayerId playerId,
         int stacks,
         GitcgEngine.Rng.IMatchRng? rng,
-        out GameState updatedState
+        out GameState updatedState,
+        IMatchRuleProvider? ruleProvider = null
     )
     {
         updatedState = state;
         var p = state.GetPlayer(playerId);
         if (p.Hand.Count == 0 || stacks <= 0) return;
-        var idx = rng?.ChooseIndex("cost_reduction_card", p.Hand.Count) ?? 0;
+
+        // Match piovium myHandsNotFree: filter to cards whose current dice cost > 0 when ruleProvider is known
+        var candidateIndices = new List<int>(p.Hand.Count);
+        for (var i = 0; i < p.Hand.Count; i++)
+        {
+            var card = p.Hand[i];
+            if (ruleProvider is not null && card.CardId.TryGetValue(out var cid))
+            {
+                var raw = ruleProvider.GetActionCard(cid)?.Cost.TotalDice ?? 0;
+                if (raw - card.CostReduction <= 0) continue;
+            }
+            candidateIndices.Add(i);
+        }
+
+        if (candidateIndices.Count == 0) return;
+        var pick = rng?.ChooseIndex("cost_reduction_card", candidateIndices.Count) ?? 0;
+        var idx = candidateIndices[pick];
         var hand = p.Hand.ToList();
         hand[idx] = hand[idx] with { CostReduction = hand[idx].CostReduction + stacks };
         updatedState = state.WithPlayer(p with { Hand = hand });
@@ -512,9 +669,12 @@ public static class MvpCurrentPack
         var p = state.GetPlayer(targetPlayerId);
         if (p.Hand.Count == 0 || count <= 0) return;
         var hand = p.Hand.ToList();
-        for (var i = 0; i < count; i++)
+        var pool = Enumerable.Range(0, hand.Count).ToList();
+        rng?.Shuffle(pool);
+        var take = Math.Min(count, pool.Count);
+        for (var i = 0; i < take; i++)
         {
-            var idx = rng?.ChooseIndex($"electric_shock_{i}", hand.Count) ?? (i % hand.Count);
+            var idx = pool[i];
             hand[idx] = hand[idx] with { ElectricShockStacks = hand[idx].ElectricShockStacks + 1 };
         }
         updatedState = state.WithPlayer(p with { Hand = hand });

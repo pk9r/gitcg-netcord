@@ -227,7 +227,7 @@
                                      {
                                          "canonicalKey":  "mavuika_eb",
                                          "cost":  {
-                                                      "matchingElement":  3,
+                                                      "matchingElement":  4,
                                                       "fixedElement":  "pyro",
                                                       "sameElement":  0,
                                                       "unaligned":  0
@@ -390,7 +390,7 @@
                                      {
                                          "canonicalKey":  "sethos_es",
                                          "cost":  {
-                                                      "matchingElement":  3,
+                                                      "matchingElement":  2,
                                                       "fixedElement":  "electro",
                                                       "sameElement":  0,
                                                       "unaligned":  0
@@ -567,7 +567,7 @@
                                      {
                                          "canonicalKey":  "linnea_es",
                                          "cost":  {
-                                                      "matchingElement":  3,
+                                                      "matchingElement":  2,
                                                       "fixedElement":  "geo",
                                                       "sameElement":  0,
                                                       "unaligned":  0

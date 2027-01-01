@@ -31,7 +31,8 @@ public enum TriggerHook
     OnBeforeCardTune,
     OnBeforeCharacterAction,
     OnReactionOverride,
-    OnBeforeEnergyChange
+    OnBeforeEnergyChange,
+    OnConvertDamageElement
 }
 
 public enum DiceSpendKind
@@ -73,6 +74,7 @@ public sealed class TriggerContext
     public int? CardId { get; init; }
     public int? CardInstanceId { get; init; }
     public int OriginalDiceCost { get; init; }
+    public int? EffectiveDiceCost { get; init; }
     public bool IsDryRun { get; init; }
     public bool IsSkillAction { get; init; }
     public bool IsForcedSwitch { get; init; }

@@ -66,7 +66,8 @@ public static class RuleInvariants
         int commandSeq,
         DateTimeOffset? timestampUtc,
         List<MatchEvent> emitted,
-        out GameState updatedState
+        out GameState updatedState,
+        int? effectValue = null
     )
     {
         var player = state.GetPlayer(playerId);
@@ -79,7 +80,11 @@ public static class RuleInvariants
         {
             var existing = summons[existingIdx];
             var newValue = Math.Min(maxCounterValue, (existing.Counter?.Value ?? 0) + counter.Value);
-            target = existing with { Counter = counter with { Value = newValue } };
+            target = existing with
+            {
+                Counter = counter with { Value = newValue },
+                EffectValue = effectValue ?? existing.EffectValue
+            };
             summons[existingIdx] = target;
             action = "updated";
         }
@@ -91,7 +96,7 @@ public static class RuleInvariants
                 return false;
             }
 
-            target = new SummonInstance(state.NextInstanceId, sourceCardId, summonKey, element, counter);
+            target = new SummonInstance(state.NextInstanceId, sourceCardId, summonKey, element, counter, effectValue);
             state = state with { NextInstanceId = state.NextInstanceId + 1 };
             summons.Add(target);
             action = "added";
@@ -523,6 +528,9 @@ public static class RuleInvariants
         }
 
         var removed = supports[idx];
+        var emittedRemoved = removed.Counter?.Kind == CounterKind.Usage && removed.Counter.Value > 0
+            ? removed with { Counter = removed.Counter with { Value = 0 } }
+            : removed;
         supports.RemoveAt(idx);
         state = state.WithPlayer(player with
         {
@@ -530,7 +538,7 @@ public static class RuleInvariants
             DiscardedSupportsCount = player.DiscardedSupportsCount + 1
         });
         var seq = state.NextEventSequence;
-        emitted.Add(new SupportChangedEvent(seq, commandSeq, state.Round, state.Phase, playerId, "removed", removed, timestampUtc));
+        emitted.Add(new SupportChangedEvent(seq, commandSeq, state.Round, state.Phase, playerId, "removed", emittedRemoved, timestampUtc));
         state = state with { NextEventSequence = seq + 1 };
 
         if (triggers is not null)
@@ -570,6 +578,9 @@ public static class RuleInvariants
         }
 
         var removed = summons[idx];
+        var emittedRemoved = removed.Counter?.Kind == CounterKind.Usage && removed.Counter.Value > 0
+            ? removed with { Counter = removed.Counter with { Value = 0 } }
+            : removed;
         summons.RemoveAt(idx);
         state = state.WithPlayer(player with
         {
@@ -577,7 +588,7 @@ public static class RuleInvariants
             DiscardedSummonsCount = player.DiscardedSummonsCount + 1
         });
         var seq = state.NextEventSequence;
-        emitted.Add(new SummonChangedEvent(seq, commandSeq, state.Round, state.Phase, playerId, "removed", removed, timestampUtc));
+        emitted.Add(new SummonChangedEvent(seq, commandSeq, state.Round, state.Phase, playerId, "removed", emittedRemoved, timestampUtc));
         state = state with { NextEventSequence = seq + 1 };
 
         if (triggers is not null)

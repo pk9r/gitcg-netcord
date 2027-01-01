@@ -53,11 +53,12 @@ public sealed class CombatPipeline
 
         if (!request.IsPiercing)
         {
-            if (request.AllowBonusModifiers)
+            // Step 1 (modifyDamage0): Element conversion / infusion before reaction check
+            if (request.AllowBonusModifiers && element == ElementType.Physical)
             {
-                var outgoingCtx = new TriggerContext
+                var convertCtx = new TriggerContext
                 {
-                    Hook = TriggerHook.OnModifyOutgoingDamage,
+                    Hook = TriggerHook.OnConvertDamageElement,
                     State = state,
                     EmittedEvents = emitted,
                     CommandSeq = commandSeq,
@@ -74,43 +75,19 @@ public sealed class CombatPipeline
                     Triggers = triggers,
                     RuleProvider = ruleProvider
                 };
-                triggers.Fire(outgoingCtx);
-                state = outgoingCtx.State;
-                bonusDamage += outgoingCtx.DamageModifier;
-                if (outgoingCtx.ConvertPhysicalToElement && element == ElementType.Physical && outgoingCtx.ConvertedElement != ElementType.None)
+                triggers.Fire(convertCtx);
+                state = convertCtx.State;
+                if (convertCtx.ConvertPhysicalToElement && convertCtx.ConvertedElement != ElementType.None)
                 {
-                    element = outgoingCtx.ConvertedElement;
-                }
-
-                // Core attacker team status bonuses (Dendro Core / Catalyzing Field) on active target
-                if (request.Attacker.HasValue && request.TargetCharacterSlotIndex == state.GetPlayer(request.TargetPlayer).ActiveCharacterIndex)
-                {
-                    state = ConsumeCoreAttackBonus(
-                        state,
-                        request.Attacker.Value,
-                        element,
-                        commandSeq,
-                        timestampUtc,
-                        emitted,
-                        ref bonusDamage
-                    );
+                    element = convertCtx.ConvertedElement;
                 }
             }
 
-            // Re-read target after outgoing hooks
+            // Re-read target after conversion hooks
             targetPlayer = state.GetPlayer(request.TargetPlayer);
             targetChar = targetPlayer.Characters[request.TargetCharacterSlotIndex];
 
-            // Frozen shatter bonus on Physical or Pyro hit
-            if (element is ElementType.Physical or ElementType.Pyro && RuleInvariants.IsCharacterFrozen(targetChar))
-            {
-                bonusDamage += 2;
-                state = RemoveCharacterStatus(state, request.TargetPlayer, request.TargetCharacterSlotIndex, CoreStatusKeys.Frozen, commandSeq, timestampUtc, emitted);
-                targetPlayer = state.GetPlayer(request.TargetPlayer);
-                targetChar = targetPlayer.Characters[request.TargetCharacterSlotIndex];
-            }
-
-            // Elemental aura & reaction check
+            // Step 2 ($REACTION): Elemental aura & reaction check
             if (IsElementalAttack(element))
             {
                 auraElement = targetChar.AppliedElements.FirstOrDefault(IsAuraElement);
@@ -158,9 +135,66 @@ public sealed class CombatPipeline
                 }
             }
 
-            var preMitigationDamage = Math.Max(0, request.BaseAmount + bonusDamage + reactionBonus);
+            // Step 3 (modifyDamage1): Outgoing flat bonuses & core reaction bonuses (Dendro Core / Catalyzing Field)
+            if (request.AllowBonusModifiers)
+            {
+                var outgoingCtx = new TriggerContext
+                {
+                    Hook = TriggerHook.OnModifyOutgoingDamage,
+                    State = state,
+                    EmittedEvents = emitted,
+                    CommandSeq = commandSeq,
+                    TimestampUtc = timestampUtc,
+                    Player = request.Attacker,
+                    TargetPlayer = request.TargetPlayer,
+                    TargetCharacterSlotIndex = request.TargetCharacterSlotIndex,
+                    Element = element,
+                    AuraElement = auraElement,
+                    Reaction = reaction,
+                    IsPiercing = false,
+                    IsSummonDamage = request.IsSummonDamage,
+                    IsSkillAction = request.IsSkillDamage,
+                    SkillType = request.IsNormalAttack ? SkillType.NormalAttack : null,
+                    Combat = this,
+                    Triggers = triggers,
+                    RuleProvider = ruleProvider
+                };
+                triggers.Fire(outgoingCtx);
+                state = outgoingCtx.State;
+                bonusDamage += outgoingCtx.DamageModifier;
+                if (outgoingCtx.ConvertPhysicalToElement && element == ElementType.Physical && outgoingCtx.ConvertedElement != ElementType.None)
+                {
+                    element = outgoingCtx.ConvertedElement;
+                }
 
-            // Incoming damage modifiers (TriggerBus)
+                // Core attacker team status bonuses (Dendro Core / Catalyzing Field) on active target
+                if (request.Attacker.HasValue && request.TargetCharacterSlotIndex == state.GetPlayer(request.TargetPlayer).ActiveCharacterIndex)
+                {
+                    state = ConsumeCoreAttackBonus(
+                        state,
+                        request.Attacker.Value,
+                        element,
+                        commandSeq,
+                        timestampUtc,
+                        emitted,
+                        ref bonusDamage
+                    );
+                }
+            }
+
+            // Re-read target after outgoing hooks
+            targetPlayer = state.GetPlayer(request.TargetPlayer);
+            targetChar = targetPlayer.Characters[request.TargetCharacterSlotIndex];
+
+            // Step 4 (modifyDamage2): Frozen shatter (+2 on Physical/Pyro) & incoming damage reductions
+            if (element is ElementType.Physical or ElementType.Pyro && RuleInvariants.IsCharacterFrozen(targetChar))
+            {
+                bonusDamage += 2;
+                state = RemoveCharacterStatus(state, request.TargetPlayer, request.TargetCharacterSlotIndex, CoreStatusKeys.Frozen, commandSeq, timestampUtc, emitted);
+                targetPlayer = state.GetPlayer(request.TargetPlayer);
+                targetChar = targetPlayer.Characters[request.TargetCharacterSlotIndex];
+            }
+
             var incomingCtx = new TriggerContext
             {
                 Hook = TriggerHook.OnModifyIncomingDamage,
@@ -182,7 +216,8 @@ public sealed class CombatPipeline
             state = incomingCtx.State;
             shieldOrReduction += Math.Max(0, incomingCtx.ShieldReduction);
 
-            // Crystallize shield absorption
+            // Step 5 (modifyDamage3): Crystallize shield absorption
+            var preMitigationDamage = Math.Max(0, request.BaseAmount + bonusDamage + reactionBonus);
             var afterIncoming = Math.Max(0, preMitigationDamage - shieldOrReduction);
             if (afterIncoming > 0)
             {

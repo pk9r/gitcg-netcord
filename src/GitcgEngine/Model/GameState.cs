@@ -68,7 +68,8 @@ public sealed record SummonInstance(
     int SourceCardId,
     string SummonKey,
     ElementType Element,
-    CounterState? Counter = null
+    CounterState? Counter = null,
+    int? EffectValue = null
 );
 
 public sealed record SupportInstance(
@@ -165,7 +166,8 @@ public sealed record PlayerState(
     int OpponentSwitchesTotal = 0,
     int GamblersEarringsTriggers = 0,
     IReadOnlyList<int>? InitialDeckActionCardIds = null,
-    int InitialTalentCount = 0
+    int InitialTalentCount = 0,
+    bool CanChargedThisAction = false
 )
 {
     public IReadOnlyList<string> EffectiveUsedThisRoundKeys => UsedThisRoundKeys ?? [];

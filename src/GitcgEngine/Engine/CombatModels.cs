@@ -69,6 +69,7 @@ public sealed class RuleExecutionContext
     public bool ForceFastAction { get; set; }
     public bool SuppressDefaultSkillResolution { get; set; }
     public int ExtraDiceCostReduction { get; set; }
+    public bool SkipDefaultTurnPass { get; set; }
     public GitcgEngine.Rng.IMatchRng? Rng { get; init; }
     public IMatchRuleProvider? RuleProvider { get; init; }
 
@@ -104,7 +105,29 @@ public interface IMatchRuleProvider
 
     bool IsCardType(int cardId, ActionCardType type) => GetActionCard(cardId)?.CardType == type;
 
+    bool CanPlayActionCard(GameState state, PlayerId playerId, int cardId, IReadOnlyList<int>? targetRefs, out string? errorCode, out string? errorMessage)
+    {
+        errorCode = null;
+        errorMessage = null;
+        return true;
+    }
+
+    DiceCost? GetSkillCostOverride(CharacterState character, int skillIndex) => null;
+
+    DiceCost? GetTechniqueCost(int techniqueCardId) => null;
+
+    bool CanUseTechnique(GameState state, PlayerId playerId, int characterSlotIndex, int techniqueCardId, out string? errorCode, out string? errorMessage)
+    {
+        errorCode = null;
+        errorMessage = null;
+        return true;
+    }
+
     void ExecuteSummonEndPhase(RuleExecutionContext context, PlayerId owner, SummonInstance summon) { }
+
+    void OnTechniqueDepleted(RuleExecutionContext context, int characterSlotIndex, int techniqueCardId) { }
+
+    void OnSummonDisposedAtZeroUsage(RuleExecutionContext context, PlayerId owner, SummonInstance summon) { }
 
     void ResolveTechnique(RuleExecutionContext context, int characterSlotIndex, int techniqueCardId) { }
 

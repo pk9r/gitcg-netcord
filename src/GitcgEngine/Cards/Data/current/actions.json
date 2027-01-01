@@ -301,7 +301,8 @@
                                  },
                         "cardType":  "equipment",
                         "tags":  [
-                                     "11"
+                                     "11",
+                                     "technique"
                                  ],
                         "name":  "Xenochromatic Hunter\u0027s Ray",
                         "isFastAction":  true,

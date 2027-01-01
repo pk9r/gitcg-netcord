@@ -211,9 +211,9 @@ public sealed class MvpFullRulesTests
         Assert.True(engine.Apply(new UseSkillCommand(PlayerId.P1, 1, [103, 104, 105])).Succeeded);
         Assert.Equal(6, engine.State.P1.Summons.First(s => s.SummonKey == MvpCurrentPack.SesshouSakuraSummon).Counter!.Value);
 
-        // Declare End Round with >=4 usages -> deals 1 Electro immediately AND 1 in End Phase!
+        // Declare End Round with >=4 usages -> deals 2 Electro (ramped atk) immediately AND 2 in End Phase!
         Assert.True(engine.Apply(new DeclareEndRoundCommand(PlayerId.P1)).Succeeded);
-        Assert.Equal(9, engine.State.P2.Characters[0].Hp); // 11 - 1 (declare) - 1 (end phase) = 9
+        Assert.Equal(7, engine.State.P2.Characters[0].Hp); // 11 - 2 (declare) - 2 (end phase) = 7
     }
 
     [Fact]
@@ -269,12 +269,12 @@ public sealed class MvpFullRulesTests
         Assert.NotNull(aedon);
         Assert.Equal(1, aedon!.CostReduction);
 
-        // Linnea ES twice upgrades Lumi Impressive Strike -> Super-duper Impressive Strike
+        // Linnea ES (2 Geo) twice upgrades Lumi Impressive Strike -> Super-duper Impressive Strike
         var el = CreateEngine([1614, 1612, 1315], [1310, 1408, 2306], [], [DiceType.Geo, DiceType.Geo, DiceType.Geo, DiceType.Geo, DiceType.Geo, DiceType.Geo], registry);
-        Assert.True(el.Apply(new UseSkillCommand(PlayerId.P1, 1, [100, 101, 102])).Succeeded);
+        Assert.True(el.Apply(new UseSkillCommand(PlayerId.P1, 1, [100, 101])).Succeeded);
         Assert.Contains(el.State.P1.Hand, c => c.CardId.TryGetValue(out var cid) && cid == MvpCurrentPack.LumiImpressiveStrikeCardId);
         Assert.True(el.Apply(new DeclareEndRoundCommand(PlayerId.P2)).Succeeded);
-        Assert.True(el.Apply(new UseSkillCommand(PlayerId.P1, 1, [103, 104, 105])).Succeeded);
+        Assert.True(el.Apply(new UseSkillCommand(PlayerId.P1, 1, [102, 103])).Succeeded);
         Assert.Contains(el.State.P1.Hand, c => c.CardId.TryGetValue(out var cid) && cid == MvpCurrentPack.LumiSuperDuperStrikeCardId);
     }
 
@@ -317,11 +317,11 @@ public sealed class MvpFullRulesTests
         Assert.Equal(2, e2.State.P1.Dice.Count); // even!
         Assert.Equal(2, e2.GetEffectiveSkillCost(PlayerId.P1, 0)!.TotalDice);
 
-        // Xenochromatic Hunter's Ray (313001) + UseTechniqueCommand (2 Phys DMG)
-        var e3 = CreateEngine([1104, 1402, 2602], [1310, 1408, 2306], [313001], [DiceType.Cryo], registry);
+        // Xenochromatic Hunter's Ray (313001) + UseTechniqueCommand (cost 2 Void, 2 Phys DMG)
+        var e3 = CreateEngine([1104, 1402, 2602], [1310, 1408, 2306], [313001], [DiceType.Cryo, DiceType.Geo], registry);
         Assert.True(e3.Apply(new PlayCardCommand(PlayerId.P1, 1, [])).Succeeded);
         Assert.Equal(313001, e3.State.P1.Characters[0].TechniqueCardId);
-        Assert.True(e3.Apply(new UseTechniqueCommand(PlayerId.P1, [100])).Succeeded);
+        Assert.True(e3.Apply(new UseTechniqueCommand(PlayerId.P1, [100, 101])).Succeeded);
         Assert.Equal(8, e3.State.P2.Characters[0].Hp);
         Assert.Equal(1, e3.State.P1.Characters[0].TechniqueUsages);
 
@@ -391,15 +391,15 @@ public sealed class MvpFullRulesTests
     {
         var registry = MvpCurrentPack.CreateRegistry();
 
-        // Mavuika: Fighting Spirit on ally NA, Burst consumes all & attaches Crucible at 6 FS, Talent (213151)
-        var em = CreateEngine([1315, 1104, 2602], [1310, 1408, 2306], [213151], [DiceType.Pyro, DiceType.Pyro, DiceType.Pyro, DiceType.Pyro], registry);
+        // Mavuika: Fighting Spirit on ally NA, Burst (4 Pyro + >=3 FS) consumes all & attaches Crucible at 6 FS, Talent (213151)
+        var em = CreateEngine([1315, 1104, 2602], [1310, 1408, 2306], [213151], [DiceType.Pyro, DiceType.Pyro, DiceType.Pyro, DiceType.Pyro, DiceType.Pyro], registry);
         Assert.True(em.Apply(new PlayCardCommand(PlayerId.P1, 1, [100])).Succeeded);
         Assert.NotNull(em.State.PendingChoice);
         Assert.True(em.Apply(new SubmitChoiceCommand(PlayerId.P1, em.State.PendingChoice!.ChoiceId, [2])).Succeeded); // Soaring Ascent
         Assert.Contains(em.State.P1.Hand, c => c.CardId.TryGetValue(out var cid) && cid == MvpCurrentPack.FlamestriderSoaringAscentCardId);
         var m0 = em.State.P1.Characters[0] with { FightingSpirit = 6 };
         var emb = new MatchEngine(em.State.WithPlayer(em.State.P1 with { Characters = [m0, em.State.P1.Characters[1], em.State.P1.Characters[2]] }), ruleProvider: registry);
-        Assert.True(emb.Apply(new UseSkillCommand(PlayerId.P1, 2, [101, 102, 103])).Succeeded);
+        Assert.True(emb.Apply(new UseSkillCommand(PlayerId.P1, 2, [101, 102, 103, 104])).Succeeded);
         Assert.Contains(emb.State.P1.Characters[0].EffectiveStatuses, s => s.StatusKey == MvpCurrentPack.CrucibleOfDeathAndLifeStatus);
         Assert.Equal(4, emb.State.P2.Characters[0].Hp); // 10 - 6
 

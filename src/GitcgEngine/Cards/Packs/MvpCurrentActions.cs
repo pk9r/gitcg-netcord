@@ -164,11 +164,11 @@ internal static class MvpCurrentActions
         r.RegisterActionHandler(MvpCurrentPack.Version, 330012, new DelegateActionCardRuleHandler(ctx =>
             ctx.PromptChoice($"lost_legacies_{ctx.CommandSeq}", ChoiceKind.CardFromOptions, 1, 1, [1, 2], "lost_legacies_choice")));
 
-        // 330013 - The Other Side of the Frostmoon (0, now & start of each Action Phase: Cost Reduction to random hand card)
+        // 330013 - The Other Side of the Frostmoon (0, now & start of each Action Phase: Cost Reduction to random non-free hand card)
         r.RegisterActionHandler(MvpCurrentPack.Version, 330013, new DelegateActionCardRuleHandler(ctx =>
         {
             ctx.AddTeamStatus("the_other_side_of_the_frostmoon", new CounterState(CounterKind.Stack, 1), maxValue: 1, addValue: false);
-            MvpCurrentPack.ApplyCostReductionToRandomHandCard(ctx.State, ctx.Player, 1, ctx.Rng, out var updated);
+            MvpCurrentPack.ApplyCostReductionToRandomHandCard(ctx.State, ctx.Player, 1, ctx.Rng, out var updated, ctx.RuleProvider);
             ctx.State = updated;
         }));
 
@@ -194,17 +194,23 @@ internal static class MvpCurrentActions
         r.RegisterActionHandler(MvpCurrentPack.Version, 331301, new DelegateActionCardRuleHandler(ctx =>
             ctx.GenerateDice(DiceType.Pyro)));
 
-        // 331721 - Moonsign: Ascendant Gleam (0, Cost Reduction to 1 random hand card & top card of deck)
+        // 331721 - Moonsign: Ascendant Gleam (0, Cost Reduction to 1 random non-free hand card & top non-free card of deck)
         r.RegisterActionHandler(MvpCurrentPack.Version, 331721, new DelegateActionCardRuleHandler(ctx =>
         {
-            MvpCurrentPack.ApplyCostReductionToRandomHandCard(ctx.State, ctx.Player, 1, ctx.Rng, out var updated);
+            MvpCurrentPack.ApplyCostReductionToRandomHandCard(ctx.State, ctx.Player, 1, ctx.Rng, out var updated, ctx.RuleProvider);
             ctx.State = updated;
             var p = ctx.State.GetPlayer(ctx.Player);
             if (p.Deck.Count > 0)
             {
                 var deck = p.Deck.ToList();
-                deck[0] = deck[0] with { CostReduction = deck[0].CostReduction + 1 };
-                ctx.State = ctx.State.WithPlayer(p with { Deck = deck });
+                var pileIdx = deck.FindIndex(c =>
+                    !c.CardId.TryGetValue(out var cid) ||
+                    Math.Max(0, (ctx.RuleProvider?.GetActionCard(cid)?.Cost.TotalDice ?? 0) - c.CostReduction) > 0);
+                if (pileIdx >= 0)
+                {
+                    deck[pileIdx] = deck[pileIdx] with { CostReduction = deck[pileIdx].CostReduction + 1 };
+                    ctx.State = ctx.State.WithPlayer(p with { Deck = deck });
+                }
             }
         }));
     }
@@ -291,15 +297,22 @@ internal static class MvpCurrentActions
         {
             DrawSpecificCardFromDeck(ctx, c =>
                 c.CardId.TryGetValue(out var cid) &&
-                (cid == 313001 || (ctx.RuleProvider?.GetActionCard(cid)?.CardType == ActionCardType.Equipment && cid is >= 313000 and < 314000)));
+                (ctx.RuleProvider is CardDefinitionRegistry reg &&
+                 (reg.GetActionDefinition(cid)?.Tags.Contains("technique", StringComparer.OrdinalIgnoreCase) ?? false)));
             ctx.AddTeamStatus(MvpCurrentPack.AwesomeBroStatus, new CounterState(CounterKind.Usage, 1), maxValue: 1, addValue: false);
         }));
 
-        // 332051 - Fell Dragon's Awakening (2 Same, summon Fell Dragon Usage = 1 + DiscardedSupportsCount)
+        // 332051 - Fell Dragon's Awakening (2 Same, Usage = 1 + min(4, supports), Effect = 1 + min(4, summons))
         r.RegisterActionHandler(MvpCurrentPack.Version, 332051, new DelegateActionCardRuleHandler(ctx =>
         {
-            var usages = 1 + ctx.State.GetPlayer(ctx.Player).DiscardedSupportsCount;
-            ctx.AddSummon(MvpCurrentPack.FellDragonSummon, ElementType.Physical, new CounterState(CounterKind.Usage, usages), maxCounterValue: 99);
+            var p = ctx.State.GetPlayer(ctx.Player);
+            var usages = 1 + Math.Min(4, p.DiscardedSupportsCount);
+            var effect = 1 + Math.Min(4, p.DiscardedSummonsCount);
+            RuleInvariants.TryAddOrRefreshSummon(
+                ctx.State, ctx.Player, 332051, MvpCurrentPack.FellDragonSummon,
+                ElementType.Physical, new CounterState(CounterKind.Usage, usages), 99,
+                ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var updated, effectValue: effect);
+            ctx.State = updated;
         }));
 
         // 332052 - Narration Footnotes (0, both sides summon 1 Toy Guard Usage 2)
@@ -336,27 +349,31 @@ internal static class MvpCurrentActions
             ctx.PromptChoice($"blessing_m_{ctx.CommandSeq}", ChoiceKind.TargetSummon, 1, 1, summons.Select(s => s.InstanceId).ToArray(), "blessing_from_m_summon");
         }));
 
-        // 332055 - "Revelrous Beats" (2 Unaligned, draw 2; if >1 Weapon or Artifact in hand -> +1 Omni per)
+        // 332055 - "Revelrous Beats" (2 Unaligned, draw 2; +1 Omni if >1 Weapon, +1 Omni if >1 Artifact -> max +2 Omni)
         r.RegisterActionHandler(MvpCurrentPack.Version, 332055, new DelegateActionCardRuleHandler(ctx =>
         {
             ctx.DrawCards(2);
             var p = ctx.State.GetPlayer(ctx.Player);
-            var count = p.Hand.Count(c =>
+            var weaponCount = p.Hand.Count(c =>
                 c.CardId.TryGetValue(out var cid) &&
-                ctx.RuleProvider?.GetActionCard(cid)?.CardType is ActionCardType.Weapon or ActionCardType.Artifact);
-            if (count > 1)
+                ctx.RuleProvider?.GetActionCard(cid)?.CardType == ActionCardType.Weapon);
+            var artifactCount = p.Hand.Count(c =>
+                c.CardId.TryGetValue(out var cid) &&
+                ctx.RuleProvider?.GetActionCard(cid)?.CardType == ActionCardType.Artifact);
+            var omniCount = (weaponCount > 1 ? 1 : 0) + (artifactCount > 1 ? 1 : 0);
+            if (omniCount > 0)
             {
-                ctx.GenerateDice(Enumerable.Repeat(DiceType.Omni, count).ToArray());
+                ctx.GenerateDice(Enumerable.Repeat(DiceType.Omni, omniCount).ToArray());
             }
         }));
 
-        // 332060 - Genius's Upgrade Technique (0, generate 1 Item; grant Empowerment to 2 highest current-cost hand cards)
+        // 332060 - Genius's Upgrade Technique (0, generate 1 Item; grant Empowerment to 2 highest current-cost non-Empowered hand cards)
         r.RegisterActionHandler(MvpCurrentPack.Version, 332060, new DelegateActionCardRuleHandler(ctx =>
         {
             ctx.AddGeneratedCardToHand(323004, "generated_item_seelie");
             var p = ctx.State.GetPlayer(ctx.Player);
             var topIds = p.Hand
-                .Where(c => c.CardId.IsKnown)
+                .Where(c => c.CardId.IsKnown && !c.HasEmpowerment)
                 .OrderByDescending(c =>
                 {
                     var cid = c.CardId.Value;
@@ -438,13 +455,13 @@ internal static class MvpCurrentActions
             ctx.AddCharacterStatus(slot, MvpCurrentPack.NorthernSmokedChickenStatus, new CounterState(CounterKind.DurationRounds, 1));
         }));
 
-        // 333013 - Fish and Chips (2 Unaligned, ALL your characters spend 1 less die on their next Skill this Round)
+        // 333013 - Fish and Chips (2 Unaligned, non-Satiated allies spend 1 less die on their next Skill this Round)
         r.RegisterActionHandler(MvpCurrentPack.Version, 333013, new DelegateActionCardRuleHandler(ctx =>
         {
             var p = ctx.State.GetPlayer(ctx.Player);
             for (var s = 0; s < p.Characters.Count; s++)
             {
-                if (!p.Characters[s].IsDefeated)
+                if (RuleInvariants.CanPlayFood(p.Characters[s]))
                 {
                     ctx.AddCharacterStatus(s, MvpCurrentPack.FishAndChipsStatus, new CounterState(CounterKind.DurationRounds, 1));
                 }
@@ -468,8 +485,9 @@ internal static class MvpCurrentActions
 
     private static void RegisterVirtualCards(CardDefinitionRegistry r)
     {
+        // 116121 - Aedon (2 Aligned Geo, Combat Action, 1 Geo DMG to chosen enemy)
         r.RegisterVirtualAction(
-            new ActionCardDefinition(MvpCurrentPack.AedonCardId, MvpCurrentPack.Version, "aedon", "Aedon", ActionCardType.Event, ["generated"], DiceCost.Zero, IsFastAction: false),
+            new ActionCardDefinition(MvpCurrentPack.AedonCardId, MvpCurrentPack.Version, "aedon", "Aedon", ActionCardType.Event, ["generated"], DiceCost.Aligned(ElementType.Geo, 2), IsFastAction: false),
             new DelegateActionCardRuleHandler(ctx =>
             {
                 var opp = ctx.Player.Opponent();
@@ -477,10 +495,49 @@ internal static class MvpCurrentActions
                 ctx.DealDamage(opp, targetSlot, ElementType.Geo, 1);
             }));
 
+        // Moondrift Harmony (0, summons Moondrift Usage 2 Effect 1; if already on field, Effect +1 and at >= 3 deals 3 Geo & resets to 1)
         r.RegisterVirtualAction(
             new ActionCardDefinition(MvpCurrentPack.MoondriftHarmonyCardId, MvpCurrentPack.Version, "moondrift_harmony", "Moondrift Harmony", ActionCardType.Event, ["generated"], DiceCost.Zero),
             new DelegateActionCardRuleHandler(ctx =>
-                ctx.AddSummon(MvpCurrentPack.MoondriftSummon, ElementType.Geo, new CounterState(CounterKind.Usage, 1), maxCounterValue: 99)));
+            {
+                var existing = ctx.State.GetPlayer(ctx.Player).Summons.FirstOrDefault(s => s.SummonKey == MvpCurrentPack.MoondriftSummon);
+                if (existing is null)
+                {
+                    RuleInvariants.TryAddOrRefreshSummon(
+                        ctx.State, ctx.Player, 1217, MvpCurrentPack.MoondriftSummon,
+                        ElementType.Geo, new CounterState(CounterKind.Usage, 2), 99,
+                        ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var added, effectValue: 1);
+                    ctx.State = added;
+                    return;
+                }
+
+                var nextEffect = (existing.EffectValue ?? 1) + 1;
+                if (nextEffect >= 3)
+                {
+                    var p = ctx.State.GetPlayer(ctx.Player);
+                    var list = p.Summons.ToList();
+                    var idx = list.FindIndex(s => s.InstanceId == existing.InstanceId);
+                    if (idx >= 0)
+                    {
+                        list[idx] = existing with { EffectValue = 1 };
+                        ctx.State = ctx.State.WithPlayer(p with { Summons = list });
+                        ctx.Emit(seq => new SummonChangedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, ctx.Player, "updated", list[idx], ctx.TimestampUtc));
+                    }
+                    ctx.DealDamageToOpponentActive(ElementType.Geo, 3, sourceCardId: MvpCurrentPack.MoondriftHarmonyCardId);
+                }
+                else
+                {
+                    var p = ctx.State.GetPlayer(ctx.Player);
+                    var list = p.Summons.ToList();
+                    var idx = list.FindIndex(s => s.InstanceId == existing.InstanceId);
+                    if (idx >= 0)
+                    {
+                        list[idx] = existing with { EffectValue = nextEffect };
+                        ctx.State = ctx.State.WithPlayer(p with { Summons = list });
+                        ctx.Emit(seq => new SummonChangedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, ctx.Player, "updated", list[idx], ctx.TimestampUtc));
+                    }
+                }
+            }));
 
         r.RegisterVirtualAction(
             new ActionCardDefinition(MvpCurrentPack.UnderseaTreasureCardId, MvpCurrentPack.Version, "undersea_treasure", "Undersea Treasure", ActionCardType.Event, ["generated"], DiceCost.Zero),
@@ -495,24 +552,30 @@ internal static class MvpCurrentActions
                 }
             }));
 
+        // 116143 - Lumi Unleashes an Impressive Strike! (cost 0, no Lumi on field, summons LumiSuperPowerForm 2 Geo / Usage 1)
         r.RegisterVirtualAction(
-            new ActionCardDefinition(MvpCurrentPack.LumiImpressiveStrikeCardId, MvpCurrentPack.Version, "lumi_impressive_strike", "Lumi Unleashes an Impressive Strike!", ActionCardType.Event, ["generated"], DiceCost.Aligned(ElementType.Geo, 1)),
-            new DelegateActionCardRuleHandler(ctx => ctx.DealDamageToOpponentActive(ElementType.Geo, 2)));
+            new ActionCardDefinition(MvpCurrentPack.LumiImpressiveStrikeCardId, MvpCurrentPack.Version, "lumi_impressive_strike", "Lumi Unleashes an Impressive Strike!", ActionCardType.Event, ["generated"], DiceCost.Zero),
+            new DelegateActionCardRuleHandler(ctx =>
+                ctx.AddSummon(MvpCurrentPack.LumiSuperPowerSummon, ElementType.Geo, new CounterState(CounterKind.Usage, 1), maxCounterValue: 1)));
 
+        // 116144 - Lumi Unleashes a Super-duper Impressive Strike! (cost 0, no Lumi on field, 3 Geo DMG + summons LumiStandardPowerForm 1 Geo / Usage 1)
         r.RegisterVirtualAction(
-            new ActionCardDefinition(MvpCurrentPack.LumiSuperDuperStrikeCardId, MvpCurrentPack.Version, "lumi_super_duper_strike", "Lumi Unleashes a Super-duper Impressive Strike!", ActionCardType.Event, ["generated"], DiceCost.Aligned(ElementType.Geo, 2)),
-            new DelegateActionCardRuleHandler(ctx => ctx.DealDamageToOpponentActive(ElementType.Geo, 4)));
+            new ActionCardDefinition(MvpCurrentPack.LumiSuperDuperStrikeCardId, MvpCurrentPack.Version, "lumi_super_duper_strike", "Lumi Unleashes a Super-duper Impressive Strike!", ActionCardType.Event, ["generated"], DiceCost.Zero),
+            new DelegateActionCardRuleHandler(ctx =>
+                ctx.DealDamageToOpponentActive(ElementType.Geo, 3)
+                   .AddSummon(MvpCurrentPack.LumiStandardPowerSummon, ElementType.Geo, new CounterState(CounterKind.Usage, 1), maxCounterValue: 1)));
 
+        // Flamestrider play costs (piovium): Full Throttle = 1 Pyro, Soaring Ascent = 3 Void, Blazing Trail = 2 Void
         r.RegisterVirtualAction(
-            new ActionCardDefinition(MvpCurrentPack.FlamestriderFullThrottleCardId, MvpCurrentPack.Version, "flamestrider_full_throttle", "Flamestrider: Full Throttle", ActionCardType.Equipment, ["technique", "generated"], DiceCost.Zero, DiscardOnPlay: false),
+            new ActionCardDefinition(MvpCurrentPack.FlamestriderFullThrottleCardId, MvpCurrentPack.Version, "flamestrider_full_throttle", "Flamestrider: Full Throttle", ActionCardType.Equipment, ["technique", "generated"], DiceCost.Aligned(ElementType.Pyro, 1), DiscardOnPlay: false),
             new DelegateActionCardRuleHandler(ctx => EquipTechnique(ctx, MvpCurrentPack.FlamestriderFullThrottleCardId, 2)));
 
         r.RegisterVirtualAction(
-            new ActionCardDefinition(MvpCurrentPack.FlamestriderSoaringAscentCardId, MvpCurrentPack.Version, "flamestrider_soaring_ascent", "Flamestrider: Soaring Ascent", ActionCardType.Equipment, ["technique", "generated"], DiceCost.Zero, DiscardOnPlay: false),
+            new ActionCardDefinition(MvpCurrentPack.FlamestriderSoaringAscentCardId, MvpCurrentPack.Version, "flamestrider_soaring_ascent", "Flamestrider: Soaring Ascent", ActionCardType.Equipment, ["technique", "generated"], DiceCost.Any(3), DiscardOnPlay: false),
             new DelegateActionCardRuleHandler(ctx => EquipTechnique(ctx, MvpCurrentPack.FlamestriderSoaringAscentCardId, 2)));
 
         r.RegisterVirtualAction(
-            new ActionCardDefinition(MvpCurrentPack.FlamestriderBlazingTrailCardId, MvpCurrentPack.Version, "flamestrider_blazing_trail", "Flamestrider: Blazing Trail", ActionCardType.Equipment, ["technique", "generated"], DiceCost.Zero, DiscardOnPlay: false),
+            new ActionCardDefinition(MvpCurrentPack.FlamestriderBlazingTrailCardId, MvpCurrentPack.Version, "flamestrider_blazing_trail", "Flamestrider: Blazing Trail", ActionCardType.Equipment, ["technique", "generated"], DiceCost.Any(2), DiscardOnPlay: false),
             new DelegateActionCardRuleHandler(ctx =>
             {
                 EquipTechnique(ctx, MvpCurrentPack.FlamestriderBlazingTrailCardId, 2);
@@ -556,17 +619,45 @@ internal static class MvpCurrentActions
                 ctx.DrawCards(2);
             }));
 
+        // 116149 - Silver Capybara (cost 0, summons Silver Capybara Usage 2, ferocity=0)
         r.RegisterVirtualAction(
             new ActionCardDefinition(MvpCurrentPack.SilverCapybaraCardId, MvpCurrentPack.Version, "silver_capybara", "Silver Capybara", ActionCardType.Event, ["generated"], DiceCost.Zero),
-            new DelegateActionCardRuleHandler(ctx => ctx.DrawCards(1)));
+            new DelegateActionCardRuleHandler(ctx =>
+            {
+                RuleInvariants.TryAddOrRefreshSummon(
+                    ctx.State, ctx.Player, MvpCurrentPack.SilverCapybaraCardId, MvpCurrentPack.SilverCapybaraSummon,
+                    ElementType.Physical, new CounterState(CounterKind.Usage, 2), 99,
+                    ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var updated, effectValue: 0);
+                ctx.State = updated;
+            }));
 
+        // 116146 - Friendly Companion (cost 1 Aligned Geo, target own summon -> +1 Usage & immediately trigger End Phase skill)
         r.RegisterVirtualAction(
-            new ActionCardDefinition(MvpCurrentPack.FriendlyCompanionCardId, MvpCurrentPack.Version, "friendly_companion", "Friendly Companion", ActionCardType.Event, ["generated"], DiceCost.Zero),
-            new DelegateActionCardRuleHandler(ctx => ctx.GenerateDice(DiceType.Omni)));
+            new ActionCardDefinition(MvpCurrentPack.FriendlyCompanionCardId, MvpCurrentPack.Version, "friendly_companion", "Friendly Companion", ActionCardType.Event, ["generated"], DiceCost.Aligned(ElementType.Geo, 1)),
+            new DelegateActionCardRuleHandler(ctx =>
+            {
+                var p = ctx.State.GetPlayer(ctx.Player);
+                if (p.Summons.Count == 0) return;
+                var targetId = ctx.TargetRefs is { Count: > 0 } ? ctx.TargetRefs[0] : p.Summons[0].InstanceId;
+                var list = p.Summons.ToList();
+                var idx = list.FindIndex(s => s.InstanceId == targetId);
+                if (idx < 0) idx = 0;
+                var target = list[idx];
+                if (target.Counter?.Kind == CounterKind.Usage)
+                {
+                    target = target with { Counter = target.Counter with { Value = target.Counter.Value + 1 } };
+                    list[idx] = target;
+                    ctx.State = ctx.State.WithPlayer(p with { Summons = list });
+                    ctx.Emit(seq => new SummonChangedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, ctx.Player, "updated", target, ctx.TimestampUtc));
+                }
+                ctx.RuleProvider?.ExecuteSummonEndPhase(ctx, ctx.Player, target);
+            }));
 
+        // 116147 - Fierce Companion (cost 1 Aligned Geo, summons Fierce Companion Usage 1)
         r.RegisterVirtualAction(
-            new ActionCardDefinition(MvpCurrentPack.FierceCompanionCardId, MvpCurrentPack.Version, "fierce_companion", "Fierce Companion", ActionCardType.Event, ["generated"], DiceCost.Zero),
-            new DelegateActionCardRuleHandler(ctx => ctx.DealDamageToOpponentActive(ElementType.Geo, 2)));
+            new ActionCardDefinition(MvpCurrentPack.FierceCompanionCardId, MvpCurrentPack.Version, "fierce_companion", "Fierce Companion", ActionCardType.Event, ["generated"], DiceCost.Aligned(ElementType.Geo, 1)),
+            new DelegateActionCardRuleHandler(ctx =>
+                ctx.AddSummon(MvpCurrentPack.FierceCompanionSummon, ElementType.Physical, new CounterState(CounterKind.Usage, 1), maxCounterValue: 1)));
     }
 
     internal static void TriggerLinneaTalentAfterNa(RuleExecutionContext ctx, int slot)

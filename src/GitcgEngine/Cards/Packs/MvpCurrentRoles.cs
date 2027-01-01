@@ -168,8 +168,17 @@ internal static class MvpCurrentRoles
                 case 0: // Spiritfox Sin-Eater
                     ctx.DealDamageToOpponentActive(ElementType.Electro, 1);
                     break;
-                case 1: // Yakan Evocation: Sesshou Sakura
-                    ctx.AddSummon(MvpCurrentPack.SesshouSakuraSummon, ElementType.Electro, new CounterState(CounterKind.Usage, 3), maxCounterValue: 6);
+                case 1: // Yakan Evocation: Sesshou Sakura (re-summon while on field increases DMG 1 -> 2)
+                    var existingSakura = ctx.State.GetPlayer(ctx.Player).Summons
+                        .FirstOrDefault(s => s.SummonKey == MvpCurrentPack.SesshouSakuraSummon);
+                    var nextAtk = existingSakura is not null
+                        ? Math.Min(2, (existingSakura.EffectValue ?? 1) + 1)
+                        : 1;
+                    RuleInvariants.TryAddOrRefreshSummon(
+                        ctx.State, ctx.Player, 1408, MvpCurrentPack.SesshouSakuraSummon,
+                        ElementType.Electro, new CounterState(CounterKind.Usage, 3), 6,
+                        ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var sakuraState, effectValue: nextAtk);
+                    ctx.State = sakuraState;
                     break;
                 case 2: // Great Secret Art: Tenko Kenshin
                     ctx.DealDamageToOpponentActive(ElementType.Electro, 4);
@@ -230,10 +239,10 @@ internal static class MvpCurrentRoles
                         ctx.State = ctx.State.WithPlayer(p with { Characters = chars });
                     }
                     break;
-                case 2: // Northwind Avatar
+                case 2: // Northwind Avatar: 3 (infused) now, then 2 Anemo after next Skill (NorthwindAvatarInEffect)
                     var burstInfusion = MvpCurrentPack.ResolveVarkaInfusion(ctx.State.GetPlayer(ctx.Player), ctx.RuleProvider);
                     ctx.DealDamageToOpponentActive(burstInfusion ?? ElementType.Anemo, 3)
-                       .DealDamageToOpponentActive(ElementType.Anemo, 2);
+                       .AddTeamStatus(MvpCurrentPack.VarkaNorthwindAvatarStatus, new CounterState(CounterKind.Usage, 1), maxValue: 1, addValue: false);
                     break;
             }
         }));
@@ -308,9 +317,9 @@ internal static class MvpCurrentRoles
                     ctx.DealDamageToOpponentActive(ElementType.Pyro, 1);
                     AddStackableCharacterStatus(ctx, activeSlot, MvpCurrentPack.FlyingSwirlStatus, 2);
                     break;
-                case 2: // Goldflame Detonation
-                    ctx.DealDamageToOpponentActive(ElementType.Pyro, 3)
-                       .DealDamageToOpponentStandby(ElementType.Physical, 1, isPiercing: true);
+                case 2: // Goldflame Detonation: 1 Piercing standby FIRST, then 3 Pyro active (matches piovium)
+                    ctx.DealDamageToOpponentStandby(ElementType.Physical, 1, isPiercing: true)
+                       .DealDamageToOpponentActive(ElementType.Pyro, 3);
                     AddStackableCharacterStatus(ctx, activeSlot, MvpCurrentPack.GoldflameStateStatus, 1);
                     break;
             }
@@ -333,11 +342,12 @@ internal static class MvpCurrentRoles
                     var oppAura = ctx.State.GetPlayer(opp).Characters[oppActive].AppliedElements
                         .FirstOrDefault(e => e is ElementType.Cryo or ElementType.Hydro or ElementType.Pyro or ElementType.Electro);
                     ctx.DealDamageToOpponentActive(ElementType.Geo, 3);
-                    if (oppAura != ElementType.None)
+                    var currentAbsorbed = ctx.State.GetPlayer(ctx.Player).Characters[activeSlot].AbsorbedElement;
+                    if (oppAura != ElementType.None && oppAura != currentAbsorbed)
                     {
                         AbsorbAzhdahaElement(ctx, activeSlot, oppAura);
                     }
-                    else if (!ctx.State.GetPlayer(ctx.Player).Characters[activeSlot].AbsorbedElement.HasValue)
+                    else
                     {
                         ctx.AddCharacterStatus(activeSlot, MvpCurrentPack.StoneFacetsCrystallizationStatus);
                     }

@@ -98,13 +98,17 @@ internal static class MvpCurrentPackTriggers
             }
         }, priority: 44);
 
-        // Chinju Forest (321012) -> if even total dice, NA costs 1 less Unaligned die (Usage 4)
+        // Chinju Forest (321012) -> uses CanChargedThisAction captured before action start (Usage 4)
         bus.Register(TriggerHook.OnBeforeDiceSpend, MvpCurrentPack.ChinjuForestSupport, ctx =>
         {
             if (ctx.SpendKind != DiceSpendKind.Skill || ctx.SkillType != SkillType.NormalAttack || !ctx.Player.HasValue) return;
             var p = ctx.State.GetPlayer(ctx.Player.Value);
             if (!p.Supports.Any(s => s.SupportKey == MvpCurrentPack.ChinjuForestSupport)) return;
-            if (p.Dice.Count % 2 != 0) return;
+            // Fallback to live parity only when CanChargedThisAction was never captured (e.g. direct test setup)
+            var isCharged = ctx.State.LastAcceptedCommandSequence == 0
+                ? p.Dice.Count % 2 == 0
+                : p.CanChargedThisAction;
+            if (!isCharged) return;
 
             ctx.UnalignedReduction += 1;
             if (!ctx.IsDryRun)
@@ -136,9 +140,10 @@ internal static class MvpCurrentPackTriggers
             if (!p.Supports.Any(s => s.SupportKey == MvpCurrentPack.StormterrorsLairSupport)) return;
             if (p.HasUsedThisRound(MvpCurrentPack.KeyStormterrorsLair)) return;
 
+            var currentCost = Math.Max(0, ctx.OriginalDiceCost - ctx.DiceCostReduction - ctx.UnalignedReduction);
             var applies =
                 (ctx.SpendKind == DiceSpendKind.Card && ctx.CardType == ActionCardType.Talent) ||
-                (ctx.SpendKind == DiceSpendKind.Skill && ctx.OriginalDiceCost >= 4);
+                (ctx.SpendKind == DiceSpendKind.Skill && currentCost >= 4);
             if (!applies) return;
 
             ctx.DiceCostReduction += 1;
@@ -164,12 +169,16 @@ internal static class MvpCurrentPackTriggers
             var recompense = status?.Counter?.Value ?? 0;
             if (recompense <= 0) return;
 
-            ctx.DiceCostReduction += recompense;
+            var currentCost = Math.Max(0, ctx.OriginalDiceCost - ctx.DiceCostReduction - ctx.UnalignedReduction);
+            var deduced = Math.Min(recompense, currentCost);
+            if (deduced <= 0) return;
+
+            ctx.DiceCostReduction += deduced;
             if (!ctx.IsDryRun)
             {
                 ctx.State = RuleInvariants.AddOrRefreshCharacterStatus(
                     ctx.State, ctx.Player.Value, ctx.CharacterSlotIndex.Value, 312025,
-                    MvpCurrentPack.GoldenTroupesRewardStatus, new CounterState(CounterKind.Stack, 0),
+                    MvpCurrentPack.GoldenTroupesRewardStatus, new CounterState(CounterKind.Stack, recompense - deduced),
                     ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
             }
         }, priority: 48);
@@ -243,7 +252,7 @@ internal static class MvpCurrentPackTriggers
             }
         }, priority: 61);
 
-        // Conductor's Top Hat (312030) -> After switching to attached char: discard highest-cost card, convert 2 dice to Omni, -1 die next Skill/Talent (Once/Round)
+        // Conductor's Top Hat (312030) -> After switching to attached char (requires hand > 0): discard current highest-cost card, convert 2 dice to Omni, -1 die next Skill/Talent (Once/Round)
         bus.Register(TriggerHook.OnAfterSwitch, MvpCurrentPack.ConductorsTopHatStatus, ctx =>
         {
             if (!ctx.Player.HasValue || !ctx.TargetCharacterSlotIndex.HasValue) return;
@@ -251,8 +260,9 @@ internal static class MvpCurrentPackTriggers
             var slot = ctx.TargetCharacterSlotIndex.Value;
             if (!p.Characters[slot].EffectiveStatuses.Any(s => s.StatusKey == MvpCurrentPack.ConductorsTopHatStatus)) return;
             if (p.HasUsedThisRound(MvpCurrentPack.KeyConductorsTopHat)) return;
+            if (p.Hand.Count == 0) return;
 
-            var highest = MvpCurrentPack.FindHighestCostHandCard(p, ctx.RuleProvider);
+            var highest = MvpCurrentPack.FindHighestCostHandCard(p, ctx.RuleProvider, useCurrentCost: true);
             if (highest is not null)
             {
                 var hand = p.Hand.ToList();
@@ -340,8 +350,8 @@ internal static class MvpCurrentPackTriggers
 
     private static void RegisterDamageModifiers(TriggerBus bus)
     {
-        // Chonghua's Frost Field -> Sword/Claymore/Polearm allies convert Physical DMG to Cryo DMG
-        bus.Register(TriggerHook.OnModifyOutgoingDamage, MvpCurrentPack.ChonghuaFrostFieldStatus, ctx =>
+        // Chonghua's Frost Field -> Sword/Claymore/Polearm allies convert Physical DMG to Cryo DMG (modifyDamage0)
+        bus.Register(TriggerHook.OnConvertDamageElement, MvpCurrentPack.ChonghuaFrostFieldStatus, ctx =>
         {
             if (!ctx.Player.HasValue || ctx.Element != ElementType.Physical || ctx.IsSummonDamage) return;
             var p = ctx.State.GetPlayer(ctx.Player.Value);
@@ -355,8 +365,8 @@ internal static class MvpCurrentPackTriggers
             }
         }, priority: 20);
 
-        // Varka Infusion -> Sturm und Drang infused element
-        bus.Register(TriggerHook.OnModifyOutgoingDamage, MvpCurrentPack.SturmUndDrangStatus, ctx =>
+        // Varka Infusion -> Sturm und Drang infused element (modifyDamage0)
+        bus.Register(TriggerHook.OnConvertDamageElement, MvpCurrentPack.SturmUndDrangStatus, ctx =>
         {
             if (!ctx.Player.HasValue || ctx.Element != ElementType.Physical || ctx.IsSummonDamage) return;
             var p = ctx.State.GetPlayer(ctx.Player.Value);
@@ -369,8 +379,8 @@ internal static class MvpCurrentPackTriggers
             }
         }, priority: 21);
 
-        // Sethos Twilight Meditation -> NA Phys converted to Electro, +1 DMG
-        bus.Register(TriggerHook.OnModifyOutgoingDamage, MvpCurrentPack.TwilightMeditationStatus, ctx =>
+        // Sethos Twilight Meditation -> NA Phys converted to Electro (modifyDamage0), +1 DMG (modifyDamage1)
+        bus.Register(TriggerHook.OnConvertDamageElement, MvpCurrentPack.TwilightMeditationStatus, ctx =>
         {
             if (!ctx.Player.HasValue || ctx.SkillType != SkillType.NormalAttack) return;
             var p = ctx.State.GetPlayer(ctx.Player.Value);
@@ -379,17 +389,28 @@ internal static class MvpCurrentPackTriggers
 
             ctx.ConvertPhysicalToElement = true;
             ctx.ConvertedElement = ElementType.Electro;
+        }, priority: 22);
+
+        bus.Register(TriggerHook.OnModifyOutgoingDamage, MvpCurrentPack.TwilightMeditationStatus, ctx =>
+        {
+            if (!ctx.Player.HasValue || ctx.SkillType != SkillType.NormalAttack) return;
+            var p = ctx.State.GetPlayer(ctx.Player.Value);
+            if (p.ActiveCharacterIndex < 0) return;
+            if (!p.Characters[p.ActiveCharacterIndex].EffectiveStatuses.Any(s => s.StatusKey == MvpCurrentPack.TwilightMeditationStatus)) return;
+
             ctx.DamageModifier += 1;
         }, priority: 22);
 
-        // Mavuika Crucible of Death and Life -> all allies' Normal Attacks deal +1 DMG
+        // Mavuika Crucible of Death and Life -> all allies' Normal Attacks deal +1 DMG (consumes 1 Usage!)
         bus.Register(TriggerHook.OnModifyOutgoingDamage, MvpCurrentPack.CrucibleOfDeathAndLifeStatus, ctx =>
         {
             if (!ctx.Player.HasValue || ctx.SkillType != SkillType.NormalAttack) return;
             var p = ctx.State.GetPlayer(ctx.Player.Value);
-            if (p.Characters.Any(c => !c.IsDefeated && c.EffectiveStatuses.Any(s => s.StatusKey == MvpCurrentPack.CrucibleOfDeathAndLifeStatus)))
+            var holderSlot = p.Characters.ToList().FindIndex(c => !c.IsDefeated && c.EffectiveStatuses.Any(s => s.StatusKey == MvpCurrentPack.CrucibleOfDeathAndLifeStatus));
+            if (holderSlot >= 0)
             {
                 ctx.DamageModifier += 1;
+                MvpCurrentPack.TryDecrementCharacterStatus(ctx, ctx.Player.Value, holderSlot, MvpCurrentPack.CrucibleOfDeathAndLifeStatus, 1);
             }
         }, priority: 30);
 
@@ -438,7 +459,7 @@ internal static class MvpCurrentPackTriggers
 
         bus.Register(TriggerHook.OnModifyOutgoingDamage, MvpCurrentPack.VarkaSwirlBuffElementStatus, ctx =>
         {
-            if (!ctx.Player.HasValue) return;
+            if (!ctx.Player.HasValue || ctx.Reaction != ReactionType.None) return;
             var st = ctx.State.GetPlayer(ctx.Player.Value).TeamStatuses
                 .FirstOrDefault(s => s.StatusKey == MvpCurrentPack.VarkaSwirlBuffElementStatus);
             if (st?.Value is int elemVal && (ElementType)elemVal == ctx.Element)
@@ -479,9 +500,11 @@ internal static class MvpCurrentPackTriggers
             var hasColumbina = attacker.Characters.Any(c => c.CardId == 1217 && !c.IsDefeated);
             var hasLinnea = attacker.Characters.Any(c => c.CardId == 1614 && !c.IsDefeated);
 
-            if (attacker.TeamStatuses.Any(s => s.StatusKey == MvpCurrentPack.StreamingSongStatus))
+            if (attacker.TeamStatuses.Any(s => s.StatusKey == MvpCurrentPack.StreamingSongStatus) &&
+                RuleInvariants.CountUsedThisRound(attacker, MvpCurrentPack.KeyStreamingSongDmgPrefix) < 3)
             {
                 ctx.DamageModifier += 1;
+                ctx.State = RuleInvariants.MarkUsedThisRoundIndexed(ctx.State, ctx.Player.Value, MvpCurrentPack.KeyStreamingSongDmgPrefix, out _);
             }
 
             if (hasColumbina && ctx.Reaction == ReactionType.ElectroCharged)
@@ -527,7 +550,7 @@ internal static class MvpCurrentPackTriggers
                 }
                 else if (ctx.CustomReactionKey == "lunar_bloom")
                 {
-                    MvpCurrentPack.ApplyCostReductionToRandomHandCard(ctx.State, attackerId, hasDomain ? 3 : 1, ctx.Rng, out var st);
+                    MvpCurrentPack.ApplyCostReductionToRandomHandCard(ctx.State, attackerId, hasDomain ? 3 : 1, ctx.Rng, out var st, ctx.RuleProvider);
                     ctx.State = st;
                 }
                 else if (ctx.CustomReactionKey == "lunar_crystallize" && ctx.Combat is not null && ctx.Triggers is not null)
@@ -555,38 +578,22 @@ internal static class MvpCurrentPackTriggers
                 }
             }
 
-            // Sethos Thunder Convergence -> after Electro-related reaction gain 1 Energy
-            attacker = ctx.State.GetPlayer(attackerId);
-            if (ctx.Reaction is ReactionType.Overloaded or ReactionType.Superconduct or ReactionType.ElectroCharged or ReactionType.Quicken or ReactionType.Crystallize or ReactionType.Swirl && ctx.Combat is not null)
-            {
-                for (var s = 0; s < attacker.Characters.Count; s++)
-                {
-                    if (attacker.Characters[s].EffectiveStatuses.Any(st => st.StatusKey == MvpCurrentPack.ThunderConvergenceStatus))
-                    {
-                        ctx.State = ctx.Combat.ChangeEnergy(ctx.State, attackerId, s, 1, "thunder_convergence", ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
-                        MvpCurrentPack.TryDecrementCharacterStatus(ctx, attackerId, s, MvpCurrentPack.ThunderConvergenceStatus, 1);
-                    }
-                }
-            }
+            // (Sethos Thunder Convergence is checked in OnAfterSkill to match piovium: only triggers on useSkill with an Electro-related reaction)
 
-            // Shadow of the Sand King (312017) -> active char equipped & opp takes reaction DMG: draw 1 (Once/Round)
-            attacker = ctx.State.GetPlayer(attackerId);
-            if (attacker.ActiveCharacterIndex >= 0 &&
-                attacker.Characters[attacker.ActiveCharacterIndex].EffectiveStatuses.Any(s => s.StatusKey == MvpCurrentPack.ShadowOfTheSandKingStatus) &&
-                !attacker.HasUsedThisRound(MvpCurrentPack.KeyShadowOfSandKing) && ctx.Combat is not null && ctx.Triggers is not null)
-            {
-                ctx.State = RuleInvariants.MarkUsedThisRound(ctx.State, attackerId, MvpCurrentPack.KeyShadowOfSandKing);
-                var exec = CreateExec(ctx, attackerId);
-                exec.DrawCards(1);
-                ctx.State = exec.State;
-            }
+            // (Shadow of the Sand King is handled in OnCharacterDamaged to require actual reaction DMG > 0 to enemy)
 
-            // Streaming Song (330015) -> heal most injured ally 1 HP after reaction
+            // Streaming Song (330015) -> heal most injured ally 1 HP after reaction (max 3 times per Round)
             attacker = ctx.State.GetPlayer(attackerId);
-            if (attacker.TeamStatuses.Any(s => s.StatusKey == MvpCurrentPack.StreamingSongStatus) && ctx.Combat is not null)
+            if (attacker.TeamStatuses.Any(s => s.StatusKey == MvpCurrentPack.StreamingSongStatus) &&
+                RuleInvariants.CountUsedThisRound(attacker, MvpCurrentPack.KeyStreamingSongHealPrefix) < 3 &&
+                ctx.Combat is not null)
             {
                 var injured = RuleInvariants.FindMostInjuredSlot(attacker);
-                if (injured >= 0) ctx.State = ctx.Combat.HealCharacter(ctx.State, attackerId, injured, 1, attackerId, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+                if (injured >= 0)
+                {
+                    ctx.State = RuleInvariants.MarkUsedThisRoundIndexed(ctx.State, attackerId, MvpCurrentPack.KeyStreamingSongHealPrefix, out _);
+                    ctx.State = ctx.Combat.HealCharacter(ctx.State, attackerId, injured, 1, attackerId, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+                }
             }
 
             // Varka Talent (215171) -> after Swirl while active & equipped (Once/Round)
@@ -721,8 +728,12 @@ internal static class MvpCurrentPackTriggers
                     ctx.State = ctx.Combat.DealDamage(ctx.State, new DamageRequest(pid, opp, oppActive, ElementType.Anemo, 1, SourceCardId: 1517),
                         ctx.Triggers, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
                     ctx.State = RuleInvariants.MarkUsedThisRoundIndexed(ctx.State, pid, "varka_sturm_na", out var countNow);
-                    if (countNow == 2)
+                    if (countNow >= 2)
                     {
+                        // Reset normalAttackCount to 0 (matches piovium)
+                        var vp = ctx.State.GetPlayer(pid);
+                        var clearedKeys = vp.EffectiveUsedThisRoundKeys.Where(k => !k.StartsWith("varka_sturm_na", StringComparison.Ordinal)).ToArray();
+                        ctx.State = ctx.State.WithPlayer(vp with { UsedThisRoundKeys = clearedKeys });
                         var exec = CreateExec(ctx, pid);
                         exec.PromptChoice($"varka_windbound_{ctx.CommandSeq}", ChoiceKind.CardFromOptions, 1, 1, [1, 2], "varka_windbound_choice");
                         ctx.State = exec.State;
@@ -736,6 +747,34 @@ internal static class MvpCurrentPackTriggers
                     var exec = CreateExec(ctx, pid);
                     MvpCurrentActions.TriggerLinneaTalentAfterNa(exec, slot);
                     ctx.State = exec.State;
+                }
+            }
+
+            // Varka NorthwindAvatarInEffect -> after next Skill deal 2 Anemo DMG (Usage 1)
+            if (MvpCurrentPack.TryDecrementTeamStatus(ctx, pid, MvpCurrentPack.VarkaNorthwindAvatarStatus, 1))
+            {
+                oppActive = ctx.State.GetPlayer(opp).ActiveCharacterIndex;
+                ctx.State = ctx.Combat.DealDamage(ctx.State, new DamageRequest(pid, opp, oppActive, ElementType.Anemo, 2, SourceCardId: 1517),
+                    ctx.Triggers, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, ruleProvider: ctx.RuleProvider);
+            }
+
+            // Sethos Thunder Convergence -> after using a Skill that triggered an Electro-related reaction
+            var triggeredElectroReaction = ctx.EmittedEvents.Any(e =>
+                e.SourceCommandSeq == ctx.CommandSeq &&
+                e is ElementalReactionTriggeredEvent rx &&
+                rx.PlayerSide == pid &&
+                (rx.Reaction is ReactionType.Overloaded or ReactionType.Superconduct or ReactionType.ElectroCharged or ReactionType.Quicken ||
+                 rx.TriggerElement == ElementType.Electro || rx.AuraElement == ElementType.Electro));
+            if (triggeredElectroReaction)
+            {
+                p = ctx.State.GetPlayer(pid);
+                for (var s = 0; s < p.Characters.Count; s++)
+                {
+                    if (p.Characters[s].EffectiveStatuses.Any(st => st.StatusKey == MvpCurrentPack.ThunderConvergenceStatus))
+                    {
+                        ctx.State = ctx.Combat.ChangeEnergy(ctx.State, pid, s, 1, "thunder_convergence", ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+                        MvpCurrentPack.TryDecrementCharacterStatus(ctx, pid, s, MvpCurrentPack.ThunderConvergenceStatus, 1);
+                    }
                 }
             }
 
@@ -786,7 +825,8 @@ internal static class MvpCurrentPackTriggers
             }
 
             // The Power of Research (332064) -> card with Current Cost >= 3 -> +1 random basic die (Usage 3)
-            if (ctx.OriginalDiceCost >= 3 && MvpCurrentPack.TryDecrementTeamStatus(ctx, pid, MvpCurrentPack.PowerOfResearchStatus, 1))
+            var paidCost = ctx.EffectiveDiceCost ?? ctx.OriginalDiceCost;
+            if (paidCost >= 3 && MvpCurrentPack.TryDecrementTeamStatus(ctx, pid, MvpCurrentPack.PowerOfResearchStatus, 1))
             {
                 var exec = CreateExec(ctx, pid);
                 exec.GenerateDice(MvpCurrentPack.PickDistinctBasicDice(1, ctx.Rng));
@@ -795,8 +835,8 @@ internal static class MvpCurrentPackTriggers
 
             // Awesome, Bro (332050) -> next Technique card played -> +1 Omni
             var isTechnique = ctx.CardId.HasValue &&
-                (ctx.CardId.Value == 313001 ||
-                 ctx.CardId.Value is MvpCurrentPack.FlamestriderFullThrottleCardId or MvpCurrentPack.FlamestriderSoaringAscentCardId or MvpCurrentPack.FlamestriderBlazingTrailCardId);
+                ctx.RuleProvider is CardDefinitionRegistry reg &&
+                (reg.GetActionDefinition(ctx.CardId.Value)?.Tags.Contains("technique", StringComparer.OrdinalIgnoreCase) ?? false);
             if (isTechnique)
             {
                 if (MvpCurrentPack.TryConsumeTeamStatus(ctx, pid, MvpCurrentPack.AwesomeBroStatus))
@@ -806,15 +846,18 @@ internal static class MvpCurrentPackTriggers
                     ctx.State = exec.State;
                 }
 
-                // Mavuika Talent (213151) -> recover 1 Nightsoul point once/round after playing Technique card
+                // Mavuika Talent (213151) -> recover 1 Nightsoul point once/round after playing Technique card (only if currently in Nightsoul's Blessing)
                 var p = ctx.State.GetPlayer(pid);
                 var mSlot = p.Characters.ToList().FindIndex(c => c.CardId == 1315 && c.TalentCardId == 213151 && !c.IsDefeated);
                 if (mSlot >= 0 && !p.HasUsedThisRound(MvpCurrentPack.KeyMavuikaTalent))
                 {
-                    ctx.State = RuleInvariants.MarkUsedThisRound(ctx.State, pid, MvpCurrentPack.KeyMavuikaTalent);
                     var existingNs = p.Characters[mSlot].EffectiveStatuses.FirstOrDefault(s => s.StatusKey == MvpCurrentPack.NightsoulBlessingStatus);
-                    var nextNs = Math.Min(2, (existingNs?.Counter?.Value ?? 0) + 1);
-                    ctx.State = RuleInvariants.AddOrRefreshCharacterStatus(ctx.State, pid, mSlot, 1315, MvpCurrentPack.NightsoulBlessingStatus, new CounterState(CounterKind.Stack, nextNs), ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+                    if (existingNs is not null)
+                    {
+                        ctx.State = RuleInvariants.MarkUsedThisRound(ctx.State, pid, MvpCurrentPack.KeyMavuikaTalent);
+                        var nextNs = Math.Min(2, (existingNs.Counter?.Value ?? 0) + 1);
+                        ctx.State = RuleInvariants.AddOrRefreshCharacterStatus(ctx.State, pid, mSlot, 1315, MvpCurrentPack.NightsoulBlessingStatus, new CounterState(CounterKind.Stack, nextNs), ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+                    }
                 }
             }
         }, priority: 40);
@@ -839,11 +882,51 @@ internal static class MvpCurrentPackTriggers
                     }
                 }
 
+                // Columbina Moonsign Benediction -> ensure Gravity Interference combat status is present at Action Phase start
+                p = ctx.State.GetPlayer(pid);
+                if (p.Characters.Any(c => c.CardId == 1217 && !c.IsDefeated) &&
+                    !p.TeamStatuses.Any(s => s.StatusKey == MvpCurrentPack.GravityInterferenceStatus))
+                {
+                    ctx.State = RuleInvariants.AddOrRefreshTeamStatus(ctx.State, pid, 1217, MvpCurrentPack.GravityInterferenceStatus,
+                        new CounterState(CounterKind.DurationRounds, 1), 1, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, addValue: false);
+                }
+
                 p = ctx.State.GetPlayer(pid);
                 if (p.TeamStatuses.Any(s => s.StatusKey == "the_other_side_of_the_frostmoon"))
                 {
-                    MvpCurrentPack.ApplyCostReductionToRandomHandCard(ctx.State, pid, 1, ctx.Rng, out var updated);
+                    MvpCurrentPack.ApplyCostReductionToRandomHandCard(ctx.State, pid, 1, ctx.Rng, out var updated, ctx.RuleProvider);
                     ctx.State = updated;
+                }
+
+                // Varka Windbound Execution scheduled for start of next round's Action Phase
+                p = ctx.State.GetPlayer(pid);
+                var pendingVarka = p.TeamStatuses.FirstOrDefault(s => s.StatusKey == MvpCurrentPack.VarkaPendingWindboundStatus);
+                if (pendingVarka is not null && ctx.Combat is not null && ctx.Triggers is not null)
+                {
+                    MvpCurrentPack.TryConsumeTeamStatus(ctx, pid, MvpCurrentPack.VarkaPendingWindboundStatus);
+                    var varkaSlot = ctx.State.GetPlayer(pid).Characters.ToList().FindIndex(c => c.CardId == 1517 && !c.IsDefeated);
+                    if (varkaSlot >= 0)
+                    {
+                        var vp = ctx.State.GetPlayer(pid);
+                        if (vp.Dice.Count > 0)
+                        {
+                            ctx.State = ctx.State.WithPlayer(vp with { Dice = vp.Dice.Skip(1).ToArray() });
+                        }
+                        var exec = CreateExec(ctx, pid);
+                        exec.ForceSwitch(pid, varkaSlot);
+                        if ((pendingVarka.Value ?? 1) == 1)
+                        {
+                            exec.DealDamageToOpponentActive(ElementType.Anemo, 6, sourceCardId: 1517);
+                        }
+                        else
+                        {
+                            var infused = MvpCurrentPack.ResolveVarkaInfusion(exec.State.GetPlayer(pid), ctx.RuleProvider);
+                            var elem = infused ?? ElementType.Physical;
+                            exec.DealDamageToOpponentActive(elem, 2, sourceCardId: 1517);
+                            exec.DealDamageToOpponentActive(elem, 2, sourceCardId: 1517);
+                        }
+                        ctx.State = exec.State;
+                    }
                 }
             }
         }, priority: 30);
@@ -871,8 +954,9 @@ internal static class MvpCurrentPackTriggers
 
             var opp = pid.Opponent();
             var oppActive = ctx.State.GetPlayer(opp).ActiveCharacterIndex;
-            ctx.State = ctx.Combat.DealDamage(ctx.State, new DamageRequest(pid, opp, oppActive, ElementType.Electro, 1, SourceCardId: 1408, IsSummonDamage: true),
-                ctx.Triggers, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+            var sakuraDmg = Math.Clamp(p.Summons[idx].EffectValue ?? 1, 1, 2);
+            ctx.State = ctx.Combat.DealDamage(ctx.State, new DamageRequest(pid, opp, oppActive, ElementType.Electro, sakuraDmg, SourceCardId: 1408, IsSummonDamage: true),
+                ctx.Triggers, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, ruleProvider: ctx.RuleProvider);
 
             p = ctx.State.GetPlayer(pid);
             var list = p.Summons.ToList();
@@ -937,15 +1021,25 @@ internal static class MvpCurrentPackTriggers
                         ctx.Triggers, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
                 }
 
-                // Goldflame State on active character
+                // Goldflame State on active character: 1 Piercing standby FIRST, then 1 Pyro active
                 var p = ctx.State.GetPlayer(pid);
                 var activeSlot = p.ActiveCharacterIndex;
                 if (activeSlot >= 0 && MvpCurrentPack.TryDecrementCharacterStatus(ctx, pid, activeSlot, MvpCurrentPack.GoldflameStateStatus, 1))
                 {
                     var exec = CreateExec(ctx, pid);
-                    exec.DealDamageToOpponentActive(ElementType.Pyro, 1, sourceCardId: 2306)
-                        .DealDamageToOpponentStandby(ElementType.Physical, 1, isPiercing: true);
+                    exec.DealDamageToOpponentStandby(ElementType.Physical, 1, isPiercing: true)
+                        .DealDamageToOpponentActive(ElementType.Pyro, 1, sourceCardId: 2306);
                     ctx.State = exec.State;
+                }
+
+                // Lakkaberry Pie expires at end of round (unused charges do NOT carry over)
+                p = ctx.State.GetPlayer(pid);
+                for (var s = 0; s < p.Characters.Count; s++)
+                {
+                    if (p.Characters[s].EffectiveStatuses.Any(st => st.StatusKey == MvpCurrentPack.LakkaberryPieStatus))
+                    {
+                        ctx.State = RuleInvariants.RemoveCharacterStatus(ctx.State, pid, s, MvpCurrentPack.LakkaberryPieStatus, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+                    }
                 }
 
                 // Golden Troupe's Reward on standby characters (max 2 Recompense)
@@ -1007,6 +1101,21 @@ internal static class MvpCurrentPackTriggers
             {
                 ctx.State = RuleInvariants.RemoveCharacterStatus(ctx.State, tpid, tslot, MvpCurrentPack.StoneFacetsCrystallizationStatus, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
                 MvpCurrentRoles.AbsorbAzhdahaElement(ctx, tpid, tslot, ctx.Element);
+            }
+
+            // Shadow of the Sand King (312017) -> enemy takes reaction DMG (>0) while equipped char is active: draw 1 (Once/Round)
+            if (ctx.Player.HasValue && ctx.Player.Value != tpid && ctx.Reaction != ReactionType.None && ctx.FinalDamageDealt > 0)
+            {
+                var atk = ctx.State.GetPlayer(ctx.Player.Value);
+                if (atk.ActiveCharacterIndex >= 0 &&
+                    atk.Characters[atk.ActiveCharacterIndex].EffectiveStatuses.Any(s => s.StatusKey == MvpCurrentPack.ShadowOfTheSandKingStatus) &&
+                    !atk.HasUsedThisRound(MvpCurrentPack.KeyShadowOfSandKing))
+                {
+                    ctx.State = RuleInvariants.MarkUsedThisRound(ctx.State, ctx.Player.Value, MvpCurrentPack.KeyShadowOfSandKing);
+                    var exec = CreateExec(ctx, ctx.Player.Value);
+                    exec.DrawCards(1);
+                    ctx.State = exec.State;
+                }
             }
 
             if (ctx.Player.HasValue && ctx.Element is ElementType.Pyro or ElementType.Geo)
@@ -1100,6 +1209,12 @@ internal static class MvpCurrentPackTriggers
 
             var cid = ctx.AddedCard.CardId.TryGetValue(out var known) ? known : 0;
             if (!MvpCurrentPack.IsCardNotInInitialDeck(p, cid, ctx.AddedCard)) return;
+            // Only attach Cost Reduction if card's current dice cost > 0 (matches piovium)
+            if (cid > 0 && ctx.RuleProvider is not null)
+            {
+                var rawCost = ctx.RuleProvider.GetActionCard(cid)?.Cost.TotalDice ?? 0;
+                if (rawCost - ctx.AddedCard.CostReduction <= 0) return;
+            }
 
             var hand = p.Hand.ToList();
             var idx = hand.FindIndex(c => c.InstanceId == ctx.AddedCard.InstanceId);
