@@ -1150,6 +1150,22 @@ internal static class MvpCurrentPackTriggers
                 }
             }
 
+            // Silver Capybara (116140) -> gains +1 ferocity (EffectValue) whenever another ally summon deals DMG (> 0)
+            if (ctx.Player.HasValue && ctx.IsSummonDamage && ctx.CardId != MvpCurrentPack.SilverCapybaraCardId && ctx.FinalDamageDealt > 0)
+            {
+                var owner = ctx.Player.Value;
+                var ownerState = ctx.State.GetPlayer(owner);
+                var capIdx = ownerState.Summons.ToList().FindIndex(s => s.SummonKey == MvpCurrentPack.SilverCapybaraSummon);
+                if (capIdx >= 0)
+                {
+                    var list = ownerState.Summons.ToList();
+                    var cap = list[capIdx];
+                    list[capIdx] = cap with { EffectValue = (cap.EffectValue ?? 0) + 1 };
+                    ctx.State = ctx.State.WithPlayer(ownerState with { Summons = list });
+                    ctx.Emit(seq => new SummonChangedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, owner, "updated", list[capIdx], ctx.TimestampUtc));
+                }
+            }
+
             // Lava Blessing: Remelting (303072) -> whenever opponent takes Pyro/Geo DMG (listenTo all, regardless of attacker), gain 2 Shield (Once/Round)
             if (ctx.Element is ElementType.Pyro or ElementType.Geo)
             {

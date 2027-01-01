@@ -542,21 +542,6 @@ public static class MvpCurrentPack
             ctx.EmittedEvents,
             ruleProvider: ctx.RuleProvider
         );
-
-        // Silver Capybara gains +1 ferocity (EffectValue) when another ally summon deals DMG
-        if (sourceCardId != SilverCapybaraCardId)
-        {
-            var ownerState = ctx.State.GetPlayer(owner);
-            var capIdx = ownerState.Summons.ToList().FindIndex(s => s.SummonKey == SilverCapybaraSummon);
-            if (capIdx >= 0)
-            {
-                var list = ownerState.Summons.ToList();
-                var cap = list[capIdx];
-                list[capIdx] = cap with { EffectValue = (cap.EffectValue ?? 0) + 1 };
-                ctx.State = ctx.State.WithPlayer(ownerState with { Summons = list });
-                ctx.Emit(seq => new SummonChangedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, owner, "updated", list[capIdx], ctx.TimestampUtc));
-            }
-        }
     }
 
     internal static bool ConsumeNightsoulPoint(RuleExecutionContext ctx, PlayerId playerId, int slotIndex)

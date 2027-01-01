@@ -161,7 +161,7 @@
             <div class="mr-meta">
                 @if (Player.Summons.Count > 0)
                 {
-                    <div><strong>@Loc.Text("Summons", "Triệu hồi"):</strong> @string.Join(", ", Player.Summons.Select(s => $"{s.SummonKey}({s.Counter?.Value ?? 0})"))</div>
+                    <div><strong>@Loc.Text("Summons", "Triệu hồi"):</strong> @string.Join(", ", Player.Summons.Select(s => s.EffectValue.HasValue ? $"{s.SummonKey}({s.Counter?.Value ?? 0}·eff:{s.EffectValue})" : $"{s.SummonKey}({s.Counter?.Value ?? 0})"))</div>
                 }
                 @if (Player.Supports.Count > 0)
                 {

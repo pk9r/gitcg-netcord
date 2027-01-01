@@ -225,4 +225,58 @@ public sealed class PioviumParityP1P2Tests
         Assert.Empty(e.State.P1.Dice);
         Assert.Contains(e.State.P1.Summons, s => s.SummonKey == MvpCurrentPack.MoondriftSummon);
     }
+
+    [Fact]
+    public void SilverCapybara_PreservesFerocityOnRefresh_AndDealsDamageWhenDepletedByMasterAdventurer()
+    {
+        var registry = MvpCurrentPack.CreateRegistry();
+        var e = CreateEngine([1614, 1612, 1217], [1614, 1310, 1408], [MvpCurrentPack.SilverCapybaraCardId, MvpCurrentPack.SilverCapybaraCardId, MvpCurrentPack.LumiImpressiveStrikeCardId], [DiceType.Geo, DiceType.Geo], registry);
+
+        // Summon Silver Capybara (Usage 2, ferocity 0) + Lumi (Usage 1)
+        Assert.True(e.Apply(new PlayCardCommand(PlayerId.P1, 1, [])).Succeeded);
+        Assert.True(e.Apply(new PlayCardCommand(PlayerId.P1, 3, [])).Succeeded);
+
+        // End round -> Lumi deals DMG (ferocity -> 1), Silver Capybara usage 2 -> 1
+        Assert.True(e.Apply(new DeclareEndRoundCommand(PlayerId.P1)).Succeeded);
+        Assert.True(e.Apply(new DeclareEndRoundCommand(PlayerId.P2)).Succeeded);
+        var capAfterR1 = e.State.P1.Summons.First(s => s.SummonKey == MvpCurrentPack.SilverCapybaraSummon);
+        Assert.Equal(1, capAfterR1.Counter?.Value);
+        Assert.Equal(1, capAfterR1.EffectValue);
+
+        // Advance to ActionPhase R2 for refreshing Silver Capybara (preserves ferocity = 1)
+        var r2Ready = new MatchEngine(e.State with { Phase = GamePhase.ActionPhase, ActivePlayer = PlayerId.P1 }, ruleProvider: registry);
+        Assert.True(r2Ready.Apply(new PlayCardCommand(PlayerId.P1, 2, [])).Succeeded);
+        var capAfterRefresh = r2Ready.State.P1.Summons.First(s => s.SummonKey == MvpCurrentPack.SilverCapybaraSummon);
+        Assert.Equal(3, capAfterRefresh.Counter?.Value);
+        Assert.Equal(1, capAfterRefresh.EffectValue);
+
+        // Simulate opponent Linnea equipped with Master Adventurer removing P1's last usage (1 -> 0)
+        var p1Summons = r2Ready.State.P1.Summons.ToList();
+        p1Summons[0] = capAfterRefresh with { Counter = new CounterState(CounterKind.Usage, 1), EffectValue = 2 };
+        var p2Active = r2Ready.State.P2.Characters[0];
+        var p2Chars = r2Ready.State.P2.Characters.ToList();
+        p2Chars[0] = p2Active with
+        {
+            TalentCardId = 216141,
+            Statuses = [.. p2Active.EffectiveStatuses, new StatusInstance(900, 216141, MvpCurrentPack.MasterAdventurerStatus, new CounterState(CounterKind.Usage, 1))]
+        };
+        var p2HpBefore = p2Chars[0].Hp;
+        var st = r2Ready.State
+            .WithPlayer(r2Ready.State.P1 with { Summons = p1Summons, HasDeclaredRoundEnd = true })
+            .WithPlayer(r2Ready.State.P2 with
+            {
+                Characters = p2Chars,
+                Dice = [new DieInstance(500, DiceType.Geo)]
+            }) with
+        {
+            Phase = GamePhase.ActionPhase,
+            ActivePlayer = PlayerId.P2
+        };
+        var e2 = new MatchEngine(st, ruleProvider: registry);
+
+        // P2 Linnea NA triggers Master Adventurer -> depletes P1 Silver Capybara (1 -> 0) -> P1 deals 2 Physical DMG to P2 active!
+        Assert.True(e2.Apply(new UseSkillCommand(PlayerId.P2, 0, [500])).Succeeded);
+        Assert.DoesNotContain(e2.State.P1.Summons, s => s.SummonKey == MvpCurrentPack.SilverCapybaraSummon);
+        Assert.Equal(p2HpBefore - 2, e2.State.P2.Characters[0].Hp);
+    }
 }

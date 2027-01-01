@@ -620,15 +620,16 @@ internal static class MvpCurrentActions
                 ctx.DrawCards(2);
             }));
 
-        // 116149 - Silver Capybara (cost 0, summons Silver Capybara Usage 2, ferocity=0)
+        // 116149 - Silver Capybara (cost 0, summons Silver Capybara Usage 2, ferocity starts at 0 and is preserved on refresh)
         r.RegisterVirtualAction(
             new ActionCardDefinition(MvpCurrentPack.SilverCapybaraCardId, MvpCurrentPack.Version, "silver_capybara", "Silver Capybara", ActionCardType.Event, ["generated"], DiceCost.Zero),
             new DelegateActionCardRuleHandler(ctx =>
             {
+                var existing = ctx.State.GetPlayer(ctx.Player).Summons.FirstOrDefault(s => s.SummonKey == MvpCurrentPack.SilverCapybaraSummon);
                 RuleInvariants.TryAddOrRefreshSummon(
                     ctx.State, ctx.Player, MvpCurrentPack.SilverCapybaraCardId, MvpCurrentPack.SilverCapybaraSummon,
                     ElementType.Physical, new CounterState(CounterKind.Usage, 2), 99,
-                    ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var updated, effectValue: 0);
+                    ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var updated, effectValue: existing?.EffectValue ?? 0);
                 ctx.State = updated;
             }));
 
@@ -677,6 +678,24 @@ internal static class MvpCurrentActions
         if (nextCounter is null)
         {
             ctx.State = RuleInvariants.RemoveSummonByInstanceId(ctx.State, opp, target.InstanceId, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, ctx.Triggers);
+            if (target.Counter?.Kind == CounterKind.Usage && ctx.RuleProvider is not null)
+            {
+                var disposeCtx = new RuleExecutionContext
+                {
+                    State = ctx.State,
+                    Player = opp,
+                    CommandSeq = ctx.CommandSeq,
+                    TimestampUtc = ctx.TimestampUtc,
+                    EmittedEvents = ctx.EmittedEvents,
+                    Combat = ctx.Combat,
+                    Triggers = ctx.Triggers,
+                    SourceCardId = target.SourceCardId,
+                    Rng = ctx.Rng,
+                    RuleProvider = ctx.RuleProvider
+                };
+                ctx.RuleProvider.OnSummonDisposedAtZeroUsage(disposeCtx, opp, target with { Counter = target.Counter with { Value = 0 } });
+                ctx.State = disposeCtx.State;
+            }
         }
         else
         {

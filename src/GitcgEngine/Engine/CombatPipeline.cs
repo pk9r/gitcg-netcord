@@ -345,6 +345,8 @@ public sealed class CombatPipeline
                 Element = element,
                 Reaction = reaction,
                 IsPiercing = request.IsPiercing,
+                IsSummonDamage = request.IsSummonDamage,
+                CardId = request.SourceCardId,
                 FinalDamageDealt = actualDamage,
                 Combat = this,
                 Triggers = triggers,
