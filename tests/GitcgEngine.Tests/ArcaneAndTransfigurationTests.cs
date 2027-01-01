@@ -193,4 +193,57 @@ public sealed class ArcaneAndTransfigurationTests
         var after = engine.Combat.DealDamage(engine.State, new DamageRequest(null, PlayerId.P2, 0, ElementType.Pyro, 1), engine.Triggers, 2, null, events);
         Assert.Contains(after.P1.TeamStatuses, s => s.StatusKey == CoreStatusKeys.CrystallizeShield && s.Counter?.Value == 2);
     }
+
+    [Fact]
+    public void Transfiguration_AutoDeploysAtRound1ActionPhaseStart_WhenTeamHasExactTwoElements()
+    {
+        var registry = MvpCurrentPack.CreateRegistry();
+        // Exact Pyro + Geo team (Lyney, Azhdaha, Linnea) with Lava Blessing (331007)
+        var lavaDeck = new DeckSetup([1310, 2602, 1614], Enumerable.Repeat(332004, 29).Append(331007).ToArray());
+        // Exact Pyro + Electro team (Lyney, Razor, Yae Miko) with Overload Blessing (331012)
+        var overloadDeck = new DeckSetup([1310, 1402, 1408], Enumerable.Repeat(332004, 29).Append(331012).ToArray());
+
+        // Test BOTH Simulated and External mode!
+        foreach (var mode in new[] { RngMode.Simulated, RngMode.External })
+        {
+            var engine = new MatchEngine(registry);
+            Assert.True(engine.Apply(new StartMatchCommand(MvpCurrentPack.Version, mode, lavaDeck, overloadDeck, Seed: 42, InitialFirstPlayer: PlayerId.P1)).Succeeded);
+            Assert.True(engine.Apply(new ResolveMulliganCommand(PlayerId.P1, [])).Succeeded);
+            Assert.True(engine.Apply(new ResolveMulliganCommand(PlayerId.P2, [])).Succeeded);
+            Assert.True(engine.Apply(new SelectStartingCharacterCommand(PlayerId.P1, 0)).Succeeded);
+            Assert.True(engine.Apply(new SelectStartingCharacterCommand(PlayerId.P2, 0)).Succeeded);
+
+            var allDendro = Enumerable.Repeat(DiceType.Dendro, 8).ToArray();
+            Assert.True(engine.Apply(new SubmitDiceRollCommand(PlayerId.P1, allDendro)).Succeeded);
+            Assert.True(engine.Apply(new SubmitDiceRollCommand(PlayerId.P2, allDendro)).Succeeded);
+            Assert.True(engine.Apply(new SubmitDiceRollCommand(PlayerId.P1, [], IsReroll: true, RerollDieIds: [])).Succeeded);
+            var startAction = engine.Apply(new SubmitDiceRollCommand(PlayerId.P2, [], IsReroll: true, RerollDieIds: []));
+            Assert.True(startAction.Succeeded);
+
+            // P1 Lava Blessing auto-deployed and converted 4 dice to 2 Pyro + 2 Geo
+            Assert.Contains(engine.State.P1.Supports, s => s.SupportKey == MvpCurrentPack.LavaBlessingSupport);
+            Assert.Equal(2, engine.State.P1.Dice.Count(d => d.Type == DiceType.Pyro));
+            Assert.Equal(2, engine.State.P1.Dice.Count(d => d.Type == DiceType.Geo));
+
+            // P2 Overload Blessing auto-deployed and converted 4 dice to 2 Electro + 2 Pyro
+            Assert.Contains(engine.State.P2.Supports, s => s.SupportKey == MvpCurrentPack.OverloadBlessingSupport);
+            Assert.Equal(2, engine.State.P2.Dice.Count(d => d.Type == DiceType.Electro));
+            Assert.Equal(2, engine.State.P2.Dice.Count(d => d.Type == DiceType.Pyro));
+        }
+
+        // 3-element team (Pyro + Geo + Electro) MUST NOT auto-deploy Lava Blessing
+        var threeElemDeck = new DeckSetup([1310, 2602, 1402], Enumerable.Repeat(332004, 29).Append(331007).ToArray());
+        var e3 = new MatchEngine(registry);
+        Assert.True(e3.Apply(new StartMatchCommand(MvpCurrentPack.Version, RngMode.External, threeElemDeck, threeElemDeck, InitialFirstPlayer: PlayerId.P1)).Succeeded);
+        Assert.True(e3.Apply(new ResolveMulliganCommand(PlayerId.P1, [])).Succeeded);
+        Assert.True(e3.Apply(new ResolveMulliganCommand(PlayerId.P2, [])).Succeeded);
+        Assert.True(e3.Apply(new SelectStartingCharacterCommand(PlayerId.P1, 0)).Succeeded);
+        Assert.True(e3.Apply(new SelectStartingCharacterCommand(PlayerId.P2, 0)).Succeeded);
+        var dendro = Enumerable.Repeat(DiceType.Dendro, 8).ToArray();
+        Assert.True(e3.Apply(new SubmitDiceRollCommand(PlayerId.P1, dendro)).Succeeded);
+        Assert.True(e3.Apply(new SubmitDiceRollCommand(PlayerId.P2, dendro)).Succeeded);
+        Assert.True(e3.Apply(new SubmitDiceRollCommand(PlayerId.P1, [], IsReroll: true, RerollDieIds: [])).Succeeded);
+        Assert.True(e3.Apply(new SubmitDiceRollCommand(PlayerId.P2, [], IsReroll: true, RerollDieIds: [])).Succeeded);
+        Assert.DoesNotContain(e3.State.P1.Supports, s => s.SupportKey == MvpCurrentPack.LavaBlessingSupport);
+    }
 }

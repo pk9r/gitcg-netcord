@@ -844,11 +844,17 @@ internal static class MvpCurrentPackTriggers
 
     private static void RegisterRoundAndEndPhaseTriggers(TriggerBus bus)
     {
-        // ActionPhaseStart: Goldflame Ancient Bloodline (even rounds), Other Side of the Frostmoon (Cost Reduction)
+        // ActionPhaseStart: Elemental Transfiguration auto-deploy (Round 1), Columbina Gravity Interference, Goldflame Ancient Bloodline (even rounds), Other Side of the Frostmoon (Cost Reduction), Varka Windbound
         bus.Register(TriggerHook.OnActionPhaseStart, "mvp_action_phase_start", ctx =>
         {
             foreach (var pid in new[] { PlayerId.P1, PlayerId.P2 })
             {
+                if (ctx.State.Round == 1)
+                {
+                    TryAutoDeployTransfiguration(ctx, pid, 331007, MvpCurrentPack.LavaBlessingSupport, ElementType.Pyro, ElementType.Geo, DiceType.Pyro, DiceType.Geo);
+                    TryAutoDeployTransfiguration(ctx, pid, 331012, MvpCurrentPack.OverloadBlessingSupport, ElementType.Pyro, ElementType.Electro, DiceType.Electro, DiceType.Pyro);
+                }
+
                 var p = ctx.State.GetPlayer(pid);
                 if (ctx.State.Round % 2 == 0)
                 {
@@ -1308,6 +1314,93 @@ internal static class MvpCurrentPackTriggers
             ctx.State = ctx.State.WithPlayer(p with { Supports = supports });
             ctx.Emit(seq => new SupportChangedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, playerId, "updated", updated, ctx.TimestampUtc));
         }
+    }
+
+    private static void TryAutoDeployTransfiguration(
+        TriggerContext ctx,
+        PlayerId pid,
+        int cardId,
+        string supportKey,
+        ElementType elemA,
+        ElementType elemB,
+        DiceType diceA,
+        DiceType diceB
+    )
+    {
+        if (ctx.RuleProvider is null) return;
+        var p = ctx.State.GetPlayer(pid);
+        if (p.Supports.Any(s => s.SupportKey == supportKey)) return;
+
+        // Official GITCG rule: team must include BOTH elements AND NO characters of other elements
+        var teamElements = p.Characters
+            .Select(c => ctx.RuleProvider.GetCharacterElement(c.CardId))
+            .Where(e => e.HasValue && e.Value is not (ElementType.None or ElementType.Physical))
+            .Select(e => e!.Value)
+            .ToHashSet();
+        if (teamElements.Count != 2 || !teamElements.Contains(elemA) || !teamElements.Contains(elemB))
+        {
+            return;
+        }
+
+        // Locate card in Hand (known) -> Deck (known) -> External mode Unknown deck slot (if in InitialDeckActionCardIds)
+        CardInstance? pulled = null;
+        var hand = p.Hand.ToList();
+        var deck = p.Deck.ToList();
+        var handIdx = hand.FindIndex(c => c.CardId.TryGetValue(out var cid) && cid == cardId);
+        if (handIdx >= 0)
+        {
+            pulled = hand[handIdx];
+            hand.RemoveAt(handIdx);
+        }
+        else
+        {
+            var deckIdx = deck.FindIndex(c => c.CardId.TryGetValue(out var cid) && cid == cardId);
+            if (deckIdx >= 0)
+            {
+                pulled = deck[deckIdx];
+                deck.RemoveAt(deckIdx);
+            }
+            else if (p.EffectiveInitialDeckActionCardIds.Contains(cardId))
+            {
+                var unknownIdx = deck.FindIndex(c => !c.CardId.IsKnown);
+                if (unknownIdx >= 0)
+                {
+                    pulled = deck[unknownIdx] with { CardId = MaybeKnown<int>.Known(cardId) };
+                    deck.RemoveAt(unknownIdx);
+                    ctx.Emit(seq => new CardRevealedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, pid, pulled.InstanceId, cardId, ctx.TimestampUtc));
+                }
+            }
+        }
+
+        if (pulled is null) return;
+
+        var discard = p.DiscardPile.ToList();
+        discard.Add(pulled);
+        ctx.State = ctx.State.WithPlayer(p with { Hand = hand, Deck = deck, DiscardPile = discard });
+        ctx.Emit(seq => new CardDiscardedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, pid, pulled.InstanceId, pulled.CardId, "elemental_transfiguration", ctx.TimestampUtc));
+
+        RuleInvariants.TryAddSupport(
+            ctx.State, pid, cardId, supportKey, null,
+            ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var afterSupport);
+        ctx.State = afterSupport;
+
+        // Convert 4 dice into 2 of diceA and 2 of diceB (preferring non-Omni dice so existing Omni are preserved when possible)
+        p = ctx.State.GetPlayer(pid);
+        var dice = p.Dice.ToList();
+        var targets = new[] { diceA, diceA, diceB, diceB };
+        var writableIndices = Enumerable.Range(0, dice.Count)
+            .OrderBy(i => dice[i].Type == DiceType.Omni ? 1 : 0)
+            .ThenBy(i => i)
+            .Take(targets.Length)
+            .ToArray();
+        for (var k = 0; k < writableIndices.Length; k++)
+        {
+            var di = writableIndices[k];
+            dice[di] = dice[di] with { Type = targets[k] };
+        }
+
+        ctx.State = ctx.State.WithPlayer(p with { Dice = RuleInvariants.SortDice(p, dice, ctx.RuleProvider) });
+        ctx.Emit(seq => new EffectTriggeredEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, pid, cardId, "on_action_phase_start", $"transfiguration_auto_deploy:{supportKey}", ctx.TimestampUtc));
     }
 
     private static RuleExecutionContext CreateExec(TriggerContext ctx, PlayerId player) => new()
