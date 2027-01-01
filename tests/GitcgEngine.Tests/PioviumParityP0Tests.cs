@@ -271,4 +271,28 @@ public sealed class PioviumParityP0Tests
         Assert.True(engine.Apply(new UseTechniqueCommand(PlayerId.P1, [100, 101])).Succeeded);
         Assert.Equal(8, engine.State.P2.Characters[0].Hp);
     }
+
+    [Fact]
+    public void ApplyDiceReduction_ReducesMatchingElementBeforeUnaligned_MatchingGitcgRules()
+    {
+        var registry = MvpCurrentPack.CreateRegistry();
+
+        // Master Adventurer (1 Geo + 1 Any) with Stormterror's Lair (-1) MUST become 1 Any (NOT 1 Geo!)
+        var e1 = CreateEngine([1614, 1612, 1315], [1310, 1408, 2306], [321015, 216141], [DiceType.Geo, DiceType.Geo, DiceType.Hydro], registry);
+        Assert.True(e1.Apply(new PlayCardCommand(PlayerId.P1, 1, [100, 101])).Succeeded);
+        var masterCost = e1.GetEffectiveCardCost(PlayerId.P1, 2)!;
+        Assert.Equal(0, masterCost.MatchingElement);
+        Assert.Equal(ElementType.None, masterCost.FixedElement);
+        Assert.Equal(1, masterCost.Unaligned);
+        // Must be payable with a single Hydro die!
+        Assert.True(e1.Apply(new PlayCardCommand(PlayerId.P1, 2, [102])).Succeeded);
+
+        // Normal Attack (1 Cryo + 2 Any) with Fish and Chips (-1) MUST become 2 Any (NOT 1 Cryo + 1 Any!)
+        var e2 = CreateEngine([1104, 1402, 2602], [1310, 1408, 2306], [333013], [DiceType.Hydro, DiceType.Geo, DiceType.Pyro, DiceType.Anemo], registry);
+        Assert.True(e2.Apply(new PlayCardCommand(PlayerId.P1, 1, [100, 101])).Succeeded);
+        var naCost = e2.GetEffectiveSkillCost(PlayerId.P1, 0)!;
+        Assert.Equal(0, naCost.MatchingElement);
+        Assert.Equal(2, naCost.Unaligned);
+        Assert.True(e2.Apply(new UseSkillCommand(PlayerId.P1, 0, [102, 103])).Succeeded);
+    }
 }

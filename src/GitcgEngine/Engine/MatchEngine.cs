@@ -1987,20 +1987,28 @@ public sealed class MatchEngine
             unaligned = Math.Max(0, unaligned - unalignedReduction);
         }
 
+        // Official GITCG / piovium deductOmniCost order: Matching Element -> Same Element -> Unaligned
         if (anyReduction > 0)
         {
             var remainingReduction = anyReduction;
-            var takeU = Math.Min(unaligned, remainingReduction);
-            unaligned -= takeU;
-            remainingReduction -= takeU;
+            var takeM = Math.Min(matching, remainingReduction);
+            matching -= takeM;
+            remainingReduction -= takeM;
             var takeS = Math.Min(same, remainingReduction);
             same -= takeS;
             remainingReduction -= takeS;
-            var takeM = Math.Min(matching, remainingReduction);
-            matching -= takeM;
+            var takeU = Math.Min(unaligned, remainingReduction);
+            unaligned -= takeU;
         }
 
-        return cost with { Unaligned = unaligned, SameElement = same, MatchingElement = matching };
+        var fixedElement = matching == 0 ? ElementType.None : cost.FixedElement;
+        return cost with
+        {
+            Unaligned = unaligned,
+            SameElement = same,
+            MatchingElement = matching,
+            FixedElement = fixedElement
+        };
     }
 
     private static GameState SpendDice(
