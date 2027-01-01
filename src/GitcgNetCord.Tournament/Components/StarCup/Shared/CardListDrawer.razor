@@ -1,0 +1,73 @@
+<div class="cardlist-panel">
+    <div class="cardlist-header">
+        <div>
+            <div class="cardlist-title">@PlayerName · @Deck.Label</div>
+            <div class="cardlist-subtitle">
+                @StarCupLocalizer.Text(Language, "3 Nhân Vật · 30 Lá Hành Động", "3 Characters · 30 Action Cards")
+            </div>
+        </div>
+        @if (!string.IsNullOrEmpty(Deck.SharingCode) && !Deck.IsHiddenUntilReveal)
+        {
+            <span class="cardlist-code-badge" title="@Deck.SharingCode">
+                @ShortCode(Deck.SharingCode)
+            </span>
+        }
+    </div>
+
+    @if (Deck.IsHiddenUntilReveal)
+    {
+        <div class="cardlist-empty">
+            @StarCupLocalizer.Text(Language, "Bộ bài đang được giữ ẩn cho tới khi bắt đầu ván đấu.", "Deck is hidden until the game starts.")
+        </div>
+    }
+    else
+    {
+        <div class="role-row">
+            @foreach (var ch in Deck.Characters)
+            {
+                <div @key="ch.Name" class="role-pill el-@ch.Element.ToLowerInvariant()">
+                    <strong>@ch.Name</strong>
+                    <span>@ch.Element</span>
+                </div>
+            }
+        </div>
+
+        <div class="action-grid">
+            @foreach (var group in GroupedCards)
+            {
+                <div @key="group.Key" class="action-group">
+                    <div class="group-title">
+                        @StarCupLocalizer.DeckCategoryLabel(Language, group.Key)
+                        <span class="tabular">(@group.Sum(c => c.Count))</span>
+                    </div>
+                    <ul class="card-ul">
+                        @foreach (var card in group)
+                        {
+                            <li @key="card.Name" class="card-li">
+                                <span class="card-count tabular">×@card.Count</span>
+                                <span class="card-name">@card.Name</span>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public StarCupDeckSlot Deck { get; set; } = default!;
+
+    [Parameter]
+    public string PlayerName { get; set; } = string.Empty;
+
+    [Parameter]
+    public BroadcastLanguage Language { get; set; } = BroadcastLanguage.Vi;
+
+    private IEnumerable<IGrouping<string, DeckCardEntry>> GroupedCards =>
+        Deck.ActionCards.GroupBy(c => c.Category);
+
+    private static string ShortCode(string code) =>
+        code.Length > 16 ? $"{code[..8]}…{code[^6..]}" : code;
+}

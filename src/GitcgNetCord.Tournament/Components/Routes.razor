@@ -1,0 +1,17 @@
+@using GitcgNetCord.Tournament.Components.Layout
+
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" DefaultLayout="typeof(PreviewLayout)"/>
+        <FocusOnNavigate RouteData="routeData" Selector="h1"/>
+    </Found>
+    <NotFound>
+        <PageTitle>404 — Star Cup Preview</PageTitle>
+        <LayoutView Layout="typeof(PreviewLayout)">
+            <div style="padding: 3rem; text-align: center;">
+                <h2>Không tìm thấy trang / Page Not Found</h2>
+                <a href="/">Quay về Preview Studio</a>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

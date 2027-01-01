@@ -1,0 +1,129 @@
+.cardlist-panel {
+    background: rgba(11, 16, 33, 0.94);
+    border: 1px solid color-mix(in srgb, var(--sc-accent) 42%, transparent);
+    border-radius: 14px;
+    padding: 14px 16px;
+    backdrop-filter: blur(14px);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.52);
+}
+
+.cardlist-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--sc-border);
+}
+
+.cardlist-title {
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--sc-text-primary);
+}
+
+.cardlist-subtitle {
+    font-size: 0.72rem;
+    color: var(--sc-text-muted);
+    margin-top: 2px;
+}
+
+.cardlist-code-badge {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.7rem;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--sc-accent);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+.cardlist-empty {
+    padding: 18px;
+    text-align: center;
+    color: var(--sc-gold);
+    font-size: 0.85rem;
+}
+
+.role-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.role-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 0.76rem;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.role-pill span {
+    font-size: 0.66rem;
+    opacity: 0.82;
+}
+
+.action-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+}
+
+.action-group {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 8px;
+    padding: 8px;
+}
+
+.group-title {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--sc-accent);
+    margin-bottom: 6px;
+}
+
+.card-ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.card-li {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 0.73rem;
+    color: var(--sc-text-secondary);
+}
+
+.card-count {
+    font-weight: 800;
+    color: var(--sc-gold);
+    min-width: 20px;
+}
+
+.card-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.el-electro { background: linear-gradient(135deg, rgba(139, 92, 246, 0.45), rgba(46, 16, 101, 0.7)); }
+.el-hydro   { background: linear-gradient(135deg, rgba(56, 189, 248, 0.45), rgba(12, 74, 110, 0.7)); }
+.el-pyro    { background: linear-gradient(135deg, rgba(249, 115, 22, 0.48), rgba(124, 45, 18, 0.7)); }
+.el-cryo    { background: linear-gradient(135deg, rgba(103, 232, 249, 0.4), rgba(22, 78, 99, 0.7)); }
+.el-dendro  { background: linear-gradient(135deg, rgba(74, 222, 128, 0.4), rgba(20, 83, 45, 0.7)); }
+.el-geo     { background: linear-gradient(135deg, rgba(245, 158, 11, 0.48), rgba(120, 53, 15, 0.7)); }
+.el-anemo   { background: linear-gradient(135deg, rgba(45, 212, 191, 0.4), rgba(19, 78, 74, 0.7)); }
+.el-unknown { background: linear-gradient(135deg, rgba(71, 85, 105, 0.45), rgba(15, 23, 42, 0.8)); }

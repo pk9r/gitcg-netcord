@@ -1,0 +1,60 @@
+@page "/"
+@inject StarCupMockBroadcastState State
+@implements IDisposable
+
+<PageTitle>Star Cup Open: Winter Moon — Live UI Preview Studio</PageTitle>
+
+<div class="studio-page">
+    <section class="studio-hero">
+        <div>
+            <h1>@StarCupLocalizer.Text(Lang, "Star Cup Open: Winter Moon — Xem Trước Giao Diện Livestream", "Star Cup Open: Winter Moon — Broadcast UI Preview Studio")</h1>
+            <p>
+                @StarCupLocalizer.Text(
+                    Lang,
+                    "Chỉnh thông số bên phải để xem giao diện phát sóng cập nhật tức thì.",
+                    "Adjust controls on the right to preview live broadcast updates.")
+            </p>
+        </div>
+        <div class="studio-links">
+            <a href="/overlay" target="_blank" class="studio-btn primary">OBS Overlay ↗</a>
+            <a href="/overlay?cutout=true" target="_blank" class="studio-btn">Cutout Mode ↗</a>
+            <a href="/caster" class="studio-btn">Caster Room</a>
+        </div>
+    </section>
+
+    <div class="studio-split">
+        <div class="studio-preview-col">
+            <div class="preview-frame-wrap @(State.Snapshot.CutoutPreviewMode ? "checkerboard" : "")">
+                <StarCupBroadcastOverlay EmbeddedPreview="true"/>
+            </div>
+            <div class="preview-caption">
+                <span>@(State.Snapshot.CutoutPreviewMode ? "Cutout (transparent game slot)" : "Embedded VDO.Ninja feed")</span>
+                <span>•</span>
+                <span>Lang: @(Lang == BroadcastLanguage.Vi ? "Tiếng Việt (mặc định)" : "English")</span>
+            </div>
+        </div>
+
+        <aside class="studio-controls-col">
+            <StarCupProducerPanel Embedded="true"/>
+        </aside>
+    </div>
+</div>
+
+@code {
+    private BroadcastLanguage Lang => State.Snapshot.Language;
+    private Action? _onChangeHandler;
+
+    protected override void OnInitialized()
+    {
+        _onChangeHandler = () => InvokeAsync(StateHasChanged);
+        State.OnChange += _onChangeHandler;
+    }
+
+    public void Dispose()
+    {
+        if (_onChangeHandler is not null)
+        {
+            State.OnChange -= _onChangeHandler;
+        }
+    }
+}

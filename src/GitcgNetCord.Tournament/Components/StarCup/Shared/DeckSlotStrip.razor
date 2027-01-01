@@ -1,0 +1,59 @@
+<div class="deck-strip">
+    @foreach (var deck in Decks)
+    {
+        var isSelected = SelectedDeckId == deck.Id;
+        var slotClass = $"deck-slot status-{deck.Status.ToString().ToLowerInvariant()} {(isSelected ? "selected" : "")} {(Interactive ? "clickable" : "")}";
+        <div @key="deck.Id"
+             class="@slotClass"
+             @onclick="() => HandleSelectAsync(deck)">
+            <div class="deck-slot-head">
+                <span class="deck-label">
+                    @deck.Label
+                    @if (deck.IsOptionalDeck3)
+                    {
+                        <span class="deck-d3-tag">D3</span>
+                    }
+                </span>
+                <span class="deck-status-pill">@StarCupLocalizer.DeckStatus(Language, deck.Status)</span>
+            </div>
+
+            <div class="char-row">
+                @foreach (var ch in deck.Characters)
+                {
+                    var showHidden = deck.IsHiddenUntilReveal;
+                    <div @key="ch.ShortCode + ch.Name" class="char-chip el-@(showHidden ? "unknown" : ch.Element.ToLowerInvariant())">
+                        <span class="char-code">@(showHidden ? "?" : ch.ShortCode)</span>
+                        <span class="char-name">@(showHidden ? StarCupLocalizer.Text(Language, "Ẩn", "Hidden") : ch.Name)</span>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<StarCupDeckSlot> Decks { get; set; } = [];
+
+    [Parameter]
+    public BroadcastLanguage Language { get; set; } = BroadcastLanguage.Vi;
+
+    [Parameter]
+    public bool Interactive { get; set; }
+
+    [Parameter]
+    public string? SelectedDeckId { get; set; }
+
+    [Parameter]
+    public EventCallback<StarCupDeckSlot> OnSelectDeck { get; set; }
+
+    private Task HandleSelectAsync(StarCupDeckSlot deck)
+    {
+        if (!Interactive || deck.IsHiddenUntilReveal)
+        {
+            return Task.CompletedTask;
+        }
+
+        return OnSelectDeck.InvokeAsync(deck);
+    }
+}

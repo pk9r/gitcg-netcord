@@ -1,0 +1,351 @@
+@page "/overlay"
+@layout GitcgNetCord.Tournament.Components.Layout.BareOverlayLayout
+@inject StarCupMockBroadcastState State
+@implements IDisposable
+
+<PageTitle>@Snapshot.Branding.Title — Broadcast Overlay</PageTitle>
+
+<div class="overlay-viewport @(IsCutout ? "overlay-cutout" : "")">
+    @*
+        Unified 2560×1440 (2K, 16:9) broadcast frame for native 1920×1200 (16:10) game feeds:
+          - Left Rail:   640 × 1440px (25% × 100%)
+          - Top Bar:    1920 ×   96px (75% × 6.6667%)
+          - Game Slot:  1920 × 1200px (75% × 83.3333%) — exact 1:1 native 16:10
+          - Bottom Bar: 1920 ×  144px (75% × 10%)
+    *@
+    <div class="studio-frame" style="@ThemeStyle">
+
+        @* ═══ LEFT RAIL: 640 × 1440px ═══ *@
+        <aside class="left-rail">
+            @if (Snapshot.ShowCardListOnOverlay && PopupDeck is not null)
+            {
+                var focused = PopupPlayer;
+                var focusedSide = Snapshot.CardListOverlaySide;
+                var focusedCheckmate = Match.CheckmateFor == focusedSide && !Match.IsSuddenDeathGame7;
+                var focusedCrown = Match.CrownHolder == focusedSide && !Match.IsSuddenDeathGame7;
+
+                <div class="player-card compact-card @(focusedCheckmate ? "card-checkmate" : "")">
+                    <div class="avatar-ring">
+                        <div class="avatar-inner">@focused.Initials</div>
+                        <span class="avatar-crest">☾</span>
+                        @if (focusedCrown)
+                        {
+                            <span class="avatar-crown" title="@StarCupLocalizer.GeniusCrownLabel(Lang)">♛</span>
+                        }
+                    </div>
+                    <div class="stars-row" aria-label="@focused.SeriesWins / @Match.MaxStars">
+                        @for (var i = 0; i < Match.MaxStars; i++)
+                        {
+                            <span @key="i" class="star-pip @(i < focused.SeriesWins ? "filled" : "")">★</span>
+                        }
+                        <span class="win-num tabular">@focused.SeriesWins</span>
+                    </div>
+                    <div class="name-bar">
+                        <span class="tri">▷</span>
+                        <span class="player-name">@focused.Name</span>
+                        <span class="tri">◁</span>
+                    </div>
+                </div>
+
+                <section class="deck-sheet-wrap">
+                    <div class="deck-sheet">
+                        <div class="sheet-heading">
+                            @StarCupLocalizer.Text(Lang, "Đội Hình Ra Trận", "Character Lineup")
+                            <span class="sheet-tag">@PopupDeck.Label</span>
+                        </div>
+
+                        @if (PopupDeck.IsHiddenUntilReveal)
+                        {
+                            <div class="sheet-hidden">
+                                <span>☾</span>
+                                <strong>@StarCupLocalizer.Text(Lang, "BỘ BÀI ĐANG ĐƯỢC GIỮ ẨN", "DECK HIDDEN UNTIL START")</strong>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="sheet-roles">
+                                @foreach (var ch in PopupDeck.Characters)
+                                {
+                                    <div @key="ch.Name" class="sheet-role-card el-@ch.Element.ToLowerInvariant()">
+                                        <span class="sr-code">@ch.ShortCode</span>
+                                        <span class="sr-name">@ch.Name</span>
+                                        <span class="sr-el">@ch.Element</span>
+                                    </div>
+                                }
+                            </div>
+
+                            <div class="sheet-heading">
+                                @StarCupLocalizer.Text(Lang, "Bộ Bài Xuất Chiến", "Action Deck (30)")
+                            </div>
+
+                            <div class="sheet-action-grid">
+                                @foreach (var tile in ExpandedActionTiles)
+                                {
+                                    <div @key="tile.Key" class="sheet-action-tile cat-@tile.Category.ToLowerInvariant()" title="@tile.Name">
+                                        <span class="sa-name">@tile.Name</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <div class="sheet-footer">
+                            <span>@Snapshot.Branding.Subtitle</span>
+                        </div>
+                    </div>
+                </section>
+            }
+            else
+            {
+                var leftCheckmate = Match.CheckmateFor == PlayerSide.Left && !Match.IsSuddenDeathGame7;
+                var rightCheckmate = Match.CheckmateFor == PlayerSide.Right && !Match.IsSuddenDeathGame7;
+                var leftCrown = Match.CrownHolder == PlayerSide.Left && !Match.IsSuddenDeathGame7;
+                var rightCrown = Match.CrownHolder == PlayerSide.Right && !Match.IsSuddenDeathGame7;
+
+                <div class="player-card @(leftCheckmate ? "card-checkmate" : "")">
+                    <div class="avatar-ring">
+                        <div class="avatar-inner">@Match.LeftPlayer.Initials</div>
+                        <span class="avatar-crest">☾</span>
+                        @if (leftCrown)
+                        {
+                            <span class="avatar-crown" title="@StarCupLocalizer.GeniusCrownLabel(Lang)">♛</span>
+                        }
+                    </div>
+                    <div class="stars-row" aria-label="@Match.LeftPlayer.SeriesWins / @Match.MaxStars">
+                        @for (var i = 0; i < Match.MaxStars; i++)
+                        {
+                            <span @key="i" class="star-pip @(i < Match.LeftPlayer.SeriesWins ? "filled" : "")">★</span>
+                        }
+                        <span class="win-num tabular">@Match.LeftPlayer.SeriesWins</span>
+                    </div>
+                    <div class="name-bar">
+                        <span class="tri">▷</span>
+                        <span class="player-name">@Match.LeftPlayer.Name</span>
+                        <span class="tri">◁</span>
+                    </div>
+                </div>
+
+                <div class="rail-center-brand">
+                    <div class="community-row">
+                        <span class="community-icon">☾</span>
+                        <span class="community-name">Hội quán Đuôi Mèo</span>
+                    </div>
+
+                    @if (Match.IsSuddenDeathGame7)
+                    {
+                        <div class="status-pill sd-pill">
+                            ⚡ @StarCupLocalizer.SuddenDeathBanner(Lang)
+                        </div>
+                    }
+                    else if (Match.CheckmateFor is { } cm)
+                    {
+                        var targetName = cm == PlayerSide.Left ? Match.LeftPlayer.Name : Match.RightPlayer.Name;
+                        <div class="status-pill cm-pill">
+                            <span>♟ @StarCupLocalizer.CheckmateBanner(Lang)</span>
+                            <strong>@targetName</strong>
+                        </div>
+                    }
+
+                    @if (Match.Armageddon is { IsActive: true } arm)
+                    {
+                        <div class="rail-arm @(arm.IsExceeded ? "arm-exceeded" : "")">
+                            <div class="arm-title">@StarCupLocalizer.ArmageddonTitle(Lang)</div>
+                            <div class="arm-row tabular">
+                                <span class="arm-cur">@arm.CurrentRound</span>
+                                <span class="arm-slash">/</span>
+                                <span class="arm-lim">@arm.BidRoundLimit</span>
+                            </div>
+                            <div class="arm-sub">
+                                @StarCupLocalizer.Text(Lang, "Thắng giá:", "Bid winner:") <strong>@arm.WinnerName</strong>
+                                · D3: <strong>@(arm.IsDeck3Revealed ? StarCupLocalizer.Text(Lang, "Lật", "Shown") : StarCupLocalizer.Text(Lang, "Ẩn", "Hidden"))</strong>
+                            </div>
+                            @if (arm.IsExceeded)
+                            {
+                                <div class="arm-warn">@StarCupLocalizer.ExceededBidLabel(Lang)</div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="rule-pill">
+                            @(Lang == BroadcastLanguage.Vi ? Match.GameDeckRuleVi : Match.GameDeckRuleEn)
+                        </div>
+                    }
+                </div>
+
+                <div class="player-card @(rightCheckmate ? "card-checkmate" : "")">
+                    <div class="name-bar">
+                        <span class="tri">▷</span>
+                        <span class="player-name">@Match.RightPlayer.Name</span>
+                        <span class="tri">◁</span>
+                    </div>
+                    <div class="stars-row" aria-label="@Match.RightPlayer.SeriesWins / @Match.MaxStars">
+                        @for (var i = 0; i < Match.MaxStars; i++)
+                        {
+                            <span @key="i" class="star-pip @(i < Match.RightPlayer.SeriesWins ? "filled" : "")">★</span>
+                        }
+                        <span class="win-num tabular">@Match.RightPlayer.SeriesWins</span>
+                    </div>
+                    <div class="avatar-ring">
+                        <div class="avatar-inner">@Match.RightPlayer.Initials</div>
+                        <span class="avatar-crest">☾</span>
+                        @if (rightCrown)
+                        {
+                            <span class="avatar-crown" title="@StarCupLocalizer.GeniusCrownLabel(Lang)">♛</span>
+                        }
+                    </div>
+                </div>
+            }
+        </aside>
+
+        @* ═══ TOP BAR: 1920 × 96px (Title + Round + Timer) ═══ *@
+        <header class="right-top">
+            <div class="top-brand">
+                @if (!string.IsNullOrWhiteSpace(Snapshot.Branding.LogoUrl))
+                {
+                    <img src="@Snapshot.Branding.LogoUrl" alt="Logo" class="brand-logo"/>
+                }
+                else
+                {
+                    <span class="top-moon">☾</span>
+                }
+                <span class="top-title">@Snapshot.Branding.Title</span>
+            </div>
+
+            <div class="top-status">
+                <span class="top-round">@(Lang == BroadcastLanguage.Vi ? Match.RoundLabelVi : Match.RoundLabelEn)</span>
+                <span class="timer-chip @(Match.IsOverdue ? "timer-overdue" : "") tabular">
+                    @StarCupLocalizer.FormatTimer(Match.TimerRemainingSeconds, Match.IsOverdue, Lang)
+                </span>
+            </div>
+        </header>
+
+        @* ═══ GAME SLOT: 1920 × 1200px (Native 16:10, zero overlap) ═══ *@
+        <main class="right-game @(IsCutout ? "cutout-slot" : "")">
+            @if (!IsCutout)
+            {
+                <div class="game-backdrop">
+                    <span class="gb-moon">☾</span>
+                    <span class="gb-text">
+                        @StarCupLocalizer.Text(Lang, "Đang kết nối luồng VDO.Ninja...", "Connecting to VDO.Ninja feed...")
+                    </span>
+                </div>
+
+                @if (Snapshot.IsVdoEnabled && Snapshot.HasValidVdoEmbedUrl)
+                {
+                    <iframe class="vdo-iframe"
+                            src="@Snapshot.EffectiveVdoNinjaUrl"
+                            scrolling="no"
+                            allow="autoplay; fullscreen; camera; microphone; display-capture; picture-in-picture"
+                            allowfullscreen
+                            title="VDO.Ninja Live Feed"></iframe>
+                }
+            }
+        </main>
+
+        @* ═══ BOTTOM BAR: 1920 × 144px (Clean single-row Ticker + G1–G7 pills) ═══ *@
+        <footer class="right-bottom">
+            <div class="ticker-bar">
+                <span class="ticker-badge">LIVE</span>
+                <span class="ticker-text">@Snapshot.Branding.LowerThirdLeft</span>
+                <span class="ticker-sep">•</span>
+                <span class="ticker-sub">@Snapshot.Branding.LowerThirdRight</span>
+            </div>
+
+            <div class="sequence-mini">
+                @foreach (var step in SequenceSteps)
+                {
+                    var cls = step.GameNumber < Match.GameNumber ? "done"
+                        : step.GameNumber == Match.GameNumber ? "active" : "";
+                    <span @key="step.GameNumber" class="seq-chip @cls tabular" title="@(Lang == BroadcastLanguage.Vi ? step.LabelVi : step.LabelEn)">
+                        G@(step.GameNumber)
+                    </span>
+                }
+            </div>
+        </footer>
+    </div>
+</div>
+
+@code {
+    private sealed record SequenceStep(int GameNumber, string LabelVi, string LabelEn);
+    private sealed record ActionTile(string Key, string Name, string Category);
+
+    [SupplyParameterFromQuery(Name = "cutout")]
+    public bool CutoutQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "lang")]
+    public string? LangQuery { get; set; }
+
+    [Parameter]
+    public bool ForceCutout { get; set; }
+
+    [Parameter]
+    public bool EmbeddedPreview { get; set; }
+
+    private StarCupBroadcastSnapshot Snapshot => State.Snapshot;
+    private StarCupMatchView Match => Snapshot.FeaturedMatch;
+    private BroadcastLanguage Lang => string.Equals(LangQuery, "en", StringComparison.OrdinalIgnoreCase)
+        ? BroadcastLanguage.En
+        : string.Equals(LangQuery, "vi", StringComparison.OrdinalIgnoreCase)
+            ? BroadcastLanguage.Vi
+            : Snapshot.Language;
+
+    private bool IsCutout => ForceCutout || CutoutQuery || (EmbeddedPreview && Snapshot.CutoutPreviewMode);
+
+    private string ThemeStyle =>
+        $"--sc-primary: {Snapshot.Branding.PrimaryHex}; --sc-accent: {Snapshot.Branding.AccentHex};";
+
+    private StarCupPlayerView PopupPlayer =>
+        Snapshot.CardListOverlaySide == PlayerSide.Left ? Match.LeftPlayer : Match.RightPlayer;
+
+    private StarCupDeckSlot? PopupDeck =>
+        PopupPlayer.Decks.FirstOrDefault(d => d.Status == DeckSlotStatus.Active)
+        ?? PopupPlayer.Decks.FirstOrDefault(d => !d.IsHiddenUntilReveal);
+
+    private IReadOnlyList<ActionTile> ExpandedActionTiles => PopupDeck is null
+        ? []
+        : PopupDeck.ActionCards
+            .SelectMany(c => Enumerable.Range(0, Math.Max(1, c.Count))
+                .Select(idx => new ActionTile($"{c.Name}-{idx}", c.Name, c.Category)))
+            .Take(30)
+            .ToList();
+
+    private IReadOnlyList<SequenceStep> SequenceSteps => Match.Format switch
+    {
+        StarCupMatchFormat.GrandFinalCrownBo5Bo7 =>
+        [
+            new(1, "D1 vs D1", "D1 vs D1"),
+            new(2, "D2 vs D2", "D2 vs D2"),
+            new(3, "Hoán đổi G1", "Swap G1"),
+            new(4, "Hoán đổi G2", "Swap G2"),
+            new(5, "Chọn Tự Do", "Free Pick"),
+            new(6, "Hoán đổi G5", "Swap G5"),
+            new(7, "Armageddon (Sudden Death)", "Armageddon (Sudden Death)")
+        ],
+        StarCupMatchFormat.Bo3SwapArmageddon =>
+        [
+            new(1, "Chọn ẩn", "Blind Pick"),
+            new(2, "Hoán đổi G1", "Swap G1"),
+            new(3, "Armageddon", "Armageddon")
+        ],
+        _ =>
+        [
+            new(1, "Bo1 · 40 phút", "Bo1 · 40 min")
+        ]
+    };
+
+    private Action? _onChangeHandler;
+
+    protected override void OnInitialized()
+    {
+        _onChangeHandler = () => InvokeAsync(StateHasChanged);
+        State.OnChange += _onChangeHandler;
+    }
+
+    public void Dispose()
+    {
+        if (_onChangeHandler is not null)
+        {
+            State.OnChange -= _onChangeHandler;
+        }
+    }
+}
