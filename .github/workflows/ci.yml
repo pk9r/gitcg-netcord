@@ -5,10 +5,12 @@ on:
     branches:
       - dev
       - main
+      - feat/match-recorder
   pull_request:
     branches:
       - dev
       - main
+      - feat/match-recorder
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -133,7 +135,11 @@ jobs:
             echo "MatchTracker container should not bundle native libSkiaSharp.so" >&2
             exit 1
           fi
-          echo "Verified MatchTracker container excludes GitcgSkia and native libSkiaSharp.so."
+          if grep -qx 'app/GitcgEngine.dll' /tmp/matchtracker-files.txt; then
+            echo "MatchTracker container should not bundle GitcgEngine.dll" >&2
+            exit 1
+          fi
+          echo "Verified MatchTracker container excludes GitcgSkia, native libSkiaSharp.so, and GitcgEngine."
 
       - name: Build InternalApi Docker image
         uses: docker/build-push-action@v7
@@ -155,4 +161,8 @@ jobs:
 
           docker export "$container_id" | tar -t > /tmp/internalapi-files.txt
           grep -qx 'app/GitcgNetCord.InternalApi.dll' /tmp/internalapi-files.txt
-          echo "Verified GitcgNetCord.InternalApi.dll in published container."
+          if grep -qx 'app/GitcgEngine.dll' /tmp/internalapi-files.txt; then
+            echo "InternalApi container should not bundle GitcgEngine.dll" >&2
+            exit 1
+          fi
+          echo "Verified GitcgNetCord.InternalApi.dll in published container and GitcgEngine.dll exclusion."
