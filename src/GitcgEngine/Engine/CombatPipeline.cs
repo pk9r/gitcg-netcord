@@ -18,7 +18,8 @@ public sealed class CombatPipeline
         int commandSeq,
         DateTimeOffset? timestampUtc,
         List<MatchEvent> emitted,
-        int depth = 0
+        int depth = 0,
+        IMatchRuleProvider? ruleProvider = null
     )
     {
         if (state.Phase == GamePhase.Finished || depth > MaxReactionDepth)
@@ -41,11 +42,14 @@ public sealed class CombatPipeline
         var bonusDamage = 0;
         var reactionBonus = 0;
         var shieldOrReduction = 0;
+        var element = request.Element;
         var reaction = ReactionType.None;
+        var customReactionKey = (string?)null;
         var auraElement = ElementType.None;
         var swirledElement = ElementType.None;
         var consumeAura = false;
         var applyAura = false;
+        var replaceDefaultSecondary = false;
 
         if (!request.IsPiercing)
         {
@@ -61,12 +65,22 @@ public sealed class CombatPipeline
                     Player = request.Attacker,
                     TargetPlayer = request.TargetPlayer,
                     TargetCharacterSlotIndex = request.TargetCharacterSlotIndex,
-                    Element = request.Element,
-                    IsPiercing = false
+                    Element = element,
+                    IsPiercing = false,
+                    IsSummonDamage = request.IsSummonDamage,
+                    IsSkillAction = request.IsSkillDamage,
+                    SkillType = request.IsNormalAttack ? SkillType.NormalAttack : null,
+                    Combat = this,
+                    Triggers = triggers,
+                    RuleProvider = ruleProvider
                 };
                 triggers.Fire(outgoingCtx);
                 state = outgoingCtx.State;
                 bonusDamage += outgoingCtx.DamageModifier;
+                if (outgoingCtx.ConvertPhysicalToElement && element == ElementType.Physical && outgoingCtx.ConvertedElement != ElementType.None)
+                {
+                    element = outgoingCtx.ConvertedElement;
+                }
 
                 // Core attacker team status bonuses (Dendro Core / Catalyzing Field) on active target
                 if (request.Attacker.HasValue && request.TargetCharacterSlotIndex == state.GetPlayer(request.TargetPlayer).ActiveCharacterIndex)
@@ -74,7 +88,7 @@ public sealed class CombatPipeline
                     state = ConsumeCoreAttackBonus(
                         state,
                         request.Attacker.Value,
-                        request.Element,
+                        element,
                         commandSeq,
                         timestampUtc,
                         emitted,
@@ -88,7 +102,7 @@ public sealed class CombatPipeline
             targetChar = targetPlayer.Characters[request.TargetCharacterSlotIndex];
 
             // Frozen shatter bonus on Physical or Pyro hit
-            if (request.Element is ElementType.Physical or ElementType.Pyro && RuleInvariants.IsCharacterFrozen(targetChar))
+            if (element is ElementType.Physical or ElementType.Pyro && RuleInvariants.IsCharacterFrozen(targetChar))
             {
                 bonusDamage += 2;
                 state = RemoveCharacterStatus(state, request.TargetPlayer, request.TargetCharacterSlotIndex, CoreStatusKeys.Frozen, commandSeq, timestampUtc, emitted);
@@ -97,23 +111,48 @@ public sealed class CombatPipeline
             }
 
             // Elemental aura & reaction check
-            if (IsElementalAttack(request.Element))
+            if (IsElementalAttack(element))
             {
                 auraElement = targetChar.AppliedElements.FirstOrDefault(IsAuraElement);
                 if (auraElement != ElementType.None)
                 {
-                    (reaction, reactionBonus, swirledElement) = ResolveReaction(request.Element, auraElement);
+                    (reaction, reactionBonus, swirledElement) = ResolveReaction(element, auraElement);
                     if (reaction != ReactionType.None)
                     {
                         consumeAura = true;
+
+                        // Allow Moonsign Benediction (Columbina / Linnea) & reaction boosters (Streaming Song, Varka Talent)
+                        var overrideCtx = new TriggerContext
+                        {
+                            Hook = TriggerHook.OnReactionOverride,
+                            State = state,
+                            EmittedEvents = emitted,
+                            CommandSeq = commandSeq,
+                            TimestampUtc = timestampUtc,
+                            Player = request.Attacker,
+                            TargetPlayer = request.TargetPlayer,
+                            TargetCharacterSlotIndex = request.TargetCharacterSlotIndex,
+                            Element = element,
+                            AuraElement = auraElement,
+                            Reaction = reaction,
+                            SwirledElement = swirledElement,
+                            Combat = this,
+                            Triggers = triggers,
+                            RuleProvider = ruleProvider
+                        };
+                        triggers.Fire(overrideCtx);
+                        state = overrideCtx.State;
+                        customReactionKey = overrideCtx.CustomReactionKey;
+                        reactionBonus += overrideCtx.DamageModifier;
+                        replaceDefaultSecondary = overrideCtx.ReplaceDefaultReactionSecondary;
                     }
-                    else if (IsAuraElement(request.Element) && auraElement != request.Element)
+                    else if (IsAuraElement(element) && auraElement != element)
                     {
                         // Non-reacting element does not overwrite existing aura in GITCG
                         applyAura = false;
                     }
                 }
-                else if (IsAuraElement(request.Element))
+                else if (IsAuraElement(element))
                 {
                     applyAura = true;
                 }
@@ -132,9 +171,12 @@ public sealed class CombatPipeline
                 Player = request.Attacker,
                 TargetPlayer = request.TargetPlayer,
                 TargetCharacterSlotIndex = request.TargetCharacterSlotIndex,
-                Element = request.Element,
+                Element = element,
                 Reaction = reaction,
-                IsPiercing = false
+                IsPiercing = false,
+                Combat = this,
+                Triggers = triggers,
+                RuleProvider = ruleProvider
             };
             triggers.Fire(incomingCtx);
             state = incomingCtx.State;
@@ -173,9 +215,9 @@ public sealed class CombatPipeline
         {
             elements.Remove(auraElement);
         }
-        else if (applyAura && !elements.Contains(request.Element))
+        else if (applyAura && !elements.Contains(element))
         {
-            elements.Add(request.Element);
+            elements.Add(element);
         }
 
         var characters = targetPlayer.Characters.ToList();
@@ -198,7 +240,7 @@ public sealed class CombatPipeline
                 request.TargetPlayer,
                 request.TargetCharacterSlotIndex,
                 targetChar.CardId,
-                request.Element,
+                element,
                 request.BaseAmount,
                 bonusDamage,
                 reactionBonus,
@@ -225,7 +267,7 @@ public sealed class CombatPipeline
                     request.TargetPlayer,
                     request.TargetCharacterSlotIndex,
                     targetChar.CardId,
-                    request.Element,
+                    element,
                     TimestampUtc: timestampUtc
                 )
             );
@@ -246,11 +288,35 @@ public sealed class CombatPipeline
                     request.TargetCharacterSlotIndex,
                     targetChar.CardId,
                     reaction,
-                    request.Element,
+                    element,
                     auraElement,
                     TimestampUtc: timestampUtc
                 )
             );
+        }
+
+        if (actualDamage > 0 && state.Phase != GamePhase.Finished)
+        {
+            var damagedCtx = new TriggerContext
+            {
+                Hook = TriggerHook.OnCharacterDamaged,
+                State = state,
+                EmittedEvents = emitted,
+                CommandSeq = commandSeq,
+                TimestampUtc = timestampUtc,
+                Player = request.Attacker,
+                TargetPlayer = request.TargetPlayer,
+                TargetCharacterSlotIndex = request.TargetCharacterSlotIndex,
+                Element = element,
+                Reaction = reaction,
+                IsPiercing = request.IsPiercing,
+                FinalDamageDealt = actualDamage,
+                Combat = this,
+                Triggers = triggers,
+                RuleProvider = ruleProvider
+            };
+            triggers.Fire(damagedCtx);
+            state = damagedCtx.State;
         }
 
         var defeated = hpAfter <= 0;
@@ -262,18 +328,21 @@ public sealed class CombatPipeline
         // Apply secondary reaction effects even if target was defeated (except Overloaded switch on defeated char)
         if (reaction != ReactionType.None && state.Phase != GamePhase.Finished)
         {
-            state = ApplyReactionSecondaryEffects(
-                state,
-                reaction,
-                swirledElement,
-                defeated,
-                request,
-                triggers,
-                commandSeq,
-                timestampUtc,
-                emitted,
-                depth
-            );
+            if (!replaceDefaultSecondary)
+            {
+                state = ApplyReactionSecondaryEffects(
+                    state,
+                    reaction,
+                    swirledElement,
+                    defeated,
+                    request with { Element = element },
+                    triggers,
+                    commandSeq,
+                    timestampUtc,
+                    emitted,
+                    depth
+                );
+            }
 
             var reactionCtx = new TriggerContext
             {
@@ -285,8 +354,15 @@ public sealed class CombatPipeline
                 Player = request.Attacker,
                 TargetPlayer = request.TargetPlayer,
                 TargetCharacterSlotIndex = request.TargetCharacterSlotIndex,
-                Element = request.Element,
-                Reaction = reaction
+                Element = element,
+                AuraElement = auraElement,
+                Reaction = reaction,
+                CustomReactionKey = customReactionKey,
+                SwirledElement = swirledElement,
+                FinalDamageDealt = actualDamage,
+                Combat = this,
+                Triggers = triggers,
+                RuleProvider = ruleProvider
             };
             triggers.Fire(reactionCtx);
             state = reactionCtx.State;
@@ -367,6 +443,11 @@ public sealed class CombatPipeline
         }
 
         var ch = player.Characters[slotIndex];
+        if (ch.MaxEnergy <= 0)
+        {
+            return state;
+        }
+
         var before = ch.Energy;
         var after = Math.Clamp(before + delta, 0, ch.MaxEnergy);
         if (before == after)
@@ -661,6 +742,28 @@ public sealed class CombatPipeline
         };
         triggers.Fire(defeatCtx);
         state = defeatCtx.State;
+
+        // Equipment discarded on character defeat triggers The Boar Princess
+        var equipCount =
+            (defeatedChar.WeaponCardId.HasValue ? 1 : 0) +
+            (defeatedChar.ArtifactCardId.HasValue ? 1 : 0) +
+            (defeatedChar.TechniqueCardId.HasValue ? 1 : 0);
+        for (var e = 0; e < equipCount; e++)
+        {
+            var discCtx = new TriggerContext
+            {
+                Hook = TriggerHook.OnCardDiscarded,
+                State = state,
+                EmittedEvents = emitted,
+                CommandSeq = commandSeq,
+                TimestampUtc = timestampUtc,
+                Player = targetPlayerId,
+                DiscardReason = "equipment_replaced",
+                Triggers = triggers
+            };
+            triggers.Fire(discCtx);
+            state = discCtx.State;
+        }
 
         player = state.GetPlayer(targetPlayerId);
         var anyAlive = player.Characters.Any(c => !c.IsDefeated);

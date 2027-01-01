@@ -28,7 +28,10 @@ public sealed record DamageRequest(
     int BaseAmount,
     bool IsPiercing = false,
     int? SourceCardId = null,
-    bool AllowBonusModifiers = true
+    bool AllowBonusModifiers = true,
+    bool IsSummonDamage = false,
+    bool IsSkillDamage = false,
+    bool IsNormalAttack = false
 );
 
 public sealed record SkillExecutionSpec(
@@ -44,7 +47,8 @@ public sealed record ActionCardExecutionSpec(
     DiceCost Cost,
     bool IsFastAction = true,
     bool DiscardOnPlay = true,
-    Action<RuleExecutionContext>? Resolve = null
+    Action<RuleExecutionContext>? Resolve = null,
+    bool IsTeamFood = false
 );
 
 public sealed class RuleExecutionContext
@@ -59,8 +63,14 @@ public sealed class RuleExecutionContext
     public IReadOnlyList<int> TargetRefs { get; init; } = [];
     public int? SourceCardId { get; init; }
     public int? TargetCharacterSlotIndex { get; init; }
+    public int? PlayedCardInstanceId { get; init; }
+    public SkillType? CurrentSkillType { get; init; }
     public bool OverridePassTurn { get; set; }
     public bool ForceFastAction { get; set; }
+    public bool SuppressDefaultSkillResolution { get; set; }
+    public int ExtraDiceCostReduction { get; set; }
+    public GitcgEngine.Rng.IMatchRng? Rng { get; init; }
+    public IMatchRuleProvider? RuleProvider { get; init; }
 
     public void Emit(Func<int, MatchEvent> factory)
     {
@@ -85,6 +95,20 @@ public interface IMatchRuleProvider
     SkillExecutionSpec? GetSkill(int characterCardId, int skillIndex) => null;
 
     ActionCardExecutionSpec? GetActionCard(int cardId) => null;
+
+    IReadOnlyList<SkillExecutionSpec> GetCharacterSkills(int characterCardId) => [];
+
+    IReadOnlyList<string> GetCharacterTags(int characterCardId) => [];
+
+    bool IsTalentCard(int cardId) => GetActionCard(cardId)?.CardType == ActionCardType.Talent;
+
+    bool IsCardType(int cardId, ActionCardType type) => GetActionCard(cardId)?.CardType == type;
+
+    void ExecuteSummonEndPhase(RuleExecutionContext context, PlayerId owner, SummonInstance summon) { }
+
+    void ResolveTechnique(RuleExecutionContext context, int characterSlotIndex, int techniqueCardId) { }
+
+    void OnMatchStarted(RuleExecutionContext context) { }
 
     void RegisterTriggers(TriggerBus triggerBus) { }
 

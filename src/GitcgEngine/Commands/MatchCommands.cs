@@ -18,6 +18,7 @@ namespace GitcgEngine.Commands;
 [JsonDerivedType(typeof(RevealHiddenCardCommand), "reveal_hidden_card")]
 [JsonDerivedType(typeof(RevealHiddenDieCommand), "reveal_hidden_die")]
 [JsonDerivedType(typeof(SupplyRngOutcomeCommand), "supply_rng_outcome")]
+[JsonDerivedType(typeof(UseTechniqueCommand), "use_technique")]
 [JsonDerivedType(typeof(ConcedeCommand), "concede")]
 public abstract record MatchCommand(DateTimeOffset? TimestampUtc = null);
 
@@ -121,6 +122,12 @@ public sealed record SupplyRngOutcomeCommand(
     IReadOnlyList<int>? QueuedDrawCardIds = null,
     IReadOnlyList<DiceType>? QueuedDiceRoll = null,
     int? QueuedChoiceIndex = null,
+    DateTimeOffset? TimestampUtc = null
+) : MatchCommand(TimestampUtc);
+
+public sealed record UseTechniqueCommand(
+    PlayerId Player,
+    IReadOnlyList<int> SpentDieIds,
     DateTimeOffset? TimestampUtc = null
 ) : MatchCommand(TimestampUtc);
 

@@ -8,392 +8,572 @@ namespace GitcgEngine.Cards.Packs;
 /// <summary>
 /// Clean-room MVP card pack covering all 4 selected tournament meta decks from Issue #110
 /// (12 unique characters and 50 unique action cards) under gameVersion "current".
-/// Newer-patch cards awaiting live in-game wording verification are marked <c>isEffectVerified: false</c>
-/// in embedded JSON metadata while still executing accurate cost/type/baseline handlers.
+/// Official card wording is sourced from HoYoLAB Wiki (wiki_url per card) and live
+/// balance stats from HoYoLAB decode_card_code; edge-case sequencing is cross-checked
+/// conceptually without copying external script code.
 /// </summary>
 public static class MvpCurrentPack
 {
     public const string Version = "current";
 
+    // Virtual / generated card IDs (never collide with HoYoLAB item_ids; excluded from registry.Actions count)
+    public const int AedonCardId = 900001;
+    public const int MoondriftHarmonyCardId = 900002;
+    public const int UnderseaTreasureCardId = 900003;
+    public const int LumiImpressiveStrikeCardId = 900004;
+    public const int LumiSuperDuperStrikeCardId = 900005;
+    public const int FlamestriderFullThrottleCardId = 900006;
+    public const int FlamestriderSoaringAscentCardId = 900007;
+    public const int FlamestriderBlazingTrailCardId = 900008;
+    public const int LavaBlessingTurnfireCardId = 900009;
+    public const int LavaBlessingRemeltingCardId = 900010;
+    public const int OverloadedPursuingFireCardId = 900011;
+    public const int OverloadedThunderstrikeCardId = 900012;
+    public const int Countdown2CardId = 900013;
+    public const int Countdown1CardId = 900014;
+    public const int SilverCapybaraCardId = 900015;
+    public const int FriendlyCompanionCardId = 900016;
+    public const int FierceCompanionCardId = 900017;
+
+    // Team & character statuses
     public const string LeaveItToMeStatus = "leave_it_to_me";
     public const string ChangingShiftsStatus = "changing_shifts";
     public const string LotusFlowerCrispStatus = "lotus_flower_crisp";
     public const string NorthernSmokedChickenStatus = "northern_smoked_chicken";
+    public const string FishAndChipsStatus = "fish_and_chips";
+    public const string SingYourHeartOutStatus = "sing_your_heart_out";
+    public const string LakkaberryPieStatus = "lakkaberry_pie";
     public const string ChonghuaFrostFieldStatus = "chonghua_frost_field";
+    public const string GravityRippleStatus = "gravity_ripple";
+    public const string LunarDomainStatus = "lunar_domain";
+    public const string PropSurplusStatus = "prop_surplus";
+    public const string NightsoulBlessingStatus = "nightsoul_blessing";
+    public const string CrucibleOfDeathAndLifeStatus = "crucible_of_death_and_life";
+    public const string AllFireArmamentsStatus = "all_fire_armaments";
+    public const string TheWolfWithinStatus = "the_wolf_within";
+    public const string TenkoThunderboltsStatus = "tenko_thunderbolts";
+    public const string ThunderConvergenceStatus = "thunder_convergence";
+    public const string TwilightMeditationStatus = "twilight_meditation";
+    public const string SturmUndDrangStatus = "sturm_und_drang";
+    public const string NightingalesSongStatus = "nightingales_song";
+    public const string SummonDmgIncreaseStatus = "summon_dmg_increase";
+    public const string FlyingSwirlStatus = "flying_swirl";
+    public const string GoldflameStateStatus = "goldflame_state";
+    public const string StoneFacetsAbsorptionStatus = "stone_facets_absorption";
+    public const string StoneFacetsCrystallizationStatus = "stone_facets_crystallization";
+    public const string GamblersEarringsStatus = "gamblers_earrings";
+    public const string ShadowOfTheSandKingStatus = "shadow_of_the_sand_king";
+    public const string FlowingRingsStatus = "flowing_rings";
+    public const string HeartOfKhvarenaStatus = "heart_of_khvarena";
+    public const string GoldenTroupesRewardStatus = "golden_troupes_reward";
+    public const string GladiatorsTriumphusStatus = "gladiators_triumphus";
+    public const string ConductorsTopHatStatus = "conductors_top_hat";
+    public const string ConductorsDiscountStatus = "conductors_discount";
+    public const string LyresongDiscountStatus = "lyresong_discount";
+    public const string BoarPrincessStatus = "boar_princess";
+    public const string LoseMoneyStatus = "lose_money_myself";
+    public const string AwesomeBroStatus = "awesome_bro";
+    public const string PowerOfResearchStatus = "power_of_research";
+    public const string StreamingSongStatus = "streaming_song";
+    public const string VarkaSwirlBuffAnemoStatus = "varka_swirl_buff_anemo";
+    public const string VarkaSwirlBuffElementStatus = "varka_swirl_buff_element";
+    public const string LavaTurnfireCountStatus = "lava_turnfire_count";
+    public const string OverloadPursuingCountStatus = "overload_pursuing_count";
+    public const string OverloadThunderBonusStatus = "overload_thunder_bonus";
+    public const string SurgeOfLightningStatus = "surge_of_lightning";
+    public const string HumanitysNameUnfetteredStatus = "humanitys_name_unfettered";
+    public const string FreedomOfSongStatus = "freedom_of_song";
+    public const string MasterAdventurerStatus = "master_adventurer";
+    public const string LunarCyclesUnendingStatus = "lunar_cycles_unending";
     public const string ElectroSigilStatus = "electro_sigil";
+    public const string GoldenFlameFormStatus = "golden_flame_form";
+
+    // Summons
     public const string GrinMalkinHatSummon = "grin_malkin_hat";
     public const string SesshouSakuraSummon = "sesshou_sakura";
+    public const string ThundercloudSummon = "thundercloud";
+    public const string MoondriftSummon = "moondrift";
+    public const string FellDragonSummon = "fell_dragon";
+    public const string ToyGuardSummon = "toy_guard";
+    public const string RareColoredCapybaraSummon = "rare_colored_capybara";
     public const string WolfSoulSummon = "wolf_soul";
     public const string GravityRippleSummon = "gravity_ripple";
-    public const string GoldenFlameFormStatus = "golden_flame_form";
-    public const string GamblersEarringsStatus = "gamblers_earrings";
+
+    // Supports
+    public const string ChinjuForestSupport = "chinju_forest";
+    public const string StormterrorsLairSupport = "stormterrors_lair";
+    public const string ChangTheNinthSupport = "chang_the_ninth";
+    public const string ZeitlindSupport = "zeitlind";
+    public const string TreasureSeekingSeelieSupport = "treasure_seeking_seelie";
+    public const string LavaBlessingSupport = "lava_blessing";
+    public const string LavaTurnfireSupport = "lava_blessing_turnfire";
+    public const string LavaRemeltingSupport = "lava_blessing_remelting";
+    public const string OverloadBlessingSupport = "overload_blessing";
+    public const string OverloadPursuingSupport = "overload_pursuing_fire";
+    public const string OverloadThunderSupport = "overload_thunderstrike";
+
+    // Used-this-round keys
+    internal const string KeyColumbinaMoonsign = "columbina_moonsign_dmg";
+    internal const string KeyColumbinaNaBounce = "columbina_na_bounce";
+    internal const string KeyIllugaPassive = "illuga_passive_cost_red";
+    internal const string KeyLinneaPassive = "linnea_passive_summon_inc";
+    internal const string KeyStormterrorsLair = "stormterrors_lair_discount";
+    internal const string KeyShadowOfSandKing = "shadow_of_sand_king_draw";
+    internal const string KeyFlowingRings = "flowing_rings_draw";
+    internal const string KeyHeartOfKhvarena = "heart_of_khvarena_draw";
+    internal const string KeyGladiatorsTriumphus = "gladiators_triumphus_disc";
+    internal const string KeyConductorsTopHat = "conductors_top_hat_trig";
+    internal const string KeyZeitlindPrefix = "zeitlind_heal";
+    internal const string KeyMavuikaTalent = "mavuika_talent_ns";
+    internal const string KeyVarkaTalent = "varka_talent_swirl";
+    internal const string KeyLinneaTalent = "linnea_talent_na";
+    internal const string KeyLavaTurnfirePrefix = "lava_turnfire_dmg";
+    internal const string KeyLavaRemelting = "lava_remelting_shield";
+
+    internal static readonly DiceType[] BasicDiceTypes =
+    [
+        DiceType.Cryo, DiceType.Hydro, DiceType.Pyro, DiceType.Electro,
+        DiceType.Anemo, DiceType.Geo, DiceType.Dendro
+    ];
 
     public static CardDefinitionRegistry CreateRegistry()
     {
         var registry = new CardDefinitionRegistry(Version).LoadEmbeddedMetadata(Version);
-        RegisterRoleHandlers(registry);
-        RegisterActionHandlers(registry);
-        RegisterCoreTriggers(registry);
+        MvpCurrentRoles.Register(registry);
+        MvpCurrentActions.Register(registry);
+        MvpCurrentPackTriggers.Register(registry);
+        RegisterMatchStart(registry);
+        RegisterSummonEndPhases(registry);
+        RegisterTechniques(registry);
         RegisterChoiceResolvers(registry);
         return registry;
     }
 
-    private static void RegisterRoleHandlers(CardDefinitionRegistry r)
+    private static void RegisterMatchStart(CardDefinitionRegistry r)
     {
-        // 1104 - Chongyun (Cryo)
-        r.RegisterRoleHandler(Version, 1104, new DelegateRoleRuleHandler((ctx, skill) =>
+        r.RegisterMatchStartedHandler(ctx =>
         {
-            switch (skill)
+            foreach (var pid in new[] { PlayerId.P1, PlayerId.P2 })
             {
-                case 0:
-                    ctx.DealDamageToOpponentActive(ElementType.Physical, 2);
-                    break;
-                case 1:
-                    ctx.DealDamageToOpponentActive(ElementType.Cryo, 3)
-                       .AddTeamStatus(ChonghuaFrostFieldStatus, new CounterState(CounterKind.DurationRounds, 2), maxValue: 2, addValue: false);
-                    break;
-                case 2:
-                    ctx.DealDamageToOpponentActive(ElementType.Cryo, 7);
-                    break;
-            }
-        }));
+                var p = ctx.State.GetPlayer(pid);
+                var chars = p.Characters.ToList();
+                var changed = false;
+                for (var i = 0; i < chars.Count; i++)
+                {
+                    if (chars[i].CardId == 1315 && chars[i].FightingSpirit is null)
+                    {
+                        chars[i] = chars[i] with { FightingSpirit = 0 };
+                        changed = true;
+                    }
+                    else if (chars[i].CardId == 2602 && !chars[i].EffectiveStatuses.Any(s => s.StatusKey == StoneFacetsAbsorptionStatus))
+                    {
+                        ctx.State = RuleInvariants.AddOrRefreshCharacterStatus(
+                            ctx.State, pid, i, 2602, StoneFacetsAbsorptionStatus, null,
+                            ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+                        p = ctx.State.GetPlayer(pid);
+                        chars = p.Characters.ToList();
+                    }
+                }
 
-        // 1217 - Columbina (Hydro) [baseline, isEffectVerified=false]
-        r.RegisterRoleHandler(Version, 1217, new DelegateRoleRuleHandler((ctx, skill) =>
-        {
-            switch (skill)
-            {
-                case 0: ctx.DealDamageToOpponentActive(ElementType.Hydro, 1); break;
-                case 1:
-                    ctx.DealDamageToOpponentActive(ElementType.Hydro, 2)
-                       .AddSummon(GravityRippleSummon, ElementType.Hydro, new CounterState(CounterKind.Usage, 2), maxCounterValue: 3);
-                    break;
-                case 2: ctx.DealDamageToOpponentActive(ElementType.Hydro, 4); break;
+                if (changed)
+                {
+                    ctx.State = ctx.State.WithPlayer(ctx.State.GetPlayer(pid) with { Characters = chars });
+                }
             }
-        }));
-
-        // 1310 - Lyney (Pyro)
-        r.RegisterRoleHandler(Version, 1310, new DelegateRoleRuleHandler((ctx, skill) =>
-        {
-            switch (skill)
-            {
-                case 0: ctx.DealDamageToOpponentActive(ElementType.Physical, 2); break;
-                case 1:
-                    ctx.DealDamageToOpponentActive(ElementType.Pyro, 3)
-                       .AddSummon(GrinMalkinHatSummon, ElementType.Pyro, new CounterState(CounterKind.Usage, 1), maxCounterValue: 2);
-                    break;
-                case 2:
-                    ctx.DealDamageToOpponentActive(ElementType.Pyro, 4)
-                       .AddSummon(GrinMalkinHatSummon, ElementType.Pyro, new CounterState(CounterKind.Usage, 1), maxCounterValue: 2);
-                    break;
-            }
-        }));
-
-        // 1315 - Mavuika (Pyro) [baseline, isEffectVerified=false]
-        r.RegisterRoleHandler(Version, 1315, new DelegateRoleRuleHandler((ctx, skill) =>
-        {
-            switch (skill)
-            {
-                case 0: ctx.DealDamageToOpponentActive(ElementType.Physical, 2); break;
-                case 1:
-                    ctx.DealDamageToOpponentActive(ElementType.Pyro, 2)
-                       .AddCharacterStatus(ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex, "nightsoul_blessing", new CounterState(CounterKind.Stack, 2))
-                       .PromptChoice($"mavuika_pick_{ctx.CommandSeq}", ChoiceKind.CardFromOptions, 1, 1, [1, 2, 3], "mavuika_flamestrider");
-                    break;
-                case 2: ctx.DealDamageToOpponentActive(ElementType.Pyro, 4); break;
-            }
-        }));
-
-        // 1402 - Razor (Electro)
-        r.RegisterRoleHandler(Version, 1402, new DelegateRoleRuleHandler((ctx, skill) =>
-        {
-            var activeSlot = ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex;
-            switch (skill)
-            {
-                case 0: ctx.DealDamageToOpponentActive(ElementType.Physical, 2); break;
-                case 1:
-                    ctx.DealDamageToOpponentActive(ElementType.Electro, 3)
-                       .AddCharacterStatus(activeSlot, ElectroSigilStatus, new CounterState(CounterKind.Stack, 1));
-                    break;
-                case 2:
-                    ctx.DealDamageToOpponentActive(ElementType.Electro, 5)
-                       .AddSummon(WolfSoulSummon, ElementType.Electro, new CounterState(CounterKind.Usage, 2), maxCounterValue: 2);
-                    break;
-            }
-        }));
-
-        // 1408 - Yae Miko (Electro)
-        r.RegisterRoleHandler(Version, 1408, new DelegateRoleRuleHandler((ctx, skill) =>
-        {
-            switch (skill)
-            {
-                case 0: ctx.DealDamageToOpponentActive(ElementType.Electro, 1); break;
-                case 1:
-                    ctx.AddSummon(SesshouSakuraSummon, ElementType.Electro, new CounterState(CounterKind.Usage, 3), maxCounterValue: 6);
-                    break;
-                case 2:
-                    ctx.DealDamageToOpponentActive(ElementType.Electro, 4);
-                    break;
-            }
-        }));
-
-        // 1413 - Sethos (Electro)
-        r.RegisterRoleHandler(Version, 1413, new DelegateRoleRuleHandler((ctx, skill) =>
-        {
-            switch (skill)
-            {
-                case 0: ctx.DealDamageToOpponentActive(ElementType.Physical, 2); break;
-                case 1: ctx.DealDamageToOpponentActive(ElementType.Electro, 3); break;
-                case 2: ctx.DealDamageToOpponentActive(ElementType.Electro, 4); break;
-            }
-        }));
-
-        // 1517 - Varka (Anemo) [baseline, isEffectVerified=false]
-        r.RegisterRoleHandler(Version, 1517, new DelegateRoleRuleHandler((ctx, skill) =>
-        {
-            switch (skill)
-            {
-                case 0: ctx.DealDamageToOpponentActive(ElementType.Physical, 2); break;
-                case 1:
-                    ctx.DealDamageToOpponentActive(ElementType.Anemo, 3)
-                       .AddTeamStatus("sturm_und_drang", new CounterState(CounterKind.DurationRounds, 2), maxValue: 2, addValue: false);
-                    break;
-                case 2: ctx.DealDamageToOpponentActive(ElementType.Anemo, 4); break;
-            }
-        }));
-
-        // 1612 - Illuga (Geo) [baseline, isEffectVerified=false]
-        r.RegisterRoleHandler(Version, 1612, new DelegateRoleRuleHandler((ctx, skill) =>
-        {
-            switch (skill)
-            {
-                case 0: ctx.DealDamageToOpponentActive(ElementType.Physical, 2); break;
-                case 1:
-                    ctx.DealDamageToOpponentActive(ElementType.Geo, 2)
-                       .AddTeamStatus("lightkeepers_oath", new CounterState(CounterKind.Usage, 2), maxValue: 3);
-                    break;
-                case 2: ctx.DealDamageToOpponentActive(ElementType.Geo, 4); break;
-            }
-        }));
-
-        // 1614 - Linnea (Geo) [baseline, isEffectVerified=false]
-        r.RegisterRoleHandler(Version, 1614, new DelegateRoleRuleHandler((ctx, skill) =>
-        {
-            switch (skill)
-            {
-                case 0: ctx.DealDamageToOpponentActive(ElementType.Physical, 2); break;
-                case 1: ctx.DealDamageToOpponentActive(ElementType.Geo, 3); break;
-                case 2: ctx.DealDamageToOpponentActive(ElementType.Geo, 4); break;
-            }
-        }));
-
-        // 2306 - Goldflame Qucusaur Tyrant (Pyro)
-        r.RegisterRoleHandler(Version, 2306, new DelegateRoleRuleHandler((ctx, skill) =>
-        {
-            var activeSlot = ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex;
-            switch (skill)
-            {
-                case 0: ctx.DealDamageToOpponentActive(ElementType.Physical, 2); break;
-                case 1: ctx.DealDamageToOpponentActive(ElementType.Pyro, 3); break;
-                case 2:
-                    ctx.DealDamageToOpponentActive(ElementType.Pyro, 3)
-                       .DealDamageToOpponentStandby(ElementType.Physical, 1, isPiercing: true)
-                       .AddCharacterStatus(activeSlot, GoldenFlameFormStatus, new CounterState(CounterKind.Stack, 1));
-                    break;
-            }
-        }));
-
-        // 2602 - Azhdaha (Geo)
-        r.RegisterRoleHandler(Version, 2602, new DelegateRoleRuleHandler((ctx, skill) =>
-        {
-            switch (skill)
-            {
-                case 0: ctx.DealDamageToOpponentActive(ElementType.Physical, 2); break;
-                case 1:
-                    ctx.DealDamageToOpponentActive(ElementType.Geo, 3)
-                       .AddTeamStatus(CoreStatusKeys.CrystallizeShield, new CounterState(CounterKind.Stack, 1), maxValue: 2);
-                    break;
-                case 2: ctx.DealDamageToOpponentActive(ElementType.Geo, 4); break;
-            }
-        }));
+        });
     }
 
-    private static void RegisterActionHandlers(CardDefinitionRegistry r)
+    private static void RegisterSummonEndPhases(CardDefinitionRegistry r)
     {
-        // Classic verified staples
-        r.RegisterActionHandler(Version, 332001, new DelegateActionCardRuleHandler(ctx => ctx.GenerateDice(DiceType.Omni, DiceType.Omni)));
-        r.RegisterActionHandler(Version, 332002, new DelegateActionCardRuleHandler(ctx => ctx.AddTeamStatus(ChangingShiftsStatus, new CounterState(CounterKind.Usage, 1), maxValue: 1, addValue: false)));
-        r.RegisterActionHandler(Version, 332004, new DelegateActionCardRuleHandler(ctx => ctx.DrawCards(2)));
-        r.RegisterActionHandler(Version, 332006, new DelegateActionCardRuleHandler(ctx => ctx.AddTeamStatus(LeaveItToMeStatus, new CounterState(CounterKind.Usage, 1), maxValue: 1, addValue: false)));
-        r.RegisterActionHandler(Version, 331301, new DelegateActionCardRuleHandler(ctx => ctx.GenerateDice(DiceType.Pyro)));
-        r.RegisterActionHandler(Version, 332019, new DelegateActionCardRuleHandler(ctx => ctx.GenerateDice(DiceType.Omni, DiceType.Omni, DiceType.Omni, DiceType.Omni)));
-        r.RegisterActionHandler(Version, 332024, new DelegateActionCardRuleHandler(ctx => ctx.DrawCards(1)));
-        r.RegisterActionHandler(Version, 332025, new DelegateActionCardRuleHandler(ctx => ctx.DrawCards(2)));
-        r.RegisterActionHandler(Version, 332031, new DelegateActionCardRuleHandler(ctx => ctx.DrawCards(1)));
-        r.RegisterActionHandler(Version, 332032, new DelegateActionCardRuleHandler(ctx => ctx.DrawCards(1)));
-        r.RegisterActionHandler(Version, 332036, new DelegateActionCardRuleHandler(ctx => ctx.DrawCards(1)));
+        r.RegisterSummonEndPhase(GrinMalkinHatSummon, (ctx, owner, _) =>
+            DealSummonDamageToOppActive(ctx, owner, ElementType.Pyro, 1, 1310));
 
-        // Food cards
-        r.RegisterActionHandler(Version, 333003, new DelegateActionCardRuleHandler(ctx =>
-        {
-            var slot = ctx.TargetRefs is { Count: > 0 } ? ctx.TargetRefs[0] : ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex;
-            ctx.AddCharacterStatus(slot, LotusFlowerCrispStatus, new CounterState(CounterKind.DurationRounds, 1));
-        }));
-        r.RegisterActionHandler(Version, 333004, new DelegateActionCardRuleHandler(ctx =>
-        {
-            var slot = ctx.TargetRefs is { Count: > 0 } ? ctx.TargetRefs[0] : ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex;
-            ctx.AddCharacterStatus(slot, NorthernSmokedChickenStatus, new CounterState(CounterKind.Usage, 1));
-        }));
-        r.RegisterActionHandler(Version, 333013, new DelegateActionCardRuleHandler(ctx =>
-            ctx.AddTeamStatus("fish_and_chips", new CounterState(CounterKind.DurationRounds, 1), maxValue: 1, addValue: false)));
-        r.RegisterActionHandler(Version, 333027, new DelegateActionCardRuleHandler(ctx =>
-        {
-            var slot = ctx.TargetRefs is { Count: > 0 } ? ctx.TargetRefs[0] : ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex;
-            ctx.Heal(slot, 2);
-        }));
-        r.RegisterActionHandler(Version, 333031, new DelegateActionCardRuleHandler(ctx =>
-        {
-            var slot = ctx.TargetRefs is { Count: > 0 } ? ctx.TargetRefs[0] : ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex;
-            ctx.Heal(slot, 3);
-        }));
+        r.RegisterSummonEndPhase(SesshouSakuraSummon, (ctx, owner, _) =>
+            DealSummonDamageToOppActive(ctx, owner, ElementType.Electro, 1, 1408));
 
-        // Support / Location / Companion / Item cards
-        r.RegisterActionHandler(Version, 321012, new DelegateActionCardRuleHandler(ctx => ctx.AddSupport("chinju_forest", new CounterState(CounterKind.Usage, 3))));
-        r.RegisterActionHandler(Version, 321015, new DelegateActionCardRuleHandler(ctx => ctx.AddSupport("stormterrors_lair", new CounterState(CounterKind.Usage, 3))));
-        r.RegisterActionHandler(Version, 322009, new DelegateActionCardRuleHandler(ctx => ctx.AddSupport("chang_the_ninth", new CounterState(CounterKind.Stack, 0))));
-        r.RegisterActionHandler(Version, 322035, new DelegateActionCardRuleHandler(ctx => ctx.AddSupport("zeitlind", new CounterState(CounterKind.Usage, 2))));
-        r.RegisterActionHandler(Version, 323004, new DelegateActionCardRuleHandler(ctx => ctx.AddSupport("treasure_seeking_seelie", new CounterState(CounterKind.Stack, 0))));
+        r.RegisterSummonEndPhase(ThundercloudSummon, (ctx, owner, _) =>
+        {
+            var hasLunarDomain = ctx.State.GetPlayer(owner).TeamStatuses.Any(s => s.StatusKey == LunarDomainStatus);
+            DealSummonDamageToOppActive(ctx, owner, ElementType.Electro, hasLunarDomain ? 3 : 2, 1217);
+        });
 
-        // Artifacts & Technique
-        r.RegisterActionHandler(Version, 312004, new DelegateActionCardRuleHandler(ctx =>
+        r.RegisterSummonEndPhase(MoondriftSummon, (ctx, owner, summon) =>
         {
-            var slot = ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex;
-            ctx.AddCharacterStatus(slot, GamblersEarringsStatus, new CounterState(CounterKind.Usage, 3));
-        }));
-        foreach (var artifactId in new[] { 312017, 312019, 312021, 312025, 312029, 312030, 313001 })
-        {
-            var captured = artifactId;
-            r.RegisterActionHandler(Version, captured, new DelegateActionCardRuleHandler(ctx =>
-            {
-                var slot = ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex;
-                var key = r.GetActionDefinition(captured)?.CanonicalKey ?? $"artifact_{captured}";
-                ctx.AddCharacterStatus(slot, key, new CounterState(CounterKind.Usage, 1));
-            }));
-        }
+            var dmg = Math.Max(1, summon.Counter?.Value ?? 1);
+            DealSummonDamageToOppActive(ctx, owner, ElementType.Geo, dmg, 1217);
+        });
 
-        // Talents
-        r.RegisterActionHandler(Version, 214022, new DelegateActionCardRuleHandler(ctx =>
+        r.RegisterSummonEndPhase(FellDragonSummon, (ctx, owner, _) =>
         {
-            var active = ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex;
-            ctx.DealDamageToOpponentActive(ElementType.Electro, 3)
-               .GainEnergy(active, 1, "talent_surge_of_lightning");
-        }));
-        r.RegisterActionHandler(Version, 226022, new DelegateActionCardRuleHandler(ctx =>
-            ctx.AddTeamStatus("lunar_cycles_unending", new CounterState(CounterKind.Usage, 1), maxValue: 1, addValue: false)));
-        foreach (var talentId in new[] { 213151, 215171, 216141 })
-        {
-            var captured = talentId;
-            r.RegisterActionHandler(Version, captured, new DelegateActionCardRuleHandler(ctx =>
-            {
-                var active = ctx.State.GetPlayer(ctx.Player).ActiveCharacterIndex;
-                var key = r.GetActionDefinition(captured)?.CanonicalKey ?? $"talent_{captured}";
-                ctx.AddCharacterStatus(active, key, new CounterState(CounterKind.Usage, 1));
-            }));
-        }
+            var ownerState = ctx.State.GetPlayer(owner);
+            var dmg = 1 + Math.Min(4, ownerState.DiscardedSummonsCount);
+            DealSummonDamageToOppActive(ctx, owner, ElementType.Physical, dmg, 332051, isPiercing: true);
+        });
 
-        // Arcane Legends (1/game enforced by MatchEngine via ActionCardType.ArcaneLegend)
-        foreach (var arcaneId in new[] { 330012, 330013, 330015 })
-        {
-            var captured = arcaneId;
-            r.RegisterActionHandler(Version, captured, new DelegateActionCardRuleHandler(ctx =>
-            {
-                var key = r.GetActionDefinition(captured)?.CanonicalKey ?? $"arcane_{captured}";
-                ctx.AddTeamStatus(key, new CounterState(CounterKind.Usage, 1), maxValue: 1, addValue: false);
-            }));
-        }
-
-        // Elemental Transfiguration & Moonsign & Newer-patch baseline Event handlers
-        r.RegisterActionHandler(Version, 331007, new DelegateActionCardRuleHandler(ctx => ctx.AddSupport("lava_blessing", new CounterState(CounterKind.Usage, 2))));
-        r.RegisterActionHandler(Version, 331012, new DelegateActionCardRuleHandler(ctx => ctx.AddSupport("overload_blessing", new CounterState(CounterKind.Usage, 2))));
-        r.RegisterActionHandler(Version, 331721, new DelegateActionCardRuleHandler(ctx => ctx.AddTeamStatus("moonsign_ascendant_gleam", new CounterState(CounterKind.DurationRounds, 2), maxValue: 2, addValue: false)));
-
-        foreach (var eventId in new[] { 332050, 332051, 332052, 332054, 332055, 332060, 332062, 332064, 332065, 332067 })
-        {
-            var captured = eventId;
-            r.RegisterActionHandler(Version, captured, new DelegateActionCardRuleHandler(ctx =>
-            {
-                var key = r.GetActionDefinition(captured)?.CanonicalKey ?? $"event_{captured}";
-                ctx.Emit(seq => new EffectTriggeredEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, ctx.Player, captured, "play_card", key, ctx.TimestampUtc));
-            }));
-        }
+        r.RegisterSummonEndPhase(ToyGuardSummon, (ctx, owner, _) =>
+            DealSummonDamageToOppActive(ctx, owner, ElementType.Physical, 1, 332052));
     }
 
-    private static void RegisterCoreTriggers(CardDefinitionRegistry r)
+    private static void RegisterTechniques(CardDefinitionRegistry r)
     {
-        r.RegisterTrigger(bus =>
+        // 313001 - Xenochromatic Hunter's Ray -> 2 Physical DMG (not a Skill!)
+        r.RegisterTechniqueHandler(313001, (ctx, _) =>
+            ctx.DealDamageToOpponentActive(ElementType.Physical, 2, sourceCardId: 313001));
+
+        // 900006 - Flamestrider: Full Throttle -> consume 1 Nightsoul, prepare 2 Omni Dice
+        r.RegisterTechniqueHandler(FlamestriderFullThrottleCardId, (ctx, slot) =>
         {
-            // Leave It to Me! -> next switch is a Fast Action
-            bus.Register(TriggerHook.OnBeforeSwitch, LeaveItToMeStatus, ctx =>
-            {
-                if (!ctx.Player.HasValue) return;
-                if (TryConsumeTeamStatus(ctx, ctx.Player.Value, LeaveItToMeStatus))
-                {
-                    ctx.IsFastAction = true;
-                }
-            }, priority: 50);
+            ConsumeNightsoulPoint(ctx, ctx.Player, slot);
+            ctx.PrepareSkill(slot, 0, 1, "flamestrider_full_throttle");
+        });
 
-            // Changing Shifts -> next switch costs 1 less die
-            bus.Register(TriggerHook.OnBeforeSwitch, ChangingShiftsStatus, ctx =>
-            {
-                if (!ctx.Player.HasValue) return;
-                if (TryConsumeTeamStatus(ctx, ctx.Player.Value, ChangingShiftsStatus))
-                {
-                    ctx.DiceCostReduction += 1;
-                }
-            }, priority: 60);
+        // 900007 - Flamestrider: Soaring Ascent -> consume 1 Nightsoul, 4 Pyro DMG
+        r.RegisterTechniqueHandler(FlamestriderSoaringAscentCardId, (ctx, slot) =>
+        {
+            ConsumeNightsoulPoint(ctx, ctx.Player, slot);
+            ctx.DealDamageToOpponentActive(ElementType.Pyro, 4, sourceCardId: FlamestriderSoaringAscentCardId);
+        });
 
-            // Lotus Flower Crisp -> reduce incoming non-piercing DMG by 3 (once)
-            bus.Register(TriggerHook.OnModifyIncomingDamage, LotusFlowerCrispStatus, ctx =>
-            {
-                if (!ctx.TargetPlayer.HasValue || !ctx.TargetCharacterSlotIndex.HasValue || ctx.IsPiercing) return;
-                if (TryConsumeCharacterStatus(ctx, ctx.TargetPlayer.Value, ctx.TargetCharacterSlotIndex.Value, LotusFlowerCrispStatus))
-                {
-                    ctx.ShieldReduction += 3;
-                }
-            }, priority: 50);
-
-            // Gambler's Earrings -> gain 2 Omni dice when defeating an opponent character
-            bus.Register(TriggerHook.OnCharacterDefeated, GamblersEarringsStatus, ctx =>
-            {
-                if (!ctx.Player.HasValue) return;
-                var attacker = ctx.State.GetPlayer(ctx.Player.Value);
-                if (attacker.ActiveCharacterIndex < 0) return;
-                var ch = attacker.Characters[attacker.ActiveCharacterIndex];
-                if (!ch.EffectiveStatuses.Any(s => s.StatusKey == GamblersEarringsStatus)) return;
-
-                var dice = attacker.Dice.ToList();
-                var nextId = ctx.State.NextInstanceId;
-                var d1 = new DieInstance(nextId++, DiceType.Omni);
-                var d2 = new DieInstance(nextId++, DiceType.Omni);
-                dice.Add(d1);
-                dice.Add(d2);
-                ctx.State = ctx.State with { NextInstanceId = nextId };
-                ctx.State = ctx.State.WithPlayer(attacker with { Dice = dice });
-                ctx.Emit(seq => new DiceRolledEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, ctx.Player, [d1, d2], ctx.TimestampUtc));
-            }, priority: 100);
+        // 900008 - Flamestrider: Blazing Trail -> switch to next character, convert 2 dice to Omni (Fast Action)
+        r.RegisterTechniqueHandler(FlamestriderBlazingTrailCardId, (ctx, _) =>
+        {
+            var p = ctx.State.GetPlayer(ctx.Player);
+            var nextSlot = RuleInvariants.FindNextAliveStandbySlot(p, p.ActiveCharacterIndex);
+            ctx.ForceSwitch(ctx.Player, nextSlot);
+            ConvertDiceToOmni(ctx, ctx.Player, 2);
+            ctx.ForceFastAction = true;
         });
     }
 
     private static void RegisterChoiceResolvers(CardDefinitionRegistry r)
     {
-        r.RegisterChoiceResolver("mavuika_flamestrider", (ctx, choice, selectedOptionIds) =>
+        // Mavuika Flamestrider choice: 1 = Full Throttle, 2 = Soaring Ascent, 3 = Blazing Trail
+        r.RegisterChoiceResolver("mavuika_flamestrider", (ctx, _, selectedOptionIds) =>
         {
-            var picked = selectedOptionIds.Count > 0 ? selectedOptionIds[0] : 0;
+            var picked = selectedOptionIds.Count > 0 ? selectedOptionIds[0] : 1;
+            var (cardId, originKey) = picked switch
+            {
+                2 => (FlamestriderSoaringAscentCardId, "flamestrider_ascent"),
+                3 => (FlamestriderBlazingTrailCardId, "flamestrider_trail"),
+                _ => (FlamestriderFullThrottleCardId, "flamestrider_throttle")
+            };
+            ctx.AddGeneratedCardToHand(cardId, originKey);
             ctx.Emit(seq => new EffectTriggeredEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, ctx.Player, 1315, "choice", $"flamestrider:{picked}", ctx.TimestampUtc));
+        });
+
+        // Lost Legacies in the Sand: 1 = Disperse the Calamity, 2 = Sanctify the Defiled
+        r.RegisterChoiceResolver("lost_legacies_choice", (ctx, _, selectedOptionIds) =>
+        {
+            var picked = selectedOptionIds.Count > 0 ? selectedOptionIds[0] : 2;
+            if (picked == 1)
+            {
+                var opp = ctx.Player.Opponent();
+                var oppState = ctx.State.GetPlayer(opp);
+                var highest = FindHighestCostHandCard(oppState, ctx.RuleProvider);
+                if (highest is not null)
+                {
+                    var oppHand = oppState.Hand.ToList();
+                    var oppDeck = oppState.Deck.ToList();
+                    oppHand.RemoveAll(c => c.InstanceId == highest.InstanceId);
+                    oppDeck.Add(highest);
+                    ctx.State = ctx.State.WithPlayer(oppState with { Hand = oppHand, Deck = oppDeck });
+                    ctx.Emit(seq => new CardDiscardedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, opp, highest.InstanceId, highest.CardId, "to_deck_bottom", ctx.TimestampUtc));
+                }
+            }
+            else
+            {
+                var p = ctx.State.GetPlayer(ctx.Player);
+                var handCount = p.Hand.Count;
+                var deck = p.Deck.ToList();
+                deck.AddRange(p.Hand);
+                ctx.State = ctx.State.WithPlayer(p with { Hand = [], Deck = deck });
+                ctx.DrawCards(handCount + 1);
+            }
+        });
+
+        // Lava Blessing choice: 1 = Turnfire, 2 = Remelting
+        r.RegisterChoiceResolver("lava_blessing_choice", (ctx, _, selectedOptionIds) =>
+        {
+            var picked = selectedOptionIds.Count > 0 ? selectedOptionIds[0] : 1;
+            if (picked == 2)
+                ctx.AddGeneratedCardToHand(LavaBlessingRemeltingCardId, "lava_remelting");
+            else
+                ctx.AddGeneratedCardToHand(LavaBlessingTurnfireCardId, "lava_turnfire");
+        });
+
+        // Overload Blessing choice: 1 = Pursuing Fire, 2 = Thunderstrike
+        r.RegisterChoiceResolver("overload_blessing_choice", (ctx, _, selectedOptionIds) =>
+        {
+            var picked = selectedOptionIds.Count > 0 ? selectedOptionIds[0] : 1;
+            if (picked == 2)
+                ctx.AddGeneratedCardToHand(OverloadedThunderstrikeCardId, "overload_thunderstrike");
+            else
+                ctx.AddGeneratedCardToHand(OverloadedPursuingFireCardId, "overload_pursuing");
+        });
+
+        // Varka Windbound Execution choice: 1 = Four Winds' Ascension (6 Anemo), 2 = Infusion + 2 NAs
+        r.RegisterChoiceResolver("varka_windbound_choice", (ctx, _, selectedOptionIds) =>
+        {
+            var picked = selectedOptionIds.Count > 0 ? selectedOptionIds[0] : 1;
+            var p = ctx.State.GetPlayer(ctx.Player);
+            var varkaSlot = p.Characters.ToList().FindIndex(c => c.CardId == 1517 && !c.IsDefeated);
+            if (varkaSlot < 0) return;
+
+            if (p.Dice.Count > 0)
+            {
+                var remaining = p.Dice.Skip(1).ToArray();
+                ctx.State = ctx.State.WithPlayer(p with { Dice = remaining });
+            }
+
+            ctx.ForceSwitch(ctx.Player, varkaSlot);
+            if (picked == 1)
+            {
+                ctx.DealDamageToOpponentActive(ElementType.Anemo, 6, sourceCardId: 1517);
+            }
+            else
+            {
+                var infused = ResolveVarkaInfusion(ctx.State.GetPlayer(ctx.Player), ctx.RuleProvider);
+                var elem = infused ?? ElementType.Physical;
+                ctx.DealDamageToOpponentActive(elem, 2, sourceCardId: 1517);
+                ctx.DealDamageToOpponentActive(elem, 2, sourceCardId: 1517);
+            }
+        });
+
+        // A Blessing From 'M': discard selected summon instance -> dice (+heal if usage >= 3)
+        r.RegisterChoiceResolver("blessing_from_m_summon", (ctx, _, selectedOptionIds) =>
+        {
+            if (selectedOptionIds.Count == 0) return;
+            var summonId = selectedOptionIds[0];
+            var p = ctx.State.GetPlayer(ctx.Player);
+            var summon = p.Summons.FirstOrDefault(s => s.InstanceId == summonId);
+            if (summon is null) return;
+            var usages = summon.Counter?.Value ?? 0;
+            ctx.State = RuleInvariants.RemoveSummonByInstanceId(ctx.State, ctx.Player, summon.InstanceId, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, ctx.Triggers);
+            var diceToGen = Math.Min(2, Math.Max(0, usages));
+            if (diceToGen > 0)
+            {
+                var types = PickDistinctBasicDice(diceToGen, ctx.Rng);
+                ctx.GenerateDice(types);
+            }
+            if (usages >= 3)
+            {
+                var injured = RuleInvariants.FindMostInjuredSlot(ctx.State.GetPlayer(ctx.Player));
+                if (injured >= 0) ctx.Heal(injured, 2);
+            }
         });
     }
 
-    private static bool TryConsumeTeamStatus(TriggerContext ctx, PlayerId playerId, string statusKey)
+    internal static void DealSummonDamageToOppActive(
+        RuleExecutionContext ctx,
+        PlayerId owner,
+        ElementType element,
+        int baseAmount,
+        int sourceCardId,
+        bool isPiercing = false
+    )
+    {
+        var opp = owner.Opponent();
+        var oppSlot = ctx.State.GetPlayer(opp).ActiveCharacterIndex;
+        if (oppSlot < 0) return;
+        ctx.State = ctx.Combat.DealDamage(
+            ctx.State,
+            new DamageRequest(owner, opp, oppSlot, element, baseAmount, isPiercing, sourceCardId, IsSummonDamage: true),
+            ctx.Triggers,
+            ctx.CommandSeq,
+            ctx.TimestampUtc,
+            ctx.EmittedEvents,
+            ruleProvider: ctx.RuleProvider
+        );
+    }
+
+    internal static bool ConsumeNightsoulPoint(RuleExecutionContext ctx, PlayerId playerId, int slotIndex)
+    {
+        var p = ctx.State.GetPlayer(playerId);
+        if (slotIndex < 0 || slotIndex >= p.Characters.Count) return false;
+        var ch = p.Characters[slotIndex];
+
+        // Crucible of Death and Life prevents consuming Nightsoul points (Usage 2)
+        if (ch.EffectiveStatuses.Any(s => s.StatusKey == CrucibleOfDeathAndLifeStatus))
+        {
+            ctx.State = RuleInvariants.DecrementOrRemoveCharacterStatus(
+                ctx.State, playerId, slotIndex, CrucibleOfDeathAndLifeStatus, 1,
+                ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out _);
+            return false;
+        }
+
+        ctx.State = RuleInvariants.DecrementOrRemoveCharacterStatus(
+            ctx.State, playerId, slotIndex, NightsoulBlessingStatus, 1,
+            ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var consumed);
+        if (consumed)
+        {
+            GainFightingSpirit(ctx, playerId, 1);
+            // Check if Mavuika exited Nightsoul's Blessing -> remove All-Fire Armaments
+            var updated = ctx.State.GetPlayer(playerId).Characters[slotIndex];
+            if (!updated.EffectiveStatuses.Any(s => s.StatusKey == NightsoulBlessingStatus))
+            {
+                ctx.State = RuleInvariants.RemoveTeamStatus(ctx.State, playerId, AllFireArmamentsStatus, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+            }
+        }
+        return consumed;
+    }
+
+    internal static void GainFightingSpirit(RuleExecutionContext ctx, PlayerId playerId, int amount)
+    {
+        var p = ctx.State.GetPlayer(playerId);
+        var chars = p.Characters.ToList();
+        var mIdx = chars.FindIndex(c => c.CardId == 1315 && !c.IsDefeated);
+        if (mIdx < 0) return;
+        var current = chars[mIdx].FightingSpirit ?? 0;
+        var next = Math.Min(6, current + amount);
+        if (next == current) return;
+        chars[mIdx] = chars[mIdx] with { FightingSpirit = next };
+        ctx.State = ctx.State.WithPlayer(p with { Characters = chars });
+        ctx.Emit(seq => new EnergyChangedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, playerId, mIdx, 1315, current, next, "fighting_spirit", ctx.TimestampUtc));
+    }
+
+    internal static void GainFightingSpirit(TriggerContext ctx, PlayerId playerId, int amount)
+    {
+        var p = ctx.State.GetPlayer(playerId);
+        var chars = p.Characters.ToList();
+        var mIdx = chars.FindIndex(c => c.CardId == 1315 && !c.IsDefeated);
+        if (mIdx < 0) return;
+        var current = chars[mIdx].FightingSpirit ?? 0;
+        var next = Math.Min(6, current + amount);
+        if (next == current) return;
+        chars[mIdx] = chars[mIdx] with { FightingSpirit = next };
+        ctx.State = ctx.State.WithPlayer(p with { Characters = chars });
+        ctx.Emit(seq => new EnergyChangedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, playerId, mIdx, 1315, current, next, "fighting_spirit", ctx.TimestampUtc));
+    }
+
+    internal static void ConvertDiceToOmni(RuleExecutionContext ctx, PlayerId playerId, int count)
+    {
+        var p = ctx.State.GetPlayer(playerId);
+        var dice = p.Dice.ToList();
+        var converted = 0;
+        for (var i = 0; i < dice.Count && converted < count; i++)
+        {
+            if (dice[i].Type != DiceType.Omni)
+            {
+                dice[i] = dice[i] with { Type = DiceType.Omni };
+                converted++;
+            }
+        }
+        if (converted > 0)
+        {
+            ctx.State = ctx.State.WithPlayer(p with { Dice = dice });
+        }
+    }
+
+    internal static void ConvertDiceToOmni(TriggerContext ctx, PlayerId playerId, int count)
+    {
+        var p = ctx.State.GetPlayer(playerId);
+        var dice = p.Dice.ToList();
+        var converted = 0;
+        for (var i = 0; i < dice.Count && converted < count; i++)
+        {
+            if (dice[i].Type != DiceType.Omni)
+            {
+                dice[i] = dice[i] with { Type = DiceType.Omni };
+                converted++;
+            }
+        }
+        if (converted > 0)
+        {
+            ctx.State = ctx.State.WithPlayer(p with { Dice = dice });
+        }
+    }
+
+    internal static void ApplyCostReductionToRandomHandCard(
+        GameState state,
+        PlayerId playerId,
+        int stacks,
+        GitcgEngine.Rng.IMatchRng? rng,
+        out GameState updatedState
+    )
+    {
+        updatedState = state;
+        var p = state.GetPlayer(playerId);
+        if (p.Hand.Count == 0 || stacks <= 0) return;
+        var idx = rng?.ChooseIndex("cost_reduction_card", p.Hand.Count) ?? 0;
+        var hand = p.Hand.ToList();
+        hand[idx] = hand[idx] with { CostReduction = hand[idx].CostReduction + stacks };
+        updatedState = state.WithPlayer(p with { Hand = hand });
+    }
+
+    internal static void ApplyElectricShockToRandomHandCard(
+        GameState state,
+        PlayerId targetPlayerId,
+        int count,
+        GitcgEngine.Rng.IMatchRng? rng,
+        out GameState updatedState
+    )
+    {
+        updatedState = state;
+        var p = state.GetPlayer(targetPlayerId);
+        if (p.Hand.Count == 0 || count <= 0) return;
+        var hand = p.Hand.ToList();
+        for (var i = 0; i < count; i++)
+        {
+            var idx = rng?.ChooseIndex($"electric_shock_{i}", hand.Count) ?? (i % hand.Count);
+            hand[idx] = hand[idx] with { ElectricShockStacks = hand[idx].ElectricShockStacks + 1 };
+        }
+        updatedState = state.WithPlayer(p with { Hand = hand });
+    }
+
+    internal static ElementType? ResolveVarkaInfusion(PlayerState player, IMatchRuleProvider? ruleProvider)
+    {
+        if (ruleProvider is null) return null;
+        ElementType[] priority = [ElementType.Pyro, ElementType.Hydro, ElementType.Electro, ElementType.Cryo];
+        foreach (var elem in priority)
+        {
+            if (player.Characters.Any(c => !c.IsDefeated && ruleProvider.GetCharacterElement(c.CardId) == elem))
+            {
+                return elem;
+            }
+        }
+        return null;
+    }
+
+    internal static CardInstance? FindHighestCostHandCard(PlayerState player, IMatchRuleProvider? ruleProvider, bool useCurrentCost = false)
+    {
+        CardInstance? best = null;
+        var bestCost = -1;
+        foreach (var card in player.Hand)
+        {
+            if (!card.CardId.TryGetValue(out var cid)) continue;
+            var spec = ruleProvider?.GetActionCard(cid);
+            var cost = spec?.Cost.TotalDice ?? 0;
+            if (useCurrentCost)
+            {
+                cost = Math.Max(0, cost - card.CostReduction);
+            }
+            if (cost > bestCost)
+            {
+                bestCost = cost;
+                best = card;
+            }
+        }
+        return best;
+    }
+
+    internal static DiceType[] PickDistinctBasicDice(int count, GitcgEngine.Rng.IMatchRng? rng)
+    {
+        var pool = BasicDiceTypes.ToList();
+        if (rng is not null)
+        {
+            rng.Shuffle(pool);
+        }
+        return pool.Take(Math.Min(count, pool.Count)).ToArray();
+    }
+
+    internal static bool IsCardNotInInitialDeck(PlayerState player, int cardId, CardInstance? instance)
+    {
+        if (instance?.IsGenerated == true) return true;
+        return cardId > 0 && player.EffectiveInitialDeckActionCardIds.Count > 0 &&
+               !player.EffectiveInitialDeckActionCardIds.Contains(cardId);
+    }
+
+    internal static bool TryConsumeTeamStatus(TriggerContext ctx, PlayerId playerId, string statusKey)
     {
         var player = ctx.State.GetPlayer(playerId);
         var statuses = player.TeamStatuses.ToList();
@@ -407,9 +587,10 @@ public static class MvpCurrentPack
         return true;
     }
 
-    private static bool TryConsumeCharacterStatus(TriggerContext ctx, PlayerId playerId, int slotIndex, string statusKey)
+    internal static bool TryConsumeCharacterStatus(TriggerContext ctx, PlayerId playerId, int slotIndex, string statusKey)
     {
         var player = ctx.State.GetPlayer(playerId);
+        if (slotIndex < 0 || slotIndex >= player.Characters.Count) return false;
         var characters = player.Characters.ToList();
         var ch = characters[slotIndex];
         var statuses = ch.EffectiveStatuses.ToList();
@@ -421,6 +602,43 @@ public static class MvpCurrentPack
         characters[slotIndex] = ch with { Statuses = statuses };
         ctx.State = ctx.State.WithPlayer(player with { Characters = characters });
         ctx.Emit(seq => new StatusChangedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, playerId, "removed", removed, slotIndex, ctx.TimestampUtc));
+        return true;
+    }
+
+    internal static bool TryDecrementTeamStatus(TriggerContext ctx, PlayerId playerId, string statusKey, int amount = 1)
+    {
+        ctx.State = RuleInvariants.DecrementOrRemoveTeamStatus(
+            ctx.State, playerId, statusKey, amount, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var consumed);
+        return consumed;
+    }
+
+    internal static bool TryDecrementCharacterStatus(TriggerContext ctx, PlayerId playerId, int slotIndex, string statusKey, int amount = 1)
+    {
+        ctx.State = RuleInvariants.DecrementOrRemoveCharacterStatus(
+            ctx.State, playerId, slotIndex, statusKey, amount, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, out var consumed);
+        return consumed;
+    }
+
+    internal static bool TryDecrementSupportUsage(TriggerContext ctx, PlayerId playerId, string supportKey, int amount = 1)
+    {
+        var p = ctx.State.GetPlayer(playerId);
+        var supports = p.Supports.ToList();
+        var idx = supports.FindIndex(s => string.Equals(s.SupportKey, supportKey, StringComparison.Ordinal));
+        if (idx < 0) return false;
+
+        var existing = supports[idx];
+        var nextCounter = RuleInvariants.DecrementCounter(existing.Counter, CounterKind.Usage, amount);
+        if (nextCounter is null && existing.Counter?.Kind == CounterKind.Usage)
+        {
+            ctx.State = RuleInvariants.RemoveSupportByInstanceId(ctx.State, playerId, existing.InstanceId, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, ctx.Triggers);
+        }
+        else
+        {
+            var updated = existing with { Counter = nextCounter };
+            supports[idx] = updated;
+            ctx.State = ctx.State.WithPlayer(p with { Supports = supports });
+            ctx.Emit(seq => new SupportChangedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, playerId, "updated", updated, ctx.TimestampUtc));
+        }
         return true;
     }
 }

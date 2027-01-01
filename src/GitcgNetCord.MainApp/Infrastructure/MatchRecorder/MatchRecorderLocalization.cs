@@ -76,13 +76,12 @@ public sealed class MatchRecorderLocalization(
     public string? GetActionCostText(int cardId)
     {
         var def = registry.GetActionDefinition(cardId);
-        if (def is null)
-        {
-            return null;
-        }
+        return def is null ? null : FormatDiceCost(def.Cost, def.EnergyCost);
+    }
 
+    public string FormatDiceCost(GitcgEngine.Engine.DiceCost cost, int energyCost = 0)
+    {
         var parts = new List<string>();
-        var cost = def.Cost;
         if (cost.MatchingElement > 0)
         {
             parts.Add($"{cost.MatchingElement} {cost.FixedElement}");
@@ -98,13 +97,32 @@ public sealed class MatchRecorderLocalization(
             parts.Add($"{cost.Unaligned} {Text("Any", "Bất kỳ")}");
         }
 
-        if (def.EnergyCost > 0)
+        if (energyCost > 0)
         {
-            parts.Add($"{def.EnergyCost} EN");
+            parts.Add($"{energyCost} EN");
         }
 
         return parts.Count == 0 ? "0" : string.Join(" + ", parts);
     }
+
+    public IReadOnlyList<GitcgEngine.Cards.SkillDefinition> GetCharacterSkills(int roleCardId) =>
+        registry.GetRoleDefinition(roleCardId)?.Skills ?? [];
+
+    public string FormatChoiceOption(string? promptKey, int optionId) => (promptKey, optionId) switch
+    {
+        ("mavuika_flamestrider", 1) => Text("Flamestrider: Full Throttle", "Flamestrider: Toàn tốc"),
+        ("mavuika_flamestrider", 2) => Text("Flamestrider: Soaring Ascent", "Flamestrider: Bay cao"),
+        ("mavuika_flamestrider", 3) => Text("Flamestrider: Blazing Trail", "Flamestrider: Vệt lửa"),
+        ("lost_legacies_choice", 1) => Text("Disperse the Calamity (opp highest -> bottom)", "Xua tan tai ương (lá cao nhất đối thủ -> đáy)"),
+        ("lost_legacies_choice", 2) => Text("Sanctify the Defiled (hand -> bottom, draw +1)", "Thanh tẩy (tay -> đáy, rút +1)"),
+        ("lava_blessing_choice", 1) => Text("Lava Blessing: Turnfire", "Chúc phúc Nham: Chuyển hỏa"),
+        ("lava_blessing_choice", 2) => Text("Lava Blessing: Remelting", "Chúc phúc Nham: Tái nung"),
+        ("overload_blessing_choice", 1) => Text("Overloaded: Pursuing Fire", "Quá tải: Hỏa truy kích"),
+        ("overload_blessing_choice", 2) => Text("Overloaded: Thunderstrike", "Quá tải: Sấm đánh"),
+        ("varka_windbound_choice", 1) => Text("Four Winds' Ascension (6 Anemo DMG)", "Tứ Phong Thăng Hoa (6 Phong)"),
+        ("varka_windbound_choice", 2) => Text("Elemental Infusion + 2 Normal Attacks", "Đính kèm nguyên tố + 2 Đánh thường"),
+        _ => $"#{optionId}"
+    };
 
     public bool IsActionFast(int cardId) =>
         registry.GetActionDefinition(cardId)?.IsFastAction ?? true;

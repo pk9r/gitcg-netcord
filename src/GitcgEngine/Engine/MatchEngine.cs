@@ -102,6 +102,7 @@ public sealed class MatchEngine
             RevealHiddenCardCommand revealCard => ApplyRevealHiddenCard(revealCard, nextCommandSeq, emitted),
             RevealHiddenDieCommand revealDie => ApplyRevealHiddenDie(revealDie, nextCommandSeq, emitted),
             SupplyRngOutcomeCommand supplyRng => ApplySupplyRngOutcome(supplyRng, nextCommandSeq),
+            UseTechniqueCommand tech => ApplyUseTechnique(tech, nextCommandSeq, emitted),
             ConcedeCommand concede => ApplyConcede(concede, nextCommandSeq, emitted),
             _ => MatchStepResult.Failure(_state, "UNKNOWN_COMMAND", $"Unsupported command type '{command.GetType().Name}'.")
         };
@@ -186,6 +187,112 @@ public sealed class MatchEngine
         return engine;
     }
 
+    /// <summary>
+    /// Computes effective skill dice cost after active cost-reduction triggers (dry-run, no state mutation).
+    /// </summary>
+    public DiceCost? GetEffectiveSkillCost(PlayerId playerId, int skillIndex)
+    {
+        var player = _state.GetPlayer(playerId);
+        if (player.ActiveCharacterIndex < 0 || player.ActiveCharacterIndex >= player.Characters.Count)
+        {
+            return null;
+        }
+
+        var activeChar = player.Characters[player.ActiveCharacterIndex];
+        var spec = _ruleProvider?.GetSkill(activeChar.CardId, skillIndex);
+        if (spec is null)
+        {
+            return null;
+        }
+
+        var ctx = new TriggerContext
+        {
+            Hook = TriggerHook.OnBeforeDiceSpend,
+            State = _state,
+            EmittedEvents = [],
+            CommandSeq = _commands.Count + 1,
+            Player = playerId,
+            CharacterSlotIndex = player.ActiveCharacterIndex,
+            SpendKind = DiceSpendKind.Skill,
+            SkillType = spec.SkillType,
+            SkillIndex = skillIndex,
+            OriginalDiceCost = spec.Cost.TotalDice,
+            IsDryRun = true,
+            RuleProvider = _ruleProvider
+        };
+        _triggers.Fire(ctx);
+        return ApplyDiceReduction(spec.Cost, ctx.UnalignedReduction, ctx.DiceCostReduction);
+    }
+
+    /// <summary>
+    /// Computes effective action card dice cost after card-attached CostReduction, Empowerment, and play-time triggers (dry-run).
+    /// </summary>
+    public DiceCost? GetEffectiveCardCost(PlayerId playerId, int handCardInstanceId, int? revealedCardId = null)
+    {
+        var player = _state.GetPlayer(playerId);
+        var card = player.Hand.FirstOrDefault(c => c.InstanceId == handCardInstanceId);
+        if (card is null)
+        {
+            return null;
+        }
+
+        var cardId = card.CardId.TryGetValue(out var knownId) ? knownId : revealedCardId;
+        if (cardId is not > 0)
+        {
+            return null;
+        }
+
+        var spec = _ruleProvider?.GetActionCard(cardId.Value);
+        if (spec is null)
+        {
+            return null;
+        }
+
+        var baseCost = card.HasEmpowerment ? DiceCost.Any(spec.Cost.TotalDice) : spec.Cost;
+        var currentCost = ApplyDiceReduction(baseCost, 0, card.CostReduction);
+
+        var ctx = new TriggerContext
+        {
+            Hook = TriggerHook.OnBeforeDiceSpend,
+            State = _state,
+            EmittedEvents = [],
+            CommandSeq = _commands.Count + 1,
+            Player = playerId,
+            CharacterSlotIndex = player.ActiveCharacterIndex,
+            SpendKind = DiceSpendKind.Card,
+            CardType = spec.CardType,
+            CardId = cardId.Value,
+            CardInstanceId = card.InstanceId,
+            OriginalDiceCost = currentCost.TotalDice,
+            IsDryRun = true,
+            RuleProvider = _ruleProvider
+        };
+        _triggers.Fire(ctx);
+        return ApplyDiceReduction(currentCost, ctx.UnalignedReduction, ctx.DiceCostReduction);
+    }
+
+    /// <summary>
+    /// Computes effective character switch dice cost after active switch triggers (dry-run).
+    /// </summary>
+    public DiceCost GetEffectiveSwitchCost(PlayerId playerId, int targetSlotIndex)
+    {
+        var ctx = new TriggerContext
+        {
+            Hook = TriggerHook.OnBeforeSwitch,
+            State = _state,
+            EmittedEvents = [],
+            CommandSeq = _commands.Count + 1,
+            Player = playerId,
+            TargetCharacterSlotIndex = targetSlotIndex,
+            SpendKind = DiceSpendKind.Switch,
+            OriginalDiceCost = 1,
+            IsDryRun = true,
+            RuleProvider = _ruleProvider
+        };
+        _triggers.Fire(ctx);
+        return ApplyDiceReduction(DiceCost.Any(1), ctx.UnalignedReduction, ctx.DiceCostReduction);
+    }
+
     private MatchStepResult ApplyStartMatch(StartMatchCommand cmd, int commandSeq, List<MatchEvent> emitted)
     {
         if (_state.Phase != GamePhase.Setup)
@@ -245,6 +352,24 @@ public sealed class MatchEngine
 
         state = DrawCards(state, PlayerId.P1, GameConstants.OpeningHandSize, commandSeq, cmd.TimestampUtc, emitted);
         state = DrawCards(state, PlayerId.P2, GameConstants.OpeningHandSize, commandSeq, cmd.TimestampUtc, emitted);
+
+        if (_ruleProvider is not null)
+        {
+            var startCtx = new RuleExecutionContext
+            {
+                State = state,
+                Player = firstPlayer,
+                CommandSeq = commandSeq,
+                TimestampUtc = cmd.TimestampUtc,
+                EmittedEvents = emitted,
+                Combat = _combat,
+                Triggers = _triggers,
+                Rng = _rng,
+                RuleProvider = _ruleProvider
+            };
+            _ruleProvider.OnMatchStarted(startCtx);
+            state = startCtx.State;
+        }
 
         return MatchStepResult.Success(state, emitted);
     }
@@ -422,6 +547,11 @@ public sealed class MatchEngine
 
             state = AppendEvent(state, emitted, seq => new DiceRolledEvent(
                 seq, commandSeq, state.Round, state.Phase, cmd.Player, diceInstances, cmd.TimestampUtc));
+
+            if (state.RngMode == RngMode.Simulated)
+            {
+                state = FireHook(state, TriggerHook.OnAfterDiceRoll, commandSeq, cmd.TimestampUtc, emitted, cmd.Player);
+            }
         }
         else
         {
@@ -498,6 +628,7 @@ public sealed class MatchEngine
             state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(
                 seq, commandSeq, state.Round, GamePhase.ActionPhase, null, prev, cmd.TimestampUtc));
             state = FireHook(state, TriggerHook.OnActionPhaseStart, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
+            state = FireHook(state, TriggerHook.OnBeforeCharacterAction, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
         }
 
         return MatchStepResult.Success(state, emitted);
@@ -532,6 +663,7 @@ public sealed class MatchEngine
         }
 
         var state = _state;
+        var skillType = spec?.SkillType ?? InferSkillType(cmd.SkillIndex);
         var diceCtx = new TriggerContext
         {
             Hook = TriggerHook.OnBeforeDiceSpend,
@@ -539,21 +671,48 @@ public sealed class MatchEngine
             EmittedEvents = emitted,
             CommandSeq = commandSeq,
             TimestampUtc = cmd.TimestampUtc,
-            Player = cmd.Player
+            Player = cmd.Player,
+            CharacterSlotIndex = player.ActiveCharacterIndex,
+            SpendKind = DiceSpendKind.Skill,
+            SkillType = skillType,
+            SkillIndex = cmd.SkillIndex,
+            OriginalDiceCost = cost.TotalDice,
+            Combat = _combat,
+            Triggers = _triggers,
+            RuleProvider = _ruleProvider,
+            Rng = _rng
         };
         _triggers.Fire(diceCtx);
         state = diceCtx.State;
 
-        var adjustedCost = ApplyDiceReduction(cost, diceCtx.DiceCostReduction);
+        var adjustedCost = ApplyDiceReduction(cost, diceCtx.UnalignedReduction, diceCtx.DiceCostReduction);
         if (!DicePaymentValidator.TryValidatePayment(state.GetPlayer(cmd.Player), state.RngMode, cmd.SpentDieIds, adjustedCost, out var spentDice, out errCode, out errMsg))
         {
             return MatchStepResult.Failure(_state, errCode!, errMsg!);
         }
 
         state = SpendDice(state, cmd.Player, spentDice, $"skill:{cmd.SkillIndex}", commandSeq, cmd.TimestampUtc, emitted);
-        state = FireHook(state, TriggerHook.OnBeforeSkill, commandSeq, cmd.TimestampUtc, emitted, cmd.Player);
 
-        var skillType = spec?.SkillType ?? InferSkillType(cmd.SkillIndex);
+        var beforeSkillCtx = new TriggerContext
+        {
+            Hook = TriggerHook.OnBeforeSkill,
+            State = state,
+            EmittedEvents = emitted,
+            CommandSeq = commandSeq,
+            TimestampUtc = cmd.TimestampUtc,
+            Player = cmd.Player,
+            CharacterSlotIndex = player.ActiveCharacterIndex,
+            SkillType = skillType,
+            SkillIndex = cmd.SkillIndex,
+            IsSkillAction = true,
+            Combat = _combat,
+            Triggers = _triggers,
+            RuleProvider = _ruleProvider,
+            Rng = _rng
+        };
+        _triggers.Fire(beforeSkillCtx);
+        state = beforeSkillCtx.State;
+
         state = AppendEvent(state, emitted, seq => new SkillDeclaredEvent(
             seq, commandSeq, state.Round, state.Phase, cmd.Player, player.ActiveCharacterIndex, activeChar.CardId, cmd.SkillIndex, skillType, cmd.TimestampUtc));
 
@@ -561,7 +720,7 @@ public sealed class MatchEngine
         {
             state = _combat.ChangeEnergy(state, cmd.Player, player.ActiveCharacterIndex, -energyCost, "skill_cost", commandSeq, cmd.TimestampUtc, emitted);
         }
-        else if (spec is null || spec.EnergyGain > 0)
+        else if (!beforeSkillCtx.SuppressEnergyGain && (spec is null || spec.EnergyGain > 0))
         {
             var gain = spec?.EnergyGain ?? 1;
             state = _combat.ChangeEnergy(state, cmd.Player, player.ActiveCharacterIndex, gain, "skill_gain", commandSeq, cmd.TimestampUtc, emitted);
@@ -579,17 +738,39 @@ public sealed class MatchEngine
                 Combat = _combat,
                 Triggers = _triggers,
                 SourceCardId = activeChar.CardId,
-                TargetCharacterSlotIndex = cmd.TargetCharacterSlotIndex
+                TargetCharacterSlotIndex = cmd.TargetCharacterSlotIndex,
+                CurrentSkillType = skillType,
+                Rng = _rng,
+                RuleProvider = _ruleProvider
             };
             spec.Resolve(execCtx);
             state = execCtx.State;
         }
 
-        state = FireHook(state, TriggerHook.OnAfterSkill, commandSeq, cmd.TimestampUtc, emitted, cmd.Player);
+        var afterSkillCtx = new TriggerContext
+        {
+            Hook = TriggerHook.OnAfterSkill,
+            State = state,
+            EmittedEvents = emitted,
+            CommandSeq = commandSeq,
+            TimestampUtc = cmd.TimestampUtc,
+            Player = cmd.Player,
+            CharacterSlotIndex = player.ActiveCharacterIndex,
+            SkillType = skillType,
+            SkillIndex = cmd.SkillIndex,
+            IsSkillAction = true,
+            Combat = _combat,
+            Triggers = _triggers,
+            RuleProvider = _ruleProvider,
+            Rng = _rng
+        };
+        _triggers.Fire(afterSkillCtx);
+        state = afterSkillCtx.State;
 
         if (state.Phase != GamePhase.Finished && state.PendingChoice is null && state.PendingDefeatSwitchPlayer is null)
         {
             state = PassTurnIfOpponentActive(state, cmd.Player);
+            state = FireHook(state, TriggerHook.OnBeforeCharacterAction, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
         }
 
         return MatchStepResult.Success(state, emitted);
@@ -643,7 +824,7 @@ public sealed class MatchEngine
                 return MatchStepResult.Failure(_state, "ARCANE_LEGEND_ALREADY_USED", $"{cmd.Player} has already played an Arcane Legend card this match.");
             }
 
-            if (spec.CardType == ActionCardType.Food)
+            if (spec.CardType == ActionCardType.Food && !spec.IsTeamFood)
             {
                 var targetSlot = cmd.TargetRefs is { Count: > 0 } ? cmd.TargetRefs[0] : state.GetPlayer(cmd.Player).ActiveCharacterIndex;
                 var targetPlayerState = state.GetPlayer(cmd.Player);
@@ -657,9 +838,22 @@ public sealed class MatchEngine
                     return MatchStepResult.Failure(_state, "CHARACTER_FULL", "Target character is already full this round or defeated.");
                 }
             }
+            else if (spec.CardType == ActionCardType.Food && spec.IsTeamFood)
+            {
+                if (!state.GetPlayer(cmd.Player).Characters.Any(RuleInvariants.CanPlayFood))
+                {
+                    return MatchStepResult.Failure(_state, "CHARACTER_FULL", "All ally characters are already full this round or defeated.");
+                }
+            }
         }
 
-        var cost = spec?.Cost ?? DiceCost.Any(cmd.SpentDieIds.Count);
+        var baseCost = spec?.Cost ?? DiceCost.Any(cmd.SpentDieIds.Count);
+        if (handCard.HasEmpowerment)
+        {
+            baseCost = DiceCost.Any(baseCost.TotalDice);
+        }
+
+        var currentCost = ApplyDiceReduction(baseCost, 0, handCard.CostReduction);
         var diceCtx = new TriggerContext
         {
             Hook = TriggerHook.OnBeforeDiceSpend,
@@ -667,12 +861,22 @@ public sealed class MatchEngine
             EmittedEvents = emitted,
             CommandSeq = commandSeq,
             TimestampUtc = cmd.TimestampUtc,
-            Player = cmd.Player
+            Player = cmd.Player,
+            CharacterSlotIndex = state.GetPlayer(cmd.Player).ActiveCharacterIndex,
+            SpendKind = DiceSpendKind.Card,
+            CardType = spec?.CardType,
+            CardId = cardId,
+            CardInstanceId = handCard.InstanceId,
+            OriginalDiceCost = currentCost.TotalDice,
+            Combat = _combat,
+            Triggers = _triggers,
+            RuleProvider = _ruleProvider,
+            Rng = _rng
         };
         _triggers.Fire(diceCtx);
         state = diceCtx.State;
 
-        var adjustedCost = ApplyDiceReduction(cost, diceCtx.DiceCostReduction);
+        var adjustedCost = ApplyDiceReduction(currentCost, diceCtx.UnalignedReduction, diceCtx.DiceCostReduction);
         if (!DicePaymentValidator.TryValidatePayment(state.GetPlayer(cmd.Player), state.RngMode, cmd.SpentDieIds, adjustedCost, out var spentDice, out errCode, out errMsg))
         {
             return MatchStepResult.Failure(_state, errCode!, errMsg!);
@@ -692,15 +896,54 @@ public sealed class MatchEngine
         }
 
         var usedArcane = player.UsedArcaneLegend || spec?.CardType == ActionCardType.ArcaneLegend;
-        state = state.WithPlayer(player with { Hand = hand, DiscardPile = discard, UsedArcaneLegend = usedArcane });
+        state = state.WithPlayer(player with
+        {
+            Hand = hand,
+            DiscardPile = discard,
+            UsedArcaneLegend = usedArcane,
+            CardsPlayedThisRound = player.CardsPlayedThisRound + 1
+        });
 
         if (spec?.CardType == ActionCardType.Food)
         {
-            var foodSlot = cmd.TargetRefs is { Count: > 0 } ? cmd.TargetRefs[0] : state.GetPlayer(cmd.Player).ActiveCharacterIndex;
-            state = RuleInvariants.MarkCharacterFull(state, cmd.Player, foodSlot);
+            if (spec.IsTeamFood)
+            {
+                var pState = state.GetPlayer(cmd.Player);
+                for (var s = 0; s < pState.Characters.Count; s++)
+                {
+                    if (RuleInvariants.CanPlayFood(pState.Characters[s]))
+                    {
+                        state = RuleInvariants.MarkCharacterFull(state, cmd.Player, s);
+                    }
+                }
+            }
+            else
+            {
+                var foodSlot = cmd.TargetRefs is { Count: > 0 } ? cmd.TargetRefs[0] : state.GetPlayer(cmd.Player).ActiveCharacterIndex;
+                state = RuleInvariants.MarkCharacterFull(state, cmd.Player, foodSlot);
+            }
         }
 
-        state = FireHook(state, TriggerHook.OnBeforeCardPlay, commandSeq, cmd.TimestampUtc, emitted, cmd.Player);
+        var beforePlayCtx = new TriggerContext
+        {
+            Hook = TriggerHook.OnBeforeCardPlay,
+            State = state,
+            EmittedEvents = emitted,
+            CommandSeq = commandSeq,
+            TimestampUtc = cmd.TimestampUtc,
+            Player = cmd.Player,
+            CardType = spec?.CardType,
+            CardId = cardId,
+            CardInstanceId = played.InstanceId,
+            OriginalDiceCost = currentCost.TotalDice,
+            Combat = _combat,
+            Triggers = _triggers,
+            RuleProvider = _ruleProvider,
+            Rng = _rng
+        };
+        _triggers.Fire(beforePlayCtx);
+        state = beforePlayCtx.State;
+
         state = AppendEvent(state, emitted, seq => new CardPlayedEvent(
             seq, commandSeq, state.Round, state.Phase, cmd.Player, played.InstanceId, cardId, cmd.TargetRefs, cmd.TimestampUtc));
 
@@ -717,7 +960,10 @@ public sealed class MatchEngine
                 Combat = _combat,
                 Triggers = _triggers,
                 SourceCardId = cardId,
-                TargetRefs = cmd.TargetRefs ?? []
+                TargetRefs = cmd.TargetRefs ?? [],
+                PlayedCardInstanceId = played.InstanceId,
+                Rng = _rng,
+                RuleProvider = _ruleProvider
             };
             spec.Resolve(execCtx);
             state = execCtx.State;
@@ -731,11 +977,30 @@ public sealed class MatchEngine
             }
         }
 
-        state = FireHook(state, TriggerHook.OnAfterCardPlay, commandSeq, cmd.TimestampUtc, emitted, cmd.Player);
+        var afterPlayCtx = new TriggerContext
+        {
+            Hook = TriggerHook.OnAfterCardPlay,
+            State = state,
+            EmittedEvents = emitted,
+            CommandSeq = commandSeq,
+            TimestampUtc = cmd.TimestampUtc,
+            Player = cmd.Player,
+            CardType = spec?.CardType,
+            CardId = cardId,
+            CardInstanceId = played.InstanceId,
+            OriginalDiceCost = currentCost.TotalDice,
+            Combat = _combat,
+            Triggers = _triggers,
+            RuleProvider = _ruleProvider,
+            Rng = _rng
+        };
+        _triggers.Fire(afterPlayCtx);
+        state = afterPlayCtx.State;
 
         if (passTurn && state.Phase != GamePhase.Finished && state.PendingChoice is null && state.PendingDefeatSwitchPlayer is null)
         {
             state = PassTurnIfOpponentActive(state, cmd.Player);
+            state = FireHook(state, TriggerHook.OnBeforeCharacterAction, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
         }
 
         return MatchStepResult.Success(state, emitted);
@@ -784,7 +1049,9 @@ public sealed class MatchEngine
 
         var activeChar = player.Characters[player.ActiveCharacterIndex];
         var targetElement = _ruleProvider?.GetCharacterElement(activeChar.CardId);
-        var toType = targetElement.HasValue ? DicePaymentValidator.ToDiceType(targetElement.Value) : DiceType.Omni;
+        var toType = card.HasEmpowerment
+            ? DiceType.Omni
+            : (targetElement.HasValue ? DicePaymentValidator.ToDiceType(targetElement.Value) : DiceType.Omni);
         var fromType = dice[dieIdx].Type;
 
         hand.RemoveAt(handIdx);
@@ -840,7 +1107,7 @@ public sealed class MatchEngine
         _triggers.Fire(switchCtx);
         state = switchCtx.State;
 
-        var cost = ApplyDiceReduction(DiceCost.Any(1), switchCtx.DiceCostReduction);
+        var cost = ApplyDiceReduction(DiceCost.Any(1), switchCtx.UnalignedReduction, switchCtx.DiceCostReduction);
         if (!DicePaymentValidator.TryValidatePayment(state.GetPlayer(cmd.Player), state.RngMode, cmd.SpentDieIds, cost, out var spentDice, out errCode, out errMsg))
         {
             return MatchStepResult.Failure(_state, errCode!, errMsg!);
@@ -855,14 +1122,34 @@ public sealed class MatchEngine
         var fromSlot = player.ActiveCharacterIndex;
         state = state.WithPlayer(player with { ActiveCharacterIndex = cmd.TargetCharacterSlotIndex });
 
+        // Track opponent switch count for Overloaded: Pursuing Fire / Thunderstrike
+        var opp = state.GetPlayer(cmd.Player.Opponent());
+        state = state.WithPlayer(opp with { OpponentSwitchesTotal = opp.OpponentSwitchesTotal + 1 });
+
         state = AppendEvent(state, emitted, seq => new CharacterSwitchedEvent(
             seq, commandSeq, state.Round, state.Phase, cmd.Player, fromSlot, cmd.TargetCharacterSlotIndex, targetChar.CardId, switchCtx.IsFastAction, cmd.TimestampUtc));
 
-        state = FireHook(state, TriggerHook.OnAfterSwitch, commandSeq, cmd.TimestampUtc, emitted, cmd.Player);
+        var afterSwitchCtx = new TriggerContext
+        {
+            Hook = TriggerHook.OnAfterSwitch,
+            State = state,
+            EmittedEvents = emitted,
+            CommandSeq = commandSeq,
+            TimestampUtc = cmd.TimestampUtc,
+            Player = cmd.Player,
+            TargetCharacterSlotIndex = cmd.TargetCharacterSlotIndex,
+            Combat = _combat,
+            Triggers = _triggers,
+            RuleProvider = _ruleProvider,
+            Rng = _rng
+        };
+        _triggers.Fire(afterSwitchCtx);
+        state = afterSwitchCtx.State;
 
         if (!switchCtx.IsFastAction && state.Phase != GamePhase.Finished)
         {
             state = PassTurnIfOpponentActive(state, cmd.Player);
+            state = FireHook(state, TriggerHook.OnBeforeCharacterAction, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
         }
 
         return MatchStepResult.Success(state, emitted);
@@ -956,6 +1243,7 @@ public sealed class MatchEngine
         }
 
         var state = _state;
+        state = FireHook(state, TriggerHook.OnBeforeDeclareEndRound, commandSeq, cmd.TimestampUtc, emitted, cmd.Player);
         var player = state.GetPlayer(cmd.Player);
         var becameFirst = state.FirstPlayerNextRound is null;
         if (becameFirst)
@@ -995,7 +1283,12 @@ public sealed class MatchEngine
             return MatchStepResult.Success(state, emitted);
         }
 
-        // Tick DurationRounds statuses (incl. removing frozen) and reset Fullness
+        // Tick DurationRounds statuses (incl. removing frozen), Electric Shock cards in hand, and reset Fullness
+        state = ResolveElectricShockEndPhase(state, firstOrder, commandSeq, cmd.TimestampUtc, emitted);
+        if (state.Phase == GamePhase.Finished) return MatchStepResult.Success(state, emitted);
+        state = ResolveElectricShockEndPhase(state, firstOrder.Opponent(), commandSeq, cmd.TimestampUtc, emitted);
+        if (state.Phase == GamePhase.Finished) return MatchStepResult.Success(state, emitted);
+
         state = TickEndPhaseStatuses(state, PlayerId.P1, commandSeq, cmd.TimestampUtc, emitted);
         state = TickEndPhaseStatuses(state, PlayerId.P2, commandSeq, cmd.TimestampUtc, emitted);
         state = RuleInvariants.ResetAllFullness(state);
@@ -1030,14 +1323,18 @@ public sealed class MatchEngine
             HasDeclaredRoundEnd = false,
             HasRolledThisRound = false,
             RerollsRemaining = GameConstants.DefaultRerollsPerRollPhase,
-            Dice = []
+            Dice = [],
+            UsedThisRoundKeys = [],
+            CardsPlayedThisRound = 0
         });
         state = state.WithPlayer(state.P2 with
         {
             HasDeclaredRoundEnd = false,
             HasRolledThisRound = false,
             RerollsRemaining = GameConstants.DefaultRerollsPerRollPhase,
-            Dice = []
+            Dice = [],
+            UsedThisRoundKeys = [],
+            CardsPlayedThisRound = 0
         });
 
         state = DrawCards(state, firstOrder, GameConstants.EndRoundDrawCount, commandSeq, cmd.TimestampUtc, emitted);
@@ -1072,12 +1369,31 @@ public sealed class MatchEngine
                 var oppActive = state.GetPlayer(opponent).ActiveCharacterIndex;
                 state = _combat.DealDamage(
                     state,
-                    new DamageRequest(owner, opponent, oppActive, ElementType.Pyro, 1, IsPiercing: false, SourceCardId: summon.SourceCardId),
+                    new DamageRequest(owner, opponent, oppActive, ElementType.Pyro, 1, IsPiercing: false, SourceCardId: summon.SourceCardId, IsSummonDamage: true),
                     _triggers,
                     commandSeq,
                     timestampUtc,
-                    emitted
+                    emitted,
+                    ruleProvider: _ruleProvider
                 );
+            }
+            else if (_ruleProvider is not null)
+            {
+                var execCtx = new RuleExecutionContext
+                {
+                    State = state,
+                    Player = owner,
+                    CommandSeq = commandSeq,
+                    TimestampUtc = timestampUtc,
+                    EmittedEvents = emitted,
+                    Combat = _combat,
+                    Triggers = _triggers,
+                    SourceCardId = summon.SourceCardId,
+                    Rng = _rng,
+                    RuleProvider = _ruleProvider
+                };
+                _ruleProvider.ExecuteSummonEndPhase(execCtx, owner, summon);
+                state = execCtx.State;
             }
 
             // Decrement Usage counter and remove when depleted
@@ -1106,6 +1422,33 @@ public sealed class MatchEngine
                 state = AppendEvent(state, emitted, seq => new SummonChangedEvent(
                     seq, commandSeq, state.Round, state.Phase, owner, "updated", updated, timestampUtc));
             }
+        }
+
+        return state;
+    }
+
+    private GameState ResolveElectricShockEndPhase(
+        GameState state,
+        PlayerId playerId,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted
+    )
+    {
+        var shockedCards = state.GetPlayer(playerId).Hand.Where(c => c.ElectricShockStacks > 0).ToArray();
+        foreach (var card in shockedCards)
+        {
+            if (state.Phase == GamePhase.Finished) break;
+            var targetSlot = RuleInvariants.FindHighestHpAliveSlot(state.GetPlayer(playerId));
+            if (targetSlot < 0) break;
+            state = _combat.DealDamage(
+                state,
+                new DamageRequest(playerId.Opponent(), playerId, targetSlot, ElementType.Physical, card.ElectricShockStacks, IsPiercing: true, AllowBonusModifiers: false),
+                _triggers,
+                commandSeq,
+                timestampUtc,
+                emitted
+            );
         }
 
         return state;
@@ -1331,6 +1674,82 @@ public sealed class MatchEngine
         return MatchStepResult.Success(_state, []);
     }
 
+    private MatchStepResult ApplyUseTechnique(UseTechniqueCommand cmd, int commandSeq, List<MatchEvent> emitted)
+    {
+        if (!ValidateActionTurn(cmd.Player, out var errCode, out var errMsg))
+        {
+            return MatchStepResult.Failure(_state, errCode!, errMsg!);
+        }
+
+        var state = _state;
+        var player = state.GetPlayer(cmd.Player);
+        var activeSlot = player.ActiveCharacterIndex;
+        var activeChar = player.Characters[activeSlot];
+        if (activeChar.IsDefeated)
+        {
+            return MatchStepResult.Failure(state, "CHARACTER_DEFEATED", "Active character is defeated.");
+        }
+
+        if (RuleInvariants.IsCharacterFrozen(activeChar))
+        {
+            return MatchStepResult.Failure(state, "CHARACTER_FROZEN", "Frozen characters cannot use techniques.");
+        }
+
+        if (activeChar.TechniqueCardId is not > 0 || activeChar.TechniqueUsages <= 0)
+        {
+            return MatchStepResult.Failure(state, "NO_TECHNIQUE_EQUIPPED", "Active character has no usable Technique equipped.");
+        }
+
+        // Standard Technique cost is 1 Unaligned die (Xenochromatic Hunter's Ray, Flamestrider) unless overridden.
+        var cost = DiceCost.Any(1);
+        if (!DicePaymentValidator.TryValidatePayment(player, state.RngMode, cmd.SpentDieIds, cost, out var spentDice, out errCode, out errMsg))
+        {
+            return MatchStepResult.Failure(_state, errCode!, errMsg!);
+        }
+
+        var techId = activeChar.TechniqueCardId.Value;
+        if (spentDice.Count > 0)
+        {
+            state = SpendDice(state, cmd.Player, spentDice, $"technique:{techId}", commandSeq, cmd.TimestampUtc, emitted);
+        }
+
+        var execCtx = new RuleExecutionContext
+        {
+            State = state,
+            Player = cmd.Player,
+            CommandSeq = commandSeq,
+            TimestampUtc = cmd.TimestampUtc,
+            EmittedEvents = emitted,
+            Combat = _combat,
+            Triggers = _triggers,
+            SourceCardId = techId,
+            Rng = _rng,
+            RuleProvider = _ruleProvider
+        };
+        _ruleProvider?.ResolveTechnique(execCtx, activeSlot, techId);
+        state = execCtx.State;
+
+        // Decrement technique usage
+        player = state.GetPlayer(cmd.Player);
+        var chars = player.Characters.ToList();
+        var updatedCh = chars[activeSlot];
+        var nextUsages = Math.Max(0, updatedCh.TechniqueUsages - 1);
+        chars[activeSlot] = updatedCh with
+        {
+            TechniqueUsages = nextUsages,
+            TechniqueCardId = nextUsages == 0 ? null : updatedCh.TechniqueCardId
+        };
+        state = state.WithPlayer(player with { Characters = chars });
+
+        if (!execCtx.ForceFastAction && state.Phase != GamePhase.Finished && state.PendingChoice is null && state.PendingDefeatSwitchPlayer is null)
+        {
+            state = PassTurnIfOpponentActive(state, cmd.Player);
+            state = FireHook(state, TriggerHook.OnBeforeCharacterAction, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
+        }
+
+        return MatchStepResult.Success(state, emitted);
+    }
+
     private MatchStepResult ApplyConcede(ConcedeCommand cmd, int commandSeq, List<MatchEvent> emitted)
     {
         if (_state.Phase == GamePhase.Setup)
@@ -1388,19 +1807,33 @@ public sealed class MatchEngine
         return true;
     }
 
-    private static DiceCost ApplyDiceReduction(DiceCost cost, int reduction)
+    internal static DiceCost ApplyDiceReduction(DiceCost cost, int anyReduction) =>
+        ApplyDiceReduction(cost, 0, anyReduction);
+
+    internal static DiceCost ApplyDiceReduction(DiceCost cost, int unalignedReduction, int anyReduction)
     {
-        if (reduction <= 0)
+        var unaligned = Math.Max(0, cost.Unaligned);
+        var same = Math.Max(0, cost.SameElement);
+        var matching = Math.Max(0, cost.MatchingElement);
+
+        if (unalignedReduction > 0)
         {
-            return cost;
+            unaligned = Math.Max(0, unaligned - unalignedReduction);
         }
 
-        var remainingReduction = reduction;
-        var unaligned = Math.Max(0, cost.Unaligned - remainingReduction);
-        remainingReduction -= cost.Unaligned - unaligned;
-        var same = Math.Max(0, cost.SameElement - remainingReduction);
-        remainingReduction -= cost.SameElement - same;
-        var matching = Math.Max(0, cost.MatchingElement - remainingReduction);
+        if (anyReduction > 0)
+        {
+            var remainingReduction = anyReduction;
+            var takeU = Math.Min(unaligned, remainingReduction);
+            unaligned -= takeU;
+            remainingReduction -= takeU;
+            var takeS = Math.Min(same, remainingReduction);
+            same -= takeS;
+            remainingReduction -= takeS;
+            var takeM = Math.Min(matching, remainingReduction);
+            matching -= takeM;
+        }
+
         return cost with { Unaligned = unaligned, SameElement = same, MatchingElement = matching };
     }
 
@@ -1454,7 +1887,11 @@ public sealed class MatchEngine
             EmittedEvents = emitted,
             CommandSeq = commandSeq,
             TimestampUtc = timestampUtc,
-            Player = player
+            Player = player,
+            Combat = _combat,
+            Triggers = _triggers,
+            RuleProvider = _ruleProvider,
+            Rng = _rng
         };
         _triggers.Fire(ctx);
         return ctx.State;
@@ -1513,7 +1950,9 @@ public sealed class MatchEngine
             Dice: [],
             Summons: [],
             Supports: [],
-            TeamStatuses: []
+            TeamStatuses: [],
+            InitialDeckActionCardIds: setup.ActionCardIds.ToArray(),
+            InitialTalentCount: ruleProvider is null ? 0 : setup.ActionCardIds.Count(ruleProvider.IsTalentCard)
         );
     }
 

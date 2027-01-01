@@ -80,6 +80,7 @@
                                       OnRevealDice="HandleRevealDiceAsync" />
                     <QuickActionBar State="_engine.State"
                                     Loc="_loc"
+                                    Engine="_engine"
                                     P1DeckActionCardIds="@(StartCommand?.P1Deck.ActionCardIds ?? [])"
                                     P2DeckActionCardIds="@(StartCommand?.P2Deck.ActionCardIds ?? [])"
                                     OnCommand="HandleCommandAsync" />

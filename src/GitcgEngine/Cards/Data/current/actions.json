@@ -3,9 +3,9 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "humanity_s_name_unfettered",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/7824) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  1,
                                      "fixedElement":  "pyro",
@@ -14,7 +14,8 @@
                                  },
                         "cardType":  "talent",
                         "tags":  [
-                                     "6"
+                                     "6",
+                                     "talent"
                                  ],
                         "name":  "\"Humanity\u0027s Name\" Unfettered",
                         "isFastAction":  true,
@@ -26,7 +27,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "surge_of_lightning",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/11737) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -39,7 +40,8 @@
                         "tags":  [
                                      "6",
                                      "13",
-                                     "2"
+                                     "2",
+                                     "talent"
                                  ],
                         "name":  "Surge of Lightning",
                         "isFastAction":  false,
@@ -51,9 +53,9 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "for_none_may_take_from_us_our_freedom_of_song",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/13724) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  3,
                                      "fixedElement":  "anemo",
@@ -63,7 +65,8 @@
                         "cardType":  "talent",
                         "tags":  [
                                      "6",
-                                     "2"
+                                     "2",
+                                     "talent"
                                  ],
                         "name":  "\"For None May Take From Us Our Freedom of Song\"",
                         "isFastAction":  false,
@@ -75,9 +78,9 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "master_adventurer",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/13948) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  1,
                                      "fixedElement":  "geo",
@@ -87,7 +90,8 @@
                         "cardType":  "talent",
                         "tags":  [
                                      "6",
-                                     "2"
+                                     "2",
+                                     "talent"
                                  ],
                         "name":  "Master Adventurer",
                         "isFastAction":  false,
@@ -99,7 +103,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "lunar_cycles_unending",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/4772) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -112,7 +116,8 @@
                         "tags":  [
                                      "6",
                                      "2",
-                                     "706"
+                                     "706",
+                                     "talent"
                                  ],
                         "name":  "Lunar Cycles Unending",
                         "isFastAction":  false,
@@ -124,7 +129,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "gambler_s_earrings",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3244) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -147,7 +152,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "shadow_of_the_sand_king",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/4566) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -170,7 +175,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "flowing_rings",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/4746) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -193,7 +198,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "heart_of_khvarena_s_brilliance",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/4748) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -216,7 +221,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "golden_troupe_s_reward",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/5157) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -239,7 +244,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "gladiator_s_triumphus",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/6328) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -262,7 +267,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "conductor_s_top_hat",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/7068) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -285,7 +290,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "xenochromatic_hunter_s_ray",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/6596) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -308,7 +313,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "chinju_forest",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3876) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -331,7 +336,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "stormterror_s_lair",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/4564) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -354,7 +359,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "chang_the_ninth",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3290) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -377,9 +382,9 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "zeitlind",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/13727) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -401,7 +406,7 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "treasure_seeking_seelie",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3883) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -424,9 +429,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "lost_legacies_in_the_sand",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/9080) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -448,9 +453,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "the_other_side_of_the_frostmoon",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/10779) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -472,9 +477,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "streaming_song",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/13729) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -496,9 +501,9 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "elemental_transfiguration_lava_blessing",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/10511) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -520,9 +525,9 @@
                     {
                         "discardOnPlay":  false,
                         "canonicalKey":  "elemental_transfiguration_overload_blessing",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/11742) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -544,7 +549,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "elemental_resonance_woven_flames",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3300) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -567,9 +572,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "moonsign_ascendant_gleam",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/10512) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -590,7 +595,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "the_bestest_travel_companion",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3310) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -613,7 +618,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "changing_shifts",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3311) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -636,7 +641,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "strategize",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3313) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -659,7 +664,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "leave_it_to_me",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3315) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -682,7 +687,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "the_legend_of_vennessa",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3886) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -705,7 +710,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "lyresong",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/4563) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -728,7 +733,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "the_boar_princess",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/4751) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -751,7 +756,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "underwater_treasure_hunt",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/5581) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -774,7 +779,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "countdown_to_the_show_3",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/5708) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -797,7 +802,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "i_d_rather_lose_money_myself",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/6330) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -820,9 +825,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "awesome_bro",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/8284) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -843,9 +848,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "fell_dragon_s_awakening",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/8506) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -866,9 +871,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "narration_footnotes",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/8507) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -889,9 +894,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "a_blessing_from_m",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/8508) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -912,9 +917,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "revelrous_beats",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/8509) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -935,9 +940,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "genius_s_upgrade_technique",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/9470) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -958,9 +963,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "cleaning_time",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/10514) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -981,9 +986,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "the_power_of_research",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/10960) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -1004,9 +1009,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "witch_s_homework",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/11234) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -1027,9 +1032,9 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "to_the_moon",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/13951) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",
@@ -1050,7 +1055,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "lotus_flower_crisp",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3316) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -1073,7 +1078,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "northern_smoked_chicken",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3317) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -1096,7 +1101,7 @@
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "fish_and_chips",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/4754) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -1107,19 +1112,20 @@
                                  },
                         "cardType":  "food",
                         "tags":  [
-                                     "101"
+                                     "101",
+                                     "team_food"
                                  ],
                         "name":  "Fish and Chips",
                         "isFastAction":  true,
-                        "targetKind":  "ownCharacter",
+                        "targetKind":  "none",
                         "energyCost":  0,
                         "cardId":  333013,
-                        "requiresTarget":  true
+                        "requiresTarget":  false
                     },
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "sing_your_heart_out",
-                        "notes":  null,
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/7665) + unit tests.",
                         "gameVersion":  "current",
                         "isEffectVerified":  true,
                         "cost":  {
@@ -1130,21 +1136,22 @@
                                  },
                         "cardType":  "food",
                         "tags":  [
-                                     "101"
+                                     "101",
+                                     "team_food"
                                  ],
                         "name":  "Sing Your Heart Out",
                         "isFastAction":  true,
-                        "targetKind":  "ownCharacter",
+                        "targetKind":  "none",
                         "energyCost":  0,
                         "cardId":  333027,
-                        "requiresTarget":  true
+                        "requiresTarget":  false
                     },
                     {
                         "discardOnPlay":  true,
                         "canonicalKey":  "lakkaberry_pie",
-                        "notes":  "Newer-patch card: exact HoYoLAB cost/type; baseline handler awaiting in-game text verification.",
+                        "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/10961) + unit tests.",
                         "gameVersion":  "current",
-                        "isEffectVerified":  false,
+                        "isEffectVerified":  true,
                         "cost":  {
                                      "matchingElement":  0,
                                      "fixedElement":  "none",

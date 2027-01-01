@@ -105,20 +105,14 @@ public sealed class MvpCardHandlersTests
     }
 
     [Fact]
-    public void MvpRegistry_TransparentlyReportsUnverifiedNewerPatchCards()
+    public void MvpRegistry_MarksAllVerifiedCardsWithWikiReferences()
     {
         var registry = MvpCurrentPack.CreateRegistry();
         var unverified = registry.GetUnverifiedCardIds();
 
-        Assert.Contains(1217, unverified); // Columbina
-        Assert.Contains(1315, unverified); // Mavuika
-        Assert.Contains(1517, unverified); // Varka
-        Assert.Contains(1612, unverified); // Illuga
-        Assert.Contains(1614, unverified); // Linnea
-        Assert.Contains(331007, unverified); // Elemental Transfiguration: Lava Blessing
-        Assert.Contains(331721, unverified); // Moonsign: Ascendant Gleam
-        Assert.DoesNotContain(1104, unverified); // Chongyun
-        Assert.DoesNotContain(332004, unverified); // Strategize
+        Assert.Empty(unverified);
+        Assert.All(registry.Roles, r => Assert.Contains("wiki.hoyolab.com", r.Notes));
+        Assert.All(registry.Actions, a => Assert.Contains("wiki.hoyolab.com", a.Notes));
     }
 
     [Fact]
@@ -189,11 +183,13 @@ public sealed class MvpCardHandlersTests
             registry
         );
 
-        // Lyney skill 1: 3 Pyro DMG + Grin-Malkin Hat summon
-        var lyneyRes = engine.Apply(new UseSkillCommand(PlayerId.P1, 1, [100, 101, 102]));
+        // Lyney skill 3 (Prop Arrow): 2 Pyro DMG + Grin-Malkin Hat summon + Prop Surplus + 1 self Piercing at HP>=6
+        var lyneyRes = engine.Apply(new UseSkillCommand(PlayerId.P1, 3, [100, 101, 102]));
         Assert.True(lyneyRes.Succeeded);
-        Assert.Equal(7, engine.State.P2.Characters[0].Hp);
+        Assert.Equal(8, engine.State.P2.Characters[0].Hp);
+        Assert.Equal(9, engine.State.P1.Characters[0].Hp);
         Assert.Contains(engine.State.P1.Summons, s => s.SummonKey == MvpCurrentPack.GrinMalkinHatSummon);
+        Assert.Contains(engine.State.P1.Characters[0].EffectiveStatuses, s => s.StatusKey == MvpCurrentPack.PropSurplusStatus && s.Counter?.Value == 1);
 
         // Test Mavuika skill 1 prompt directly
         var mavuikaEngine = CreateActionEngine([1315, 1614, 1612], [], [DiceType.Pyro, DiceType.Pyro, DiceType.Pyro], registry);

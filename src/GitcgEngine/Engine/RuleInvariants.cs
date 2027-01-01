@@ -324,6 +324,348 @@ public static class RuleInvariants
         return state.WithPlayer(player with { Characters = characters });
     }
 
+    public static GameState MarkUsedThisRound(GameState state, PlayerId playerId, string key)
+    {
+        var player = state.GetPlayer(playerId);
+        var keys = player.EffectiveUsedThisRoundKeys.ToList();
+        if (!keys.Contains(key, StringComparer.Ordinal))
+        {
+            keys.Add(key);
+        }
+
+        return state.WithPlayer(player with { UsedThisRoundKeys = keys });
+    }
+
+    public static int CountUsedThisRound(PlayerState player, string prefix) =>
+        player.EffectiveUsedThisRoundKeys.Count(k => k.StartsWith(prefix, StringComparison.Ordinal));
+
+    public static GameState MarkUsedThisRoundIndexed(GameState state, PlayerId playerId, string prefix, out int countNow)
+    {
+        var player = state.GetPlayer(playerId);
+        var keys = player.EffectiveUsedThisRoundKeys.ToList();
+        countNow = keys.Count(k => k.StartsWith(prefix, StringComparison.Ordinal)) + 1;
+        keys.Add($"{prefix}#{countNow}");
+        return state.WithPlayer(player with { UsedThisRoundKeys = keys });
+    }
+
+    public static GameState RemoveTeamStatus(
+        GameState state,
+        PlayerId playerId,
+        string statusKey,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted
+    )
+    {
+        var player = state.GetPlayer(playerId);
+        var statuses = player.TeamStatuses.ToList();
+        var idx = statuses.FindIndex(s => string.Equals(s.StatusKey, statusKey, StringComparison.Ordinal));
+        if (idx < 0)
+        {
+            return state;
+        }
+
+        var removed = statuses[idx];
+        statuses.RemoveAt(idx);
+        state = state.WithPlayer(player with { TeamStatuses = statuses });
+        var seq = state.NextEventSequence;
+        emitted.Add(new StatusChangedEvent(seq, commandSeq, state.Round, state.Phase, playerId, "removed", removed, null, timestampUtc));
+        return state with { NextEventSequence = seq + 1 };
+    }
+
+    public static GameState RemoveCharacterStatus(
+        GameState state,
+        PlayerId playerId,
+        int slotIndex,
+        string statusKey,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted
+    )
+    {
+        var player = state.GetPlayer(playerId);
+        if (slotIndex < 0 || slotIndex >= player.Characters.Count)
+        {
+            return state;
+        }
+
+        var characters = player.Characters.ToList();
+        var ch = characters[slotIndex];
+        var statuses = ch.EffectiveStatuses.ToList();
+        var idx = statuses.FindIndex(s => string.Equals(s.StatusKey, statusKey, StringComparison.Ordinal));
+        if (idx < 0)
+        {
+            return state;
+        }
+
+        var removed = statuses[idx];
+        statuses.RemoveAt(idx);
+        characters[slotIndex] = ch with { Statuses = statuses };
+        state = state.WithPlayer(player with { Characters = characters });
+        var seq = state.NextEventSequence;
+        emitted.Add(new StatusChangedEvent(seq, commandSeq, state.Round, state.Phase, playerId, "removed", removed, slotIndex, timestampUtc));
+        return state with { NextEventSequence = seq + 1 };
+    }
+
+    public static GameState DecrementOrRemoveCharacterStatus(
+        GameState state,
+        PlayerId playerId,
+        int slotIndex,
+        string statusKey,
+        int amount,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted,
+        out bool consumed
+    )
+    {
+        consumed = false;
+        var player = state.GetPlayer(playerId);
+        if (slotIndex < 0 || slotIndex >= player.Characters.Count)
+        {
+            return state;
+        }
+
+        var characters = player.Characters.ToList();
+        var ch = characters[slotIndex];
+        var statuses = ch.EffectiveStatuses.ToList();
+        var idx = statuses.FindIndex(s => string.Equals(s.StatusKey, statusKey, StringComparison.Ordinal));
+        if (idx < 0)
+        {
+            return state;
+        }
+
+        consumed = true;
+        var existing = statuses[idx];
+        var nextCounter = existing.Counter is null ? null : DecrementCounter(existing.Counter, existing.Counter.Kind, amount);
+        string action;
+        StatusInstance emittedStatus;
+        if (nextCounter is null)
+        {
+            statuses.RemoveAt(idx);
+            action = "removed";
+            emittedStatus = existing;
+        }
+        else
+        {
+            emittedStatus = existing with { Counter = nextCounter };
+            statuses[idx] = emittedStatus;
+            action = "updated";
+        }
+
+        characters[slotIndex] = ch with { Statuses = statuses };
+        state = state.WithPlayer(player with { Characters = characters });
+        var seq = state.NextEventSequence;
+        emitted.Add(new StatusChangedEvent(seq, commandSeq, state.Round, state.Phase, playerId, action, emittedStatus, slotIndex, timestampUtc));
+        return state with { NextEventSequence = seq + 1 };
+    }
+
+    public static GameState DecrementOrRemoveTeamStatus(
+        GameState state,
+        PlayerId playerId,
+        string statusKey,
+        int amount,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted,
+        out bool consumed
+    )
+    {
+        consumed = false;
+        var player = state.GetPlayer(playerId);
+        var statuses = player.TeamStatuses.ToList();
+        var idx = statuses.FindIndex(s => string.Equals(s.StatusKey, statusKey, StringComparison.Ordinal));
+        if (idx < 0)
+        {
+            return state;
+        }
+
+        consumed = true;
+        var existing = statuses[idx];
+        var nextCounter = existing.Counter is null ? null : DecrementCounter(existing.Counter, existing.Counter.Kind, amount);
+        string action;
+        StatusInstance emittedStatus;
+        if (nextCounter is null)
+        {
+            statuses.RemoveAt(idx);
+            action = "removed";
+            emittedStatus = existing;
+        }
+        else
+        {
+            emittedStatus = existing with { Counter = nextCounter };
+            statuses[idx] = emittedStatus;
+            action = "updated";
+        }
+
+        state = state.WithPlayer(player with { TeamStatuses = statuses });
+        var seq = state.NextEventSequence;
+        emitted.Add(new StatusChangedEvent(seq, commandSeq, state.Round, state.Phase, playerId, action, emittedStatus, null, timestampUtc));
+        return state with { NextEventSequence = seq + 1 };
+    }
+
+    public static GameState RemoveSupportByInstanceId(
+        GameState state,
+        PlayerId playerId,
+        int instanceId,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted,
+        TriggerBus? triggers = null
+    )
+    {
+        var player = state.GetPlayer(playerId);
+        var supports = player.Supports.ToList();
+        var idx = supports.FindIndex(s => s.InstanceId == instanceId);
+        if (idx < 0)
+        {
+            return state;
+        }
+
+        var removed = supports[idx];
+        supports.RemoveAt(idx);
+        state = state.WithPlayer(player with
+        {
+            Supports = supports,
+            DiscardedSupportsCount = player.DiscardedSupportsCount + 1
+        });
+        var seq = state.NextEventSequence;
+        emitted.Add(new SupportChangedEvent(seq, commandSeq, state.Round, state.Phase, playerId, "removed", removed, timestampUtc));
+        state = state with { NextEventSequence = seq + 1 };
+
+        if (triggers is not null)
+        {
+            var ctx = new TriggerContext
+            {
+                Hook = TriggerHook.OnSupportDiscarded,
+                State = state,
+                EmittedEvents = emitted,
+                CommandSeq = commandSeq,
+                TimestampUtc = timestampUtc,
+                Player = playerId
+            };
+            triggers.Fire(ctx);
+            state = ctx.State;
+        }
+
+        return state;
+    }
+
+    public static GameState RemoveSummonByInstanceId(
+        GameState state,
+        PlayerId playerId,
+        int instanceId,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted,
+        TriggerBus? triggers = null
+    )
+    {
+        var player = state.GetPlayer(playerId);
+        var summons = player.Summons.ToList();
+        var idx = summons.FindIndex(s => s.InstanceId == instanceId);
+        if (idx < 0)
+        {
+            return state;
+        }
+
+        var removed = summons[idx];
+        summons.RemoveAt(idx);
+        state = state.WithPlayer(player with
+        {
+            Summons = summons,
+            DiscardedSummonsCount = player.DiscardedSummonsCount + 1
+        });
+        var seq = state.NextEventSequence;
+        emitted.Add(new SummonChangedEvent(seq, commandSeq, state.Round, state.Phase, playerId, "removed", removed, timestampUtc));
+        state = state with { NextEventSequence = seq + 1 };
+
+        if (triggers is not null)
+        {
+            var ctx = new TriggerContext
+            {
+                Hook = TriggerHook.OnSummonDiscarded,
+                State = state,
+                EmittedEvents = emitted,
+                CommandSeq = commandSeq,
+                TimestampUtc = timestampUtc,
+                Player = playerId,
+                SummonKey = removed.SummonKey
+            };
+            triggers.Fire(ctx);
+            state = ctx.State;
+        }
+
+        return state;
+    }
+
+    public static int FindMostInjuredSlot(PlayerState player)
+    {
+        var bestSlot = -1;
+        var maxMissing = -1;
+        foreach (var ch in player.Characters)
+        {
+            if (ch.IsDefeated) continue;
+            var missing = ch.MaxHp - ch.Hp;
+            if (missing > maxMissing)
+            {
+                maxMissing = missing;
+                bestSlot = ch.SlotIndex;
+            }
+        }
+
+        return bestSlot;
+    }
+
+    public static int FindLowestHpAliveSlot(PlayerState player)
+    {
+        var bestSlot = -1;
+        var lowestHp = int.MaxValue;
+        foreach (var ch in player.Characters)
+        {
+            if (ch.IsDefeated) continue;
+            if (ch.Hp < lowestHp)
+            {
+                lowestHp = ch.Hp;
+                bestSlot = ch.SlotIndex;
+            }
+        }
+
+        return bestSlot;
+    }
+
+    public static int FindHighestHpAliveSlot(PlayerState player)
+    {
+        var bestSlot = -1;
+        var highestHp = -1;
+        foreach (var ch in player.Characters)
+        {
+            if (ch.IsDefeated) continue;
+            if (ch.Hp > highestHp)
+            {
+                highestHp = ch.Hp;
+                bestSlot = ch.SlotIndex;
+            }
+        }
+
+        return bestSlot;
+    }
+
+    public static int FindNextAliveStandbySlot(PlayerState player, int currentSlot)
+    {
+        var count = player.Characters.Count;
+        for (var offset = 1; offset < count; offset++)
+        {
+            var slot = (currentSlot + offset) % count;
+            if (!player.Characters[slot].IsDefeated)
+            {
+                return slot;
+            }
+        }
+
+        return currentSlot;
+    }
+
     public static GameState TickPreparedSkill(GameState state, PlayerId playerId, int slotIndex, out bool readyToTrigger, out PreparedSkillState? triggered)
     {
         readyToTrigger = false;
