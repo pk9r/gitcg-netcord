@@ -495,9 +495,9 @@ internal static class MvpCurrentActions
                 ctx.DealDamage(opp, targetSlot, ElementType.Geo, 1);
             }));
 
-        // Moondrift Harmony (0, summons Moondrift Usage 2 Effect 1; if already on field, Effect +1 and at >= 3 deals 3 Geo & resets to 1)
+        // Moondrift Harmony (2 Geo, summons Moondrift Usage 2 Effect 1; if already on field, Effect +1 and at >= 3 deals 3 Geo & resets to 1)
         r.RegisterVirtualAction(
-            new ActionCardDefinition(MvpCurrentPack.MoondriftHarmonyCardId, MvpCurrentPack.Version, "moondrift_harmony", "Moondrift Harmony", ActionCardType.Event, ["generated"], DiceCost.Zero),
+            new ActionCardDefinition(MvpCurrentPack.MoondriftHarmonyCardId, MvpCurrentPack.Version, "moondrift_harmony", "Moondrift Harmony", ActionCardType.Event, ["generated"], DiceCost.Aligned(ElementType.Geo, 2)),
             new DelegateActionCardRuleHandler(ctx =>
             {
                 var existing = ctx.State.GetPlayer(ctx.Player).Summons.FirstOrDefault(s => s.SummonKey == MvpCurrentPack.MoondriftSummon);

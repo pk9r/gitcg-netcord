@@ -205,4 +205,24 @@ public sealed class PioviumParityP1P2Tests
         Assert.True(e.Apply(new PlayCardCommand(PlayerId.P1, drawn.InstanceId, [])).Succeeded);
         Assert.Contains(e.State.P1.Dice, d => d.Type == DiceType.Omni);
     }
+
+    [Fact]
+    public void MoondriftHarmony_CostsTwoGeo_AndSummonsMoondrift()
+    {
+        var registry = MvpCurrentPack.CreateRegistry();
+        var def = registry.GetActionDefinition(MvpCurrentPack.MoondriftHarmonyCardId);
+        Assert.NotNull(def);
+        Assert.Equal(211, def.CardId);
+        Assert.Equal(DiceCost.Aligned(ElementType.Geo, 2), def.Cost);
+
+        // Rejected with only 1 Geo die
+        var eInsufficient = CreateEngine([1217, 1612, 1614], [1310, 1408, 2306], [MvpCurrentPack.MoondriftHarmonyCardId], [DiceType.Geo], registry);
+        Assert.False(eInsufficient.Apply(new PlayCardCommand(PlayerId.P1, 1, [100])).Succeeded);
+
+        // Succeeds with 2 Geo dice and summons moondrift
+        var e = CreateEngine([1217, 1612, 1614], [1310, 1408, 2306], [MvpCurrentPack.MoondriftHarmonyCardId], [DiceType.Geo, DiceType.Geo], registry);
+        Assert.True(e.Apply(new PlayCardCommand(PlayerId.P1, 1, [100, 101])).Succeeded);
+        Assert.Empty(e.State.P1.Dice);
+        Assert.Contains(e.State.P1.Summons, s => s.SummonKey == MvpCurrentPack.MoondriftSummon);
+    }
 }
