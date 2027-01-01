@@ -7,6 +7,7 @@
     <File Path=".dockerignore" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/GitcgEngine/GitcgEngine.csproj" />
     <Project Path="src/GitcgNetCord.Core/GitcgNetCord.Core.csproj" />
     <Project Path="src/GitcgNetCord.InternalApi/GitcgNetCord.InternalApi.csproj" />
     <Project Path="src/GitcgNetCord.MainApp/GitcgNetCord.MainApp.csproj" />
@@ -20,6 +21,7 @@
     <Project Path="src\GitcgSkia\GitcgSkia.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/GitcgEngine.Tests/GitcgEngine.Tests.csproj" />
     <Project Path="tests/GitcgNetCord.MainApp.Tests/GitcgNetCord.MainApp.Tests.csproj" />
     <Project Path="tests\GitcgSkia.Tests\GitcgSkia.Tests.csproj" />
   </Folder>
