@@ -105,6 +105,13 @@ public interface IMatchRuleProvider
 
     bool IsCardType(int cardId, ActionCardType type) => GetActionCard(cardId)?.CardType == type;
 
+    bool ValidateDeck(DeckSetup deck, out string? errorCode, out string? errorMessage)
+    {
+        errorCode = null;
+        errorMessage = null;
+        return true;
+    }
+
     bool CanPlayActionCard(GameState state, PlayerId playerId, int cardId, IReadOnlyList<int>? targetRefs, out string? errorCode, out string? errorMessage)
     {
         errorCode = null;

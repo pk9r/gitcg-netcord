@@ -156,8 +156,41 @@ public static class MvpCurrentPack
         RegisterTechniques(registry);
         RegisterSkillCostOverrides(registry);
         RegisterActionFilters(registry);
+        RegisterDeckValidators(registry);
         RegisterChoiceResolvers(registry);
         return registry;
+    }
+
+    private static void RegisterDeckValidators(CardDefinitionRegistry r)
+    {
+        r.RegisterDeckValidator(deck =>
+        {
+            // Max 1 Arcane Legend card per deck
+            var legendCount = deck.ActionCardIds.Count(id => r.IsCardType(id, ActionCardType.ArcaneLegend));
+            if (legendCount > 1)
+            {
+                return (false, "ARCANE_LEGEND_DECK_LIMIT", $"Deck may contain at most 1 Arcane Legend card, found {legendCount}.");
+            }
+
+            // Elemental Transfiguration requires both corresponding character elements in team
+            var elements = deck.RoleCardIds
+                .Select(r.GetCharacterElement)
+                .Where(e => e.HasValue)
+                .Select(e => e!.Value)
+                .ToHashSet();
+
+            if (deck.ActionCardIds.Contains(331007) && (!elements.Contains(ElementType.Pyro) || !elements.Contains(ElementType.Geo)))
+            {
+                return (false, "TRANSFIGURATION_ELEMENT_MISMATCH", "Elemental Transfiguration: Lava Blessing requires both Pyro and Geo characters.");
+            }
+
+            if (deck.ActionCardIds.Contains(331012) && (!elements.Contains(ElementType.Pyro) || !elements.Contains(ElementType.Electro)))
+            {
+                return (false, "TRANSFIGURATION_ELEMENT_MISMATCH", "Elemental Transfiguration: Overload Blessing requires both Pyro and Electro characters.");
+            }
+
+            return (true, null, null);
+        });
     }
 
     private static void RegisterSkillCostOverrides(CardDefinitionRegistry r)

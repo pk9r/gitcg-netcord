@@ -290,44 +290,22 @@ internal static class MvpCurrentPackTriggers
             ctx.State = RuleInvariants.MarkUsedThisRound(ctx.State, ctx.Player.Value, MvpCurrentPack.KeyConductorsTopHat);
         }, priority: 50);
 
-        // Overloaded: Pursuing Fire -> after opponent switches 3 times, draw 1 & auto-play highest-cost card in hand for free
+        // Overloaded: Pursuing Fire -> increment switchCount on opponent switch; triggers on owner's next beforeAction when >= 3 (matches piovium)
         bus.Register(TriggerHook.OnAfterSwitch, MvpCurrentPack.OverloadPursuingSupport, ctx =>
         {
-            if (!ctx.Player.HasValue || ctx.Combat is null || ctx.Triggers is null) return;
+            if (!ctx.Player.HasValue) return;
             var owner = ctx.Player.Value.Opponent();
             var ownerState = ctx.State.GetPlayer(owner);
             if (!ownerState.Supports.Any(s => s.SupportKey == MvpCurrentPack.OverloadPursuingSupport)) return;
 
             var existing = ownerState.TeamStatuses.FirstOrDefault(s => s.StatusKey == MvpCurrentPack.OverloadPursuingCountStatus);
             var next = (existing?.Counter?.Value ?? 0) + 1;
-            if (next < 3)
-            {
-                ctx.State = RuleInvariants.AddOrRefreshTeamStatus(
-                    ctx.State, owner, MvpCurrentPack.OverloadedPursuingFireCardId, MvpCurrentPack.OverloadPursuingCountStatus,
-                    new CounterState(CounterKind.Stack, next), 3, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, addValue: false);
-                return;
-            }
-
-            ctx.State = RuleInvariants.RemoveTeamStatus(ctx.State, owner, MvpCurrentPack.OverloadPursuingCountStatus, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
-            var exec = CreateExec(ctx, owner);
-            exec.DrawCards(1);
-            var updatedOwner = exec.State.GetPlayer(owner);
-            var highest = MvpCurrentPack.FindHighestCostHandCard(updatedOwner, ctx.RuleProvider, useCurrentCost: true);
-            if (highest is not null && highest.CardId.TryGetValue(out var hid))
-            {
-                var hand = updatedOwner.Hand.ToList();
-                var discard = updatedOwner.DiscardPile.ToList();
-                hand.RemoveAll(c => c.InstanceId == highest.InstanceId);
-                var spec = ctx.RuleProvider?.GetActionCard(hid);
-                if (spec?.DiscardOnPlay ?? true) discard.Add(highest);
-                exec.State = exec.State.WithPlayer(updatedOwner with { Hand = hand, DiscardPile = discard });
-                exec.Emit(seq => new CardPlayedEvent(seq, ctx.CommandSeq, exec.State.Round, exec.State.Phase, owner, highest.InstanceId, hid, null, ctx.TimestampUtc));
-                spec?.Resolve?.Invoke(exec);
-            }
-            ctx.State = exec.State;
+            ctx.State = RuleInvariants.AddOrRefreshTeamStatus(
+                ctx.State, owner, MvpCurrentPack.OverloadedPursuingFireCardId, MvpCurrentPack.OverloadPursuingCountStatus,
+                new CounterState(CounterKind.Stack, next), 99, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, addValue: false);
         }, priority: 69);
 
-        // Overloaded: Thunderstrike -> after opponent switches, deal 1..3 Piercing DMG
+        // Overloaded: Thunderstrike -> after opponent switches, deal 1..2 Piercing DMG (increments per round up to 2, resets to 1 at End Phase)
         bus.Register(TriggerHook.OnAfterSwitch, MvpCurrentPack.OverloadThunderSupport, ctx =>
         {
             if (!ctx.Player.HasValue || ctx.Combat is null || ctx.Triggers is null) return;
@@ -336,15 +314,16 @@ internal static class MvpCurrentPackTriggers
             if (!ownerState.Supports.Any(s => s.SupportKey == MvpCurrentPack.OverloadThunderSupport)) return;
 
             var existing = ownerState.TeamStatuses.FirstOrDefault(s => s.StatusKey == MvpCurrentPack.OverloadThunderBonusStatus);
-            var dmg = Math.Clamp((existing?.Counter?.Value ?? 0) + 1, 1, 3);
+            var dmg = Math.Clamp(existing?.Counter?.Value ?? 1, 1, 2);
             var oppActive = ctx.State.GetPlayer(ctx.Player.Value).ActiveCharacterIndex;
             ctx.State = ctx.Combat.DealDamage(
                 ctx.State,
                 new DamageRequest(owner, ctx.Player.Value, oppActive, ElementType.Physical, dmg, IsPiercing: true, SourceCardId: MvpCurrentPack.OverloadedThunderstrikeCardId),
                 ctx.Triggers, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+            var nextDmg = Math.Min(2, dmg + 1);
             ctx.State = RuleInvariants.AddOrRefreshTeamStatus(
                 ctx.State, owner, MvpCurrentPack.OverloadedThunderstrikeCardId, MvpCurrentPack.OverloadThunderBonusStatus,
-                new CounterState(CounterKind.DurationRounds, 1), 3, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, addValue: false);
+                new CounterState(CounterKind.Stack, nextDmg), 2, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, addValue: false);
         }, priority: 70);
     }
 
@@ -931,7 +910,48 @@ internal static class MvpCurrentPackTriggers
             }
         }, priority: 30);
 
-        // Before character action: Yae Miko Tenko Thunderbolts (deal 3 Electro DMG, Usage 1)
+        // Before character action: Overloaded Pursuing Fire (switchCount >= 3 -> draw 1 & free auto-play highest-cost hand card), Yae Miko Tenko Thunderbolts (3 Electro DMG)
+        bus.Register(TriggerHook.OnBeforeCharacterAction, "overloaded_pursuing_fire_before_action", ctx =>
+        {
+            if (!ctx.Player.HasValue || ctx.Combat is null || ctx.Triggers is null) return;
+            var owner = ctx.Player.Value;
+            var ownerState = ctx.State.GetPlayer(owner);
+            if (!ownerState.Supports.Any(s => s.SupportKey == MvpCurrentPack.OverloadPursuingSupport)) return;
+
+            var countStatus = ownerState.TeamStatuses.FirstOrDefault(s => s.StatusKey == MvpCurrentPack.OverloadPursuingCountStatus);
+            var switchCount = countStatus?.Counter?.Value ?? 0;
+            if (switchCount < 3) return;
+
+            var remaining = switchCount - 3;
+            if (remaining <= 0)
+            {
+                ctx.State = RuleInvariants.RemoveTeamStatus(ctx.State, owner, MvpCurrentPack.OverloadPursuingCountStatus, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+            }
+            else
+            {
+                ctx.State = RuleInvariants.AddOrRefreshTeamStatus(
+                    ctx.State, owner, MvpCurrentPack.OverloadedPursuingFireCardId, MvpCurrentPack.OverloadPursuingCountStatus,
+                    new CounterState(CounterKind.Stack, remaining), 99, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, addValue: false);
+            }
+
+            var exec = CreateExec(ctx, owner);
+            exec.DrawCards(1);
+            var updatedOwner = exec.State.GetPlayer(owner);
+            var highest = MvpCurrentPack.FindHighestCostHandCard(updatedOwner, ctx.RuleProvider, useCurrentCost: true);
+            if (highest is not null && highest.CardId.TryGetValue(out var hid))
+            {
+                var hand = updatedOwner.Hand.ToList();
+                var discard = updatedOwner.DiscardPile.ToList();
+                hand.RemoveAll(c => c.InstanceId == highest.InstanceId);
+                var spec = ctx.RuleProvider?.GetActionCard(hid);
+                if (spec?.DiscardOnPlay ?? true) discard.Add(highest);
+                exec.State = exec.State.WithPlayer(updatedOwner with { Hand = hand, DiscardPile = discard });
+                exec.Emit(seq => new CardPlayedEvent(seq, ctx.CommandSeq, exec.State.Round, exec.State.Phase, owner, highest.InstanceId, hid, null, ctx.TimestampUtc));
+                spec?.Resolve?.Invoke(exec);
+            }
+            ctx.State = exec.State;
+        }, priority: 18);
+
         bus.Register(TriggerHook.OnBeforeCharacterAction, "tenko_thunderbolts", ctx =>
         {
             if (!ctx.Player.HasValue || ctx.Combat is null || ctx.Triggers is null) return;
@@ -1042,6 +1062,12 @@ internal static class MvpCurrentPackTriggers
                     }
                 }
 
+                // Overloaded: Thunderstrike resets damageValue back to 1 at round end
+                if (ctx.State.GetPlayer(pid).TeamStatuses.Any(st => st.StatusKey == MvpCurrentPack.OverloadThunderBonusStatus))
+                {
+                    ctx.State = RuleInvariants.RemoveTeamStatus(ctx.State, pid, MvpCurrentPack.OverloadThunderBonusStatus, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+                }
+
                 // Golden Troupe's Reward on standby characters (max 2 Recompense)
                 p = ctx.State.GetPlayer(pid);
                 for (var s = 0; s < p.Characters.Count; s++)
@@ -1118,14 +1144,16 @@ internal static class MvpCurrentPackTriggers
                 }
             }
 
-            if (ctx.Player.HasValue && ctx.Element is ElementType.Pyro or ElementType.Geo)
+            // Lava Blessing: Remelting (303072) -> whenever opponent takes Pyro/Geo DMG (listenTo all, regardless of attacker), gain 2 Shield (Once/Round)
+            if (ctx.Element is ElementType.Pyro or ElementType.Geo)
             {
-                var atk = ctx.State.GetPlayer(ctx.Player.Value);
-                if (atk.Supports.Any(s => s.SupportKey == MvpCurrentPack.LavaRemeltingSupport) &&
-                    !atk.HasUsedThisRound(MvpCurrentPack.KeyLavaRemelting))
+                var owner = tpid.Opponent();
+                var ownerState = ctx.State.GetPlayer(owner);
+                if (ownerState.Supports.Any(s => s.SupportKey == MvpCurrentPack.LavaRemeltingSupport) &&
+                    !ownerState.HasUsedThisRound(MvpCurrentPack.KeyLavaRemelting))
                 {
-                    ctx.State = RuleInvariants.MarkUsedThisRound(ctx.State, ctx.Player.Value, MvpCurrentPack.KeyLavaRemelting);
-                    ctx.State = RuleInvariants.AddOrRefreshTeamStatus(ctx.State, ctx.Player.Value, MvpCurrentPack.LavaBlessingRemeltingCardId,
+                    ctx.State = RuleInvariants.MarkUsedThisRound(ctx.State, owner, MvpCurrentPack.KeyLavaRemelting);
+                    ctx.State = RuleInvariants.AddOrRefreshTeamStatus(ctx.State, owner, MvpCurrentPack.LavaBlessingRemeltingCardId,
                         CoreStatusKeys.CrystallizeShield, new CounterState(CounterKind.Stack, 2), 2, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
                 }
             }

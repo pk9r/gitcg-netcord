@@ -25,6 +25,7 @@ public sealed class CardDefinitionRegistry(string activeGameVersion = "current")
     private readonly Dictionary<string, Action<RuleExecutionContext, PendingChoice, IReadOnlyList<int>>> _choiceResolvers = new(StringComparer.Ordinal);
     private readonly List<Action<TriggerBus>> _triggerRegistrars = [];
     private readonly List<Action<RuleExecutionContext>> _matchStartedHandlers = [];
+    private readonly List<Func<DeckSetup, (bool Ok, string? ErrorCode, string? ErrorMessage)>> _deckValidators = [];
 
     public string ActiveGameVersion { get; } = activeGameVersion;
 
@@ -288,6 +289,33 @@ public sealed class CardDefinitionRegistry(string activeGameVersion = "current")
 
     public bool IsCardType(int cardId, ActionCardType type) =>
         GetActionDefinition(cardId)?.CardType == type;
+
+    public CardDefinitionRegistry RegisterDeckValidator(
+        Func<DeckSetup, (bool Ok, string? ErrorCode, string? ErrorMessage)> validator
+    )
+    {
+        ArgumentNullException.ThrowIfNull(validator);
+        _deckValidators.Add(validator);
+        return this;
+    }
+
+    public bool ValidateDeck(DeckSetup deck, out string? errorCode, out string? errorMessage)
+    {
+        foreach (var validator in _deckValidators)
+        {
+            var res = validator(deck);
+            if (!res.Ok)
+            {
+                errorCode = res.ErrorCode;
+                errorMessage = res.ErrorMessage;
+                return false;
+            }
+        }
+
+        errorCode = null;
+        errorMessage = null;
+        return true;
+    }
 
     public bool CanPlayActionCard(GameState state, PlayerId playerId, int cardId, IReadOnlyList<int>? targetRefs, out string? errorCode, out string? errorMessage)
     {

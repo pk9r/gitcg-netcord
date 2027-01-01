@@ -316,6 +316,19 @@ public sealed class MatchEngine
             return MatchStepResult.Failure(_state, p2Err!, $"P2 deck invalid: {p2Msg}");
         }
 
+        if (_ruleProvider is not null)
+        {
+            if (!_ruleProvider.ValidateDeck(cmd.P1Deck, out var r1Err, out var r1Msg))
+            {
+                return MatchStepResult.Failure(_state, r1Err ?? "INVALID_DECK", $"P1 deck invalid: {r1Msg}");
+            }
+
+            if (!_ruleProvider.ValidateDeck(cmd.P2Deck, out var r2Err, out var r2Msg))
+            {
+                return MatchStepResult.Failure(_state, r2Err ?? "INVALID_DECK", $"P2 deck invalid: {r2Msg}");
+            }
+        }
+
         var resolvedSeed = cmd.Mode == RngMode.Simulated ? (cmd.Seed ?? 0UL) : cmd.Seed;
         IMatchRng rng = cmd.Mode == RngMode.Simulated
             ? new SeededMatchRng(resolvedSeed!.Value)
@@ -2012,6 +2025,21 @@ public sealed class MatchEngine
         {
             var shuffledIds = setup.ActionCardIds.ToList();
             rng.Shuffle(shuffledIds);
+
+            // Guarantee Arcane Legend cards start in opening hand (matches piovium: move legend cards to top of pile)
+            if (ruleProvider is not null)
+            {
+                var insertAt = 0;
+                for (var i = 0; i < shuffledIds.Count && insertAt < GameConstants.OpeningHandSize; i++)
+                {
+                    if (ruleProvider.IsCardType(shuffledIds[i], ActionCardType.ArcaneLegend))
+                    {
+                        (shuffledIds[i], shuffledIds[insertAt]) = (shuffledIds[insertAt], shuffledIds[i]);
+                        insertAt++;
+                    }
+                }
+            }
+
             foreach (var cardId in shuffledIds)
             {
                 deckCards.Add(new CardInstance(nextInstanceId++, MaybeKnown<int>.Known(cardId)));

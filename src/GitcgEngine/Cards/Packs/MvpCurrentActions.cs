@@ -587,20 +587,21 @@ internal static class MvpCurrentActions
                 }
             }));
 
+        // Elemental Transfiguration generated card costs (matches piovium cards__support__blessing.gts)
         r.RegisterVirtualAction(
-            new ActionCardDefinition(MvpCurrentPack.LavaBlessingTurnfireCardId, MvpCurrentPack.Version, "lava_blessing_turnfire", "Lava Blessing: Turnfire", ActionCardType.Support, ["elemental_transfiguration", "generated"], DiceCost.Zero, DiscardOnPlay: false),
+            new ActionCardDefinition(MvpCurrentPack.LavaBlessingTurnfireCardId, MvpCurrentPack.Version, "lava_blessing_turnfire", "Lava Blessing: Turnfire", ActionCardType.Support, ["elemental_transfiguration", "generated"], DiceCost.Aligned(ElementType.Pyro, 2), DiscardOnPlay: false),
             new DelegateActionCardRuleHandler(ctx => ctx.AddSupport(MvpCurrentPack.LavaTurnfireSupport, null, replaceSlotIndex: GetReplaceSlot(ctx))));
 
         r.RegisterVirtualAction(
-            new ActionCardDefinition(MvpCurrentPack.LavaBlessingRemeltingCardId, MvpCurrentPack.Version, "lava_blessing_remelting", "Lava Blessing: Remelting", ActionCardType.Support, ["elemental_transfiguration", "generated"], DiceCost.Zero, DiscardOnPlay: false),
+            new ActionCardDefinition(MvpCurrentPack.LavaBlessingRemeltingCardId, MvpCurrentPack.Version, "lava_blessing_remelting", "Lava Blessing: Remelting", ActionCardType.Support, ["elemental_transfiguration", "generated"], DiceCost.Aligned(ElementType.Geo, 3), DiscardOnPlay: false),
             new DelegateActionCardRuleHandler(ctx => ctx.AddSupport(MvpCurrentPack.LavaRemeltingSupport, null, replaceSlotIndex: GetReplaceSlot(ctx))));
 
         r.RegisterVirtualAction(
-            new ActionCardDefinition(MvpCurrentPack.OverloadedPursuingFireCardId, MvpCurrentPack.Version, "overloaded_pursuing_fire", "Overloaded: Pursuing Fire", ActionCardType.Support, ["elemental_transfiguration", "generated"], DiceCost.Zero, DiscardOnPlay: false),
+            new ActionCardDefinition(MvpCurrentPack.OverloadedPursuingFireCardId, MvpCurrentPack.Version, "overloaded_pursuing_fire", "Overloaded: Pursuing Fire", ActionCardType.Support, ["elemental_transfiguration", "generated"], DiceCost.Aligned(ElementType.Pyro, 1), DiscardOnPlay: false),
             new DelegateActionCardRuleHandler(ctx => ctx.AddSupport(MvpCurrentPack.OverloadPursuingSupport, null, replaceSlotIndex: GetReplaceSlot(ctx))));
 
         r.RegisterVirtualAction(
-            new ActionCardDefinition(MvpCurrentPack.OverloadedThunderstrikeCardId, MvpCurrentPack.Version, "overloaded_thunderstrike", "Overloaded: Thunderstrike", ActionCardType.Support, ["elemental_transfiguration", "generated"], DiceCost.Zero, DiscardOnPlay: false),
+            new ActionCardDefinition(MvpCurrentPack.OverloadedThunderstrikeCardId, MvpCurrentPack.Version, "overloaded_thunderstrike", "Overloaded: Thunderstrike", ActionCardType.Support, ["elemental_transfiguration", "generated"], DiceCost.Aligned(ElementType.Electro, 2), DiscardOnPlay: false),
             new DelegateActionCardRuleHandler(ctx => ctx.AddSupport(MvpCurrentPack.OverloadThunderSupport, null, replaceSlotIndex: GetReplaceSlot(ctx))));
 
         r.RegisterVirtualAction(
