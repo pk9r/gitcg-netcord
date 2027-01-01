@@ -4,6 +4,9 @@ using GitcgNetCord.MainApp;
 using GitcgNetCord.MainApp.Components;
 using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
+using GitcgNetCord.MainApp.Configuration;
+using GitcgNetCord.MainApp.Infrastructure.MatchRecorder;
+using GitcgNetCord.MainApp.Infrastructure.MatchRecorder.Persistence;
 using GitcgNetCord.MainApp.Infrastructure;
 using HoyolabHttpClient.Configuration;
 using Microsoft.EntityFrameworkCore;
@@ -61,6 +64,23 @@ namespace GitcgNetCord.MainApp
                 {
                     options.UseNpgsql(npgsql => npgsql.MigrationsAssembly("GitcgNetCord.MainApp"));
                 });
+
+                var matchRecorderEnabled = builder.Configuration
+                    .GetValue<bool>($"{MatchRecorderOptions.ConfigurationSectionName}:Enabled");
+                if (matchRecorderEnabled)
+                {
+                    builder.AddNpgsqlDbContext<MatchRecorderDbContext>("gitcgnetcorddb", configureDbContextOptions: options =>
+                    {
+                        options.UseNpgsql(npgsql =>
+                        {
+                            npgsql.MigrationsAssembly("GitcgNetCord.MainApp");
+                            npgsql.MigrationsHistoryTable(
+                                MatchRecorderDbContext.MigrationsHistoryTableName,
+                                MatchRecorderDbContext.SchemaName
+                            );
+                        });
+                    });
+                }
             }
             else
             {
@@ -81,6 +101,7 @@ namespace GitcgNetCord.MainApp
 
             builder.Services.AddHoyolabServices(builder.Environment);
             builder.Services.AddAppServices(isHeadless);
+            builder.Services.AddMatchRecorderServices(builder.Configuration);
             builder.Services.AddForwardedHeadersConfiguration();
             builder.Services.AddHoyolabWebAuthRateLimiter();
 
