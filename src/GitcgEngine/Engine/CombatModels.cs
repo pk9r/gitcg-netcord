@@ -1,0 +1,88 @@
+using GitcgEngine.Events;
+using GitcgEngine.Model;
+
+namespace GitcgEngine.Engine;
+
+public sealed record DiceCost(
+    int MatchingElement = 0,
+    ElementType FixedElement = ElementType.None,
+    int SameElement = 0,
+    int Unaligned = 0
+)
+{
+    public int TotalDice => MatchingElement + SameElement + Unaligned;
+
+    public static DiceCost Zero { get; } = new();
+
+    public static DiceCost Any(int count) => new(Unaligned: count);
+
+    public static DiceCost Aligned(ElementType element, int matching, int unaligned = 0) =>
+        new(MatchingElement: matching, FixedElement: element, Unaligned: unaligned);
+}
+
+public sealed record DamageRequest(
+    PlayerId? Attacker,
+    PlayerId TargetPlayer,
+    int TargetCharacterSlotIndex,
+    ElementType Element,
+    int BaseAmount,
+    bool IsPiercing = false,
+    int? SourceCardId = null,
+    bool AllowBonusModifiers = true
+);
+
+public sealed record SkillExecutionSpec(
+    SkillType SkillType,
+    DiceCost Cost,
+    int EnergyCost = 0,
+    int EnergyGain = 1,
+    Action<RuleExecutionContext>? Resolve = null
+);
+
+public sealed record ActionCardExecutionSpec(
+    ActionCardType CardType,
+    DiceCost Cost,
+    bool IsFastAction = true,
+    bool DiscardOnPlay = true,
+    Action<RuleExecutionContext>? Resolve = null
+);
+
+public sealed class RuleExecutionContext
+{
+    public required GameState State { get; set; }
+    public required PlayerId Player { get; init; }
+    public required int CommandSeq { get; init; }
+    public DateTimeOffset? TimestampUtc { get; init; }
+    public required List<MatchEvent> EmittedEvents { get; init; }
+    public required CombatPipeline Combat { get; init; }
+    public required TriggerBus Triggers { get; init; }
+    public IReadOnlyList<int> TargetRefs { get; init; } = [];
+    public int? SourceCardId { get; init; }
+    public int? TargetCharacterSlotIndex { get; init; }
+    public bool OverridePassTurn { get; set; }
+    public bool ForceFastAction { get; set; }
+
+    public void Emit(Func<int, MatchEvent> factory)
+    {
+        var seq = State.NextEventSequence;
+        EmittedEvents.Add(factory(seq));
+        State = State with { NextEventSequence = seq + 1 };
+    }
+}
+
+/// <summary>
+/// Minimal seam allowing Phase 3 card packs to supply character elements, skill definitions,
+/// action card definitions, choice continuations, and trigger registrations without modifying MatchEngine.
+/// </summary>
+public interface IMatchRuleProvider
+{
+    ElementType? GetCharacterElement(int characterCardId) => null;
+
+    SkillExecutionSpec? GetSkill(int characterCardId, int skillIndex) => null;
+
+    ActionCardExecutionSpec? GetActionCard(int cardId) => null;
+
+    void RegisterTriggers(TriggerBus triggerBus) { }
+
+    void ResolveChoice(RuleExecutionContext context, PendingChoice choice, IReadOnlyList<int> selectedOptionIds) { }
+}

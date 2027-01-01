@@ -6,23 +6,29 @@ using GitcgEngine.Rng;
 namespace GitcgEngine.Engine;
 
 /// <summary>
-/// Event-sourced Genius Invokation TCG state machine (Phase 1 foundation).
-/// Handles setup, mulligan, starting character selection, partial-info reveals,
-/// external RNG outcome injection, concede, undo, and deterministic rebuild.
-/// Combat and card-resolution commands are reserved for Phase 2+.
+/// Event-sourced Genius Invokation TCG state machine.
+/// Supports setup, mulligan, starting character selection, RollPhase, ActionPhase,
+/// EndPhase, combat/reactions via <see cref="CombatPipeline"/>, hooks via <see cref="TriggerBus"/>,
+/// partial-info reveals, pending choices, external RNG injection, undo, and deterministic rebuild.
 /// </summary>
 public sealed class MatchEngine
 {
     private readonly List<MatchCommand> _commands = [];
     private readonly List<MatchEvent> _events = [];
+    private readonly IMatchRuleProvider? _ruleProvider;
+    private readonly CombatPipeline _combat = new();
+    private readonly TriggerBus _triggers = new();
     private IMatchRng? _rng;
     private GameState _state = GameState.Empty();
 
-    public MatchEngine()
+    public MatchEngine(IMatchRuleProvider? ruleProvider = null)
     {
+        _ruleProvider = ruleProvider;
+        _ruleProvider?.RegisterTriggers(_triggers);
     }
 
-    internal MatchEngine(GameState initialState, IMatchRng? rng = null)
+    internal MatchEngine(GameState initialState, IMatchRng? rng = null, IMatchRuleProvider? ruleProvider = null)
+        : this(ruleProvider)
     {
         _state = initialState;
         _rng = rng;
@@ -34,6 +40,10 @@ public sealed class MatchEngine
 
     public IReadOnlyList<MatchEvent> Events => _events.AsReadOnly();
 
+    public TriggerBus Triggers => _triggers;
+
+    public CombatPipeline Combat => _combat;
+
     public MatchStepResult Apply(MatchCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -41,23 +51,36 @@ public sealed class MatchEngine
         var nextCommandSeq = _commands.Count + 1;
         var emitted = new List<MatchEvent>();
 
+        // Gate commands while a mid-resolution PendingChoice or mandatory defeat switch is active
+        if (_state.PendingChoice is not null &&
+            command is not (SubmitChoiceCommand or RevealHiddenCardCommand or RevealHiddenDieCommand or SupplyRngOutcomeCommand or ConcedeCommand))
+        {
+            return MatchStepResult.Failure(_state, "PENDING_CHOICE_ACTIVE", $"Resolve pending choice '{_state.PendingChoice.ChoiceId}' before submitting other actions.");
+        }
+
+        if (_state.PendingDefeatSwitchPlayer is not null &&
+            command is not (SelectNextActiveAfterDefeatCommand or RevealHiddenCardCommand or RevealHiddenDieCommand or SupplyRngOutcomeCommand or ConcedeCommand))
+        {
+            return MatchStepResult.Failure(_state, "DEFEAT_SWITCH_REQUIRED", $"{_state.PendingDefeatSwitchPlayer} must select a replacement active character before continuing.");
+        }
+
         var result = command switch
         {
             StartMatchCommand start => ApplyStartMatch(start, nextCommandSeq, emitted),
             ResolveMulliganCommand mulligan => ApplyResolveMulligan(mulligan, nextCommandSeq, emitted),
             SelectStartingCharacterCommand select => ApplySelectStartingCharacter(select, nextCommandSeq, emitted),
+            SubmitDiceRollCommand roll => ApplySubmitDiceRoll(roll, nextCommandSeq, emitted),
+            UseSkillCommand skill => ApplyUseSkill(skill, nextCommandSeq, emitted),
+            PlayCardCommand play => ApplyPlayCard(play, nextCommandSeq, emitted),
+            TuneCardCommand tune => ApplyTuneCard(tune, nextCommandSeq, emitted),
+            SwitchCharacterCommand sw => ApplySwitchCharacter(sw, nextCommandSeq, emitted),
+            DeclareEndRoundCommand end => ApplyDeclareEndRound(end, nextCommandSeq, emitted),
+            SelectNextActiveAfterDefeatCommand nextActive => ApplySelectNextActiveAfterDefeat(nextActive, nextCommandSeq, emitted),
+            SubmitChoiceCommand choice => ApplySubmitChoice(choice, nextCommandSeq, emitted),
             RevealHiddenCardCommand revealCard => ApplyRevealHiddenCard(revealCard, nextCommandSeq, emitted),
             RevealHiddenDieCommand revealDie => ApplyRevealHiddenDie(revealDie, nextCommandSeq, emitted),
             SupplyRngOutcomeCommand supplyRng => ApplySupplyRngOutcome(supplyRng, nextCommandSeq),
             ConcedeCommand concede => ApplyConcede(concede, nextCommandSeq, emitted),
-            SubmitDiceRollCommand => RejectDeferredCommand("NOT_IMPLEMENTED_PHASE", "Dice roll resolution is deferred to Phase 2.", GamePhase.RollPhase),
-            UseSkillCommand => RejectDeferredCommand("NOT_IMPLEMENTED_PHASE", "Skill resolution is deferred to Phase 2.", GamePhase.ActionPhase),
-            PlayCardCommand => RejectDeferredCommand("NOT_IMPLEMENTED_PHASE", "Action card resolution is deferred to Phase 2.", GamePhase.ActionPhase),
-            TuneCardCommand => RejectDeferredCommand("NOT_IMPLEMENTED_PHASE", "Card tuning is deferred to Phase 2.", GamePhase.ActionPhase),
-            SwitchCharacterCommand => RejectDeferredCommand("NOT_IMPLEMENTED_PHASE", "Character switching is deferred to Phase 2.", GamePhase.ActionPhase),
-            DeclareEndRoundCommand => RejectDeferredCommand("NOT_IMPLEMENTED_PHASE", "End round resolution is deferred to Phase 2.", GamePhase.ActionPhase),
-            SelectNextActiveAfterDefeatCommand => RejectDeferredCommand("NOT_IMPLEMENTED_PHASE", "Post-defeat switching is deferred to Phase 2.", GamePhase.ActionPhase),
-            SubmitChoiceCommand => RejectDeferredCommand("NOT_IMPLEMENTED_PHASE", "Pending choice resolution is deferred to Phase 2.", GamePhase.ActionPhase),
             _ => MatchStepResult.Failure(_state, "UNKNOWN_COMMAND", $"Unsupported command type '{command.GetType().Name}'.")
         };
 
@@ -81,7 +104,7 @@ public sealed class MatchEngine
         }
 
         var remaining = _commands.Take(_commands.Count - 1).ToArray();
-        var rebuilt = RebuildFromCommands(remaining);
+        var rebuilt = RebuildFromCommands(remaining, _ruleProvider);
 
         _commands.Clear();
         _commands.AddRange(rebuilt._commands);
@@ -92,11 +115,14 @@ public sealed class MatchEngine
         return true;
     }
 
-    public static MatchEngine RebuildFromCommands(IEnumerable<MatchCommand> commands)
+    public static MatchEngine RebuildFromCommands(
+        IEnumerable<MatchCommand> commands,
+        IMatchRuleProvider? ruleProvider = null
+    )
     {
         ArgumentNullException.ThrowIfNull(commands);
 
-        var engine = new MatchEngine();
+        var engine = new MatchEngine(ruleProvider);
         var index = 0;
         foreach (var command in commands)
         {
@@ -164,38 +190,12 @@ public sealed class MatchEngine
 
         _rng = rng;
 
-        state = AppendEvent(
-            state,
-            emitted,
-            seq => new MatchStartedEvent(
-                seq,
-                commandSeq,
-                Round: 0,
-                Phase: GamePhase.Mulligan,
-                PlayerSide: null,
-                GameVersion: state.GameVersion,
-                RngMode: state.RngMode,
-                Seed: state.Seed,
-                FirstPlayer: firstPlayer,
-                P1RoleCardIds: cmd.P1Deck.RoleCardIds.ToArray(),
-                P2RoleCardIds: cmd.P2Deck.RoleCardIds.ToArray(),
-                TimestampUtc: cmd.TimestampUtc
-            )
-        );
+        state = AppendEvent(state, emitted, seq => new MatchStartedEvent(
+            seq, commandSeq, 0, GamePhase.Mulligan, null, state.GameVersion, state.RngMode, state.Seed,
+            firstPlayer, cmd.P1Deck.RoleCardIds.ToArray(), cmd.P2Deck.RoleCardIds.ToArray(), cmd.TimestampUtc));
 
-        state = AppendEvent(
-            state,
-            emitted,
-            seq => new PhaseChangedEvent(
-                seq,
-                commandSeq,
-                Round: 0,
-                Phase: GamePhase.Mulligan,
-                PlayerSide: null,
-                PreviousPhase: GamePhase.Setup,
-                TimestampUtc: cmd.TimestampUtc
-            )
-        );
+        state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(
+            seq, commandSeq, 0, GamePhase.Mulligan, null, GamePhase.Setup, cmd.TimestampUtc));
 
         state = DrawCards(state, PlayerId.P1, GameConstants.OpeningHandSize, commandSeq, cmd.TimestampUtc, emitted);
         state = DrawCards(state, PlayerId.P2, GameConstants.OpeningHandSize, commandSeq, cmd.TimestampUtc, emitted);
@@ -254,21 +254,8 @@ public sealed class MatchEngine
         var state = _state;
         foreach (var card in returned)
         {
-            state = AppendEvent(
-                state,
-                emitted,
-                seq => new CardDiscardedEvent(
-                    seq,
-                    commandSeq,
-                    state.Round,
-                    state.Phase,
-                    cmd.Player,
-                    card.InstanceId,
-                    card.CardId,
-                    Reason: "mulligan_return",
-                    TimestampUtc: cmd.TimestampUtc
-                )
-            );
+            state = AppendEvent(state, emitted, seq => new CardDiscardedEvent(
+                seq, commandSeq, state.Round, state.Phase, cmd.Player, card.InstanceId, card.CardId, "mulligan_return", cmd.TimestampUtc));
         }
 
         deck.AddRange(returned);
@@ -277,42 +264,21 @@ public sealed class MatchEngine
             _rng.Shuffle(deck);
         }
 
-        var updatedPlayer = player with { Hand = hand, Deck = deck };
-        state = state.WithPlayer(updatedPlayer);
+        state = state.WithPlayer(player with { Hand = hand, Deck = deck });
 
         if (replacedIds.Count > 0)
         {
-            state = DrawCards(
-                state,
-                cmd.Player,
-                replacedIds.Count,
-                commandSeq,
-                cmd.TimestampUtc,
-                emitted,
-                explicitCardIds: cmd.ReplacementCardIds
-            );
+            state = DrawCards(state, cmd.Player, replacedIds.Count, commandSeq, cmd.TimestampUtc, emitted, cmd.ReplacementCardIds);
         }
 
-        updatedPlayer = state.GetPlayer(cmd.Player) with { HasCompletedMulligan = true };
-        state = state.WithPlayer(updatedPlayer);
+        state = state.WithPlayer(state.GetPlayer(cmd.Player) with { HasCompletedMulligan = true });
 
         if (state.P1.HasCompletedMulligan && state.P2.HasCompletedMulligan)
         {
             var previousPhase = state.Phase;
             state = state with { Phase = GamePhase.SelectStartingCharacter };
-            state = AppendEvent(
-                state,
-                emitted,
-                seq => new PhaseChangedEvent(
-                    seq,
-                    commandSeq,
-                    state.Round,
-                    GamePhase.SelectStartingCharacter,
-                    PlayerSide: null,
-                    PreviousPhase: previousPhase,
-                    TimestampUtc: cmd.TimestampUtc
-                )
-            );
+            state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(
+                seq, commandSeq, state.Round, GamePhase.SelectStartingCharacter, null, previousPhase, cmd.TimestampUtc));
         }
 
         return MatchStepResult.Success(state, emitted);
@@ -348,61 +314,823 @@ public sealed class MatchEngine
             HasSelectedStartingCharacter = true
         });
 
-        state = AppendEvent(
-            state,
-            emitted,
-            seq => new CharacterSelectedEvent(
-                seq,
-                commandSeq,
-                state.Round,
-                state.Phase,
-                cmd.Player,
-                cmd.CharacterSlotIndex,
-                character.CardId,
-                Reason: "starting_character",
-                TimestampUtc: cmd.TimestampUtc
-            )
-        );
+        state = AppendEvent(state, emitted, seq => new CharacterSelectedEvent(
+            seq, commandSeq, state.Round, state.Phase, cmd.Player, cmd.CharacterSlotIndex, character.CardId, "starting_character", cmd.TimestampUtc));
 
         if (state.P1.HasSelectedStartingCharacter && state.P2.HasSelectedStartingCharacter)
         {
             var previousPhase = state.Phase;
-            state = state with
-            {
-                Round = 1,
-                Phase = GamePhase.RollPhase
-            };
-
-            state = AppendEvent(
-                state,
-                emitted,
-                seq => new RoundStartedEvent(
-                    seq,
-                    commandSeq,
-                    Round: 1,
-                    Phase: GamePhase.RollPhase,
-                    PlayerSide: null,
-                    FirstPlayer: state.ActivePlayer,
-                    TimestampUtc: cmd.TimestampUtc
-                )
-            );
-
-            state = AppendEvent(
-                state,
-                emitted,
-                seq => new PhaseChangedEvent(
-                    seq,
-                    commandSeq,
-                    Round: 1,
-                    Phase: GamePhase.RollPhase,
-                    PlayerSide: null,
-                    PreviousPhase: previousPhase,
-                    TimestampUtc: cmd.TimestampUtc
-                )
-            );
+            state = state with { Round = 1, Phase = GamePhase.RollPhase };
+            state = AppendEvent(state, emitted, seq => new RoundStartedEvent(seq, commandSeq, 1, GamePhase.RollPhase, null, state.ActivePlayer, cmd.TimestampUtc));
+            state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(seq, commandSeq, 1, GamePhase.RollPhase, null, previousPhase, cmd.TimestampUtc));
+            state = FireHook(state, TriggerHook.OnRoundStart, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
         }
 
         return MatchStepResult.Success(state, emitted);
+    }
+
+    private MatchStepResult ApplySubmitDiceRoll(SubmitDiceRollCommand cmd, int commandSeq, List<MatchEvent> emitted)
+    {
+        if (_state.Phase != GamePhase.RollPhase)
+        {
+            return MatchStepResult.Failure(_state, "INVALID_PHASE", $"Dice rolling is only valid during '{GamePhase.RollPhase}', not '{_state.Phase}'.");
+        }
+
+        var state = _state;
+        var player = state.GetPlayer(cmd.Player);
+
+        if (!cmd.IsReroll)
+        {
+            if (player.HasRolledThisRound)
+            {
+                return MatchStepResult.Failure(state, "ALREADY_ROLLED", $"{cmd.Player} has already rolled dice for round {state.Round}.");
+            }
+
+            IReadOnlyList<DiceType> rolledTypes;
+            if (cmd.Dice.Count > 0)
+            {
+                if (cmd.Dice.Count != GameConstants.RoundDiceCount)
+                {
+                    return MatchStepResult.Failure(state, "INVALID_DICE_COUNT", $"Initial roll must contain exactly {GameConstants.RoundDiceCount} dice.");
+                }
+
+                rolledTypes = cmd.Dice;
+            }
+            else if (_rng is not null)
+            {
+                rolledTypes = _rng.RollDice(cmd.Player, GameConstants.RoundDiceCount);
+            }
+            else
+            {
+                return MatchStepResult.Failure(state, "INVALID_DICE_COUNT", $"Initial roll must contain exactly {GameConstants.RoundDiceCount} dice.");
+            }
+
+            var nextId = state.NextInstanceId;
+            var diceInstances = rolledTypes.Select(t => new DieInstance(nextId++, t)).ToArray();
+            state = state with { NextInstanceId = nextId };
+            state = state.WithPlayer(player with
+            {
+                Dice = diceInstances,
+                HasRolledThisRound = true
+            });
+
+            state = AppendEvent(state, emitted, seq => new DiceRolledEvent(
+                seq, commandSeq, state.Round, state.Phase, cmd.Player, diceInstances, cmd.TimestampUtc));
+        }
+        else
+        {
+            if (!player.HasRolledThisRound)
+            {
+                return MatchStepResult.Failure(state, "NOT_ROLLED_YET", $"{cmd.Player} must roll initial dice before rerolling.");
+            }
+
+            if (player.RerollsRemaining <= 0)
+            {
+                return MatchStepResult.Failure(state, "NO_REROLLS_REMAINING", $"{cmd.Player} has no rerolls remaining this round.");
+            }
+
+            var rerollIds = cmd.RerollDieIds ?? [];
+            if (rerollIds.Distinct().Count() != rerollIds.Count)
+            {
+                return MatchStepResult.Failure(state, "DUPLICATE_DIE_ID", "RerollDieIds must not contain duplicates.");
+            }
+
+            var dice = player.Dice.ToList();
+            var newDice = new List<DieInstance>(rerollIds.Count);
+
+            if (rerollIds.Count > 0)
+            {
+                IReadOnlyList<DiceType> replacementTypes;
+                if (cmd.Dice.Count > 0)
+                {
+                    if (cmd.Dice.Count != rerollIds.Count)
+                    {
+                        return MatchStepResult.Failure(state, "INVALID_DICE_COUNT", "Reroll replacement dice count must match RerollDieIds count.");
+                    }
+
+                    replacementTypes = cmd.Dice;
+                }
+                else if (_rng is not null)
+                {
+                    replacementTypes = _rng.RollDice(cmd.Player, rerollIds.Count);
+                }
+                else
+                {
+                    return MatchStepResult.Failure(state, "INVALID_DICE_COUNT", "Reroll replacement dice count must match RerollDieIds count.");
+                }
+
+                for (var i = 0; i < rerollIds.Count; i++)
+                {
+                    var idx = dice.FindIndex(d => d.DieId == rerollIds[i]);
+                    if (idx < 0)
+                    {
+                        return MatchStepResult.Failure(state, "DIE_NOT_FOUND", $"Die {rerollIds[i]} was not found for {cmd.Player}.");
+                    }
+
+                    var updatedDie = dice[idx] with { Type = replacementTypes[i] };
+                    dice[idx] = updatedDie;
+                    newDice.Add(updatedDie);
+                }
+            }
+
+            state = state.WithPlayer(player with
+            {
+                Dice = dice,
+                RerollsRemaining = player.RerollsRemaining - 1
+            });
+
+            state = AppendEvent(state, emitted, seq => new DiceRerolledEvent(
+                seq, commandSeq, state.Round, state.Phase, cmd.Player, rerollIds.ToArray(), newDice, cmd.TimestampUtc));
+        }
+
+        // Transition to ActionPhase once both players completed initial roll + reroll (or skipped)
+        if (state.P1.HasRolledThisRound && state.P1.RerollsRemaining == 0 &&
+            state.P2.HasRolledThisRound && state.P2.RerollsRemaining == 0)
+        {
+            var prev = state.Phase;
+            state = state with { Phase = GamePhase.ActionPhase };
+            state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(
+                seq, commandSeq, state.Round, GamePhase.ActionPhase, null, prev, cmd.TimestampUtc));
+            state = FireHook(state, TriggerHook.OnActionPhaseStart, commandSeq, cmd.TimestampUtc, emitted, state.ActivePlayer);
+        }
+
+        return MatchStepResult.Success(state, emitted);
+    }
+
+    private MatchStepResult ApplyUseSkill(UseSkillCommand cmd, int commandSeq, List<MatchEvent> emitted)
+    {
+        if (!ValidateActionTurn(cmd.Player, out var errCode, out var errMsg))
+        {
+            return MatchStepResult.Failure(_state, errCode!, errMsg!);
+        }
+
+        var player = _state.GetPlayer(cmd.Player);
+        var activeChar = player.Characters[player.ActiveCharacterIndex];
+        if (activeChar.IsDefeated)
+        {
+            return MatchStepResult.Failure(_state, "CHARACTER_DEFEATED", "Active character is defeated.");
+        }
+
+        if (RuleInvariants.IsCharacterFrozen(activeChar))
+        {
+            return MatchStepResult.Failure(_state, "CHARACTER_FROZEN", "Frozen characters cannot use skills.");
+        }
+
+        var spec = _ruleProvider?.GetSkill(activeChar.CardId, cmd.SkillIndex);
+        var cost = spec?.Cost ?? DiceCost.Any(cmd.SpentDieIds.Count);
+        var energyCost = spec?.EnergyCost ?? 0;
+
+        if (energyCost > 0 && activeChar.Energy < energyCost)
+        {
+            return MatchStepResult.Failure(_state, "INSUFFICIENT_ENERGY", $"Skill requires {energyCost} energy, character has {activeChar.Energy}.");
+        }
+
+        var state = _state;
+        var diceCtx = new TriggerContext
+        {
+            Hook = TriggerHook.OnBeforeDiceSpend,
+            State = state,
+            EmittedEvents = emitted,
+            CommandSeq = commandSeq,
+            TimestampUtc = cmd.TimestampUtc,
+            Player = cmd.Player
+        };
+        _triggers.Fire(diceCtx);
+        state = diceCtx.State;
+
+        var adjustedCost = ApplyDiceReduction(cost, diceCtx.DiceCostReduction);
+        if (!DicePaymentValidator.TryValidatePayment(state.GetPlayer(cmd.Player), state.RngMode, cmd.SpentDieIds, adjustedCost, out var spentDice, out errCode, out errMsg))
+        {
+            return MatchStepResult.Failure(_state, errCode!, errMsg!);
+        }
+
+        state = SpendDice(state, cmd.Player, spentDice, $"skill:{cmd.SkillIndex}", commandSeq, cmd.TimestampUtc, emitted);
+        state = FireHook(state, TriggerHook.OnBeforeSkill, commandSeq, cmd.TimestampUtc, emitted, cmd.Player);
+
+        var skillType = spec?.SkillType ?? InferSkillType(cmd.SkillIndex);
+        state = AppendEvent(state, emitted, seq => new SkillDeclaredEvent(
+            seq, commandSeq, state.Round, state.Phase, cmd.Player, player.ActiveCharacterIndex, activeChar.CardId, cmd.SkillIndex, skillType, cmd.TimestampUtc));
+
+        if (energyCost > 0)
+        {
+            state = _combat.ChangeEnergy(state, cmd.Player, player.ActiveCharacterIndex, -energyCost, "skill_cost", commandSeq, cmd.TimestampUtc, emitted);
+        }
+        else if (spec is null || spec.EnergyGain > 0)
+        {
+            var gain = spec?.EnergyGain ?? 1;
+            state = _combat.ChangeEnergy(state, cmd.Player, player.ActiveCharacterIndex, gain, "skill_gain", commandSeq, cmd.TimestampUtc, emitted);
+        }
+
+        if (spec?.Resolve is not null)
+        {
+            var execCtx = new RuleExecutionContext
+            {
+                State = state,
+                Player = cmd.Player,
+                CommandSeq = commandSeq,
+                TimestampUtc = cmd.TimestampUtc,
+                EmittedEvents = emitted,
+                Combat = _combat,
+                Triggers = _triggers,
+                SourceCardId = activeChar.CardId,
+                TargetCharacterSlotIndex = cmd.TargetCharacterSlotIndex
+            };
+            spec.Resolve(execCtx);
+            state = execCtx.State;
+        }
+
+        state = FireHook(state, TriggerHook.OnAfterSkill, commandSeq, cmd.TimestampUtc, emitted, cmd.Player);
+
+        if (state.Phase != GamePhase.Finished && state.PendingChoice is null && state.PendingDefeatSwitchPlayer is null)
+        {
+            state = PassTurnIfOpponentActive(state, cmd.Player);
+        }
+
+        return MatchStepResult.Success(state, emitted);
+    }
+
+    private MatchStepResult ApplyPlayCard(PlayCardCommand cmd, int commandSeq, List<MatchEvent> emitted)
+    {
+        if (!ValidateActionTurn(cmd.Player, out var errCode, out var errMsg))
+        {
+            return MatchStepResult.Failure(_state, errCode!, errMsg!);
+        }
+
+        var state = _state;
+        var player = state.GetPlayer(cmd.Player);
+        var handIdx = player.Hand.ToList().FindIndex(c => c.InstanceId == cmd.HandCardInstanceId);
+        if (handIdx < 0)
+        {
+            return MatchStepResult.Failure(state, "INVALID_CARD_INSTANCE", $"Card instance {cmd.HandCardInstanceId} is not in {cmd.Player}'s hand.");
+        }
+
+        var handCard = player.Hand[handIdx];
+        int cardId;
+        if (handCard.CardId.TryGetValue(out var knownId))
+        {
+            if (cmd.RevealedCardId.HasValue && cmd.RevealedCardId.Value != knownId)
+            {
+                return MatchStepResult.Failure(state, "REVEAL_CONFLICT", $"Card instance {cmd.HandCardInstanceId} is already known as {knownId}.");
+            }
+
+            cardId = knownId;
+        }
+        else if (cmd.RevealedCardId is > 0)
+        {
+            cardId = cmd.RevealedCardId.Value;
+            var handList = player.Hand.ToList();
+            handList[handIdx] = handCard with { CardId = MaybeKnown<int>.Known(cardId) };
+            state = state.WithPlayer(player with { Hand = handList });
+            state = AppendEvent(state, emitted, seq => new CardRevealedEvent(
+                seq, commandSeq, state.Round, state.Phase, cmd.Player, handCard.InstanceId, cardId, cmd.TimestampUtc));
+        }
+        else
+        {
+            return MatchStepResult.Failure(state, "CARD_ID_REQUIRED", "Playing an unknown hand card requires RevealedCardId.");
+        }
+
+        var spec = _ruleProvider?.GetActionCard(cardId);
+        if (spec is not null)
+        {
+            if (spec.CardType == ActionCardType.ArcaneLegend && !RuleInvariants.CanPlayArcaneLegend(state.GetPlayer(cmd.Player)))
+            {
+                return MatchStepResult.Failure(_state, "ARCANE_LEGEND_ALREADY_USED", $"{cmd.Player} has already played an Arcane Legend card this match.");
+            }
+
+            if (spec.CardType == ActionCardType.Food)
+            {
+                var targetSlot = cmd.TargetRefs is { Count: > 0 } ? cmd.TargetRefs[0] : state.GetPlayer(cmd.Player).ActiveCharacterIndex;
+                var targetPlayerState = state.GetPlayer(cmd.Player);
+                if (targetSlot < 0 || targetSlot >= targetPlayerState.Characters.Count)
+                {
+                    return MatchStepResult.Failure(_state, "INVALID_CHARACTER_SLOT", $"Invalid food target slot {targetSlot}.");
+                }
+
+                if (!RuleInvariants.CanPlayFood(targetPlayerState.Characters[targetSlot]))
+                {
+                    return MatchStepResult.Failure(_state, "CHARACTER_FULL", "Target character is already full this round or defeated.");
+                }
+            }
+        }
+
+        var cost = spec?.Cost ?? DiceCost.Any(cmd.SpentDieIds.Count);
+        var diceCtx = new TriggerContext
+        {
+            Hook = TriggerHook.OnBeforeDiceSpend,
+            State = state,
+            EmittedEvents = emitted,
+            CommandSeq = commandSeq,
+            TimestampUtc = cmd.TimestampUtc,
+            Player = cmd.Player
+        };
+        _triggers.Fire(diceCtx);
+        state = diceCtx.State;
+
+        var adjustedCost = ApplyDiceReduction(cost, diceCtx.DiceCostReduction);
+        if (!DicePaymentValidator.TryValidatePayment(state.GetPlayer(cmd.Player), state.RngMode, cmd.SpentDieIds, adjustedCost, out var spentDice, out errCode, out errMsg))
+        {
+            return MatchStepResult.Failure(_state, errCode!, errMsg!);
+        }
+
+        state = SpendDice(state, cmd.Player, spentDice, $"card:{cardId}", commandSeq, cmd.TimestampUtc, emitted);
+
+        // Remove card from hand (move to discard when DiscardOnPlay)
+        player = state.GetPlayer(cmd.Player);
+        var hand = player.Hand.ToList();
+        var discard = player.DiscardPile.ToList();
+        var played = hand.First(c => c.InstanceId == cmd.HandCardInstanceId);
+        hand.RemoveAll(c => c.InstanceId == cmd.HandCardInstanceId);
+        if (spec?.DiscardOnPlay ?? true)
+        {
+            discard.Add(played);
+        }
+
+        var usedArcane = player.UsedArcaneLegend || spec?.CardType == ActionCardType.ArcaneLegend;
+        state = state.WithPlayer(player with { Hand = hand, DiscardPile = discard, UsedArcaneLegend = usedArcane });
+
+        if (spec?.CardType == ActionCardType.Food)
+        {
+            var foodSlot = cmd.TargetRefs is { Count: > 0 } ? cmd.TargetRefs[0] : state.GetPlayer(cmd.Player).ActiveCharacterIndex;
+            state = RuleInvariants.MarkCharacterFull(state, cmd.Player, foodSlot);
+        }
+
+        state = FireHook(state, TriggerHook.OnBeforeCardPlay, commandSeq, cmd.TimestampUtc, emitted, cmd.Player);
+        state = AppendEvent(state, emitted, seq => new CardPlayedEvent(
+            seq, commandSeq, state.Round, state.Phase, cmd.Player, played.InstanceId, cardId, cmd.TargetRefs, cmd.TimestampUtc));
+
+        var passTurn = !(spec?.IsFastAction ?? true);
+        if (spec?.Resolve is not null)
+        {
+            var execCtx = new RuleExecutionContext
+            {
+                State = state,
+                Player = cmd.Player,
+                CommandSeq = commandSeq,
+                TimestampUtc = cmd.TimestampUtc,
+                EmittedEvents = emitted,
+                Combat = _combat,
+                Triggers = _triggers,
+                SourceCardId = cardId,
+                TargetRefs = cmd.TargetRefs ?? []
+            };
+            spec.Resolve(execCtx);
+            state = execCtx.State;
+            if (execCtx.ForceFastAction)
+            {
+                passTurn = false;
+            }
+            else if (execCtx.OverridePassTurn)
+            {
+                passTurn = true;
+            }
+        }
+
+        state = FireHook(state, TriggerHook.OnAfterCardPlay, commandSeq, cmd.TimestampUtc, emitted, cmd.Player);
+
+        if (passTurn && state.Phase != GamePhase.Finished && state.PendingChoice is null && state.PendingDefeatSwitchPlayer is null)
+        {
+            state = PassTurnIfOpponentActive(state, cmd.Player);
+        }
+
+        return MatchStepResult.Success(state, emitted);
+    }
+
+    private MatchStepResult ApplyTuneCard(TuneCardCommand cmd, int commandSeq, List<MatchEvent> emitted)
+    {
+        if (!ValidateActionTurn(cmd.Player, out var errCode, out var errMsg))
+        {
+            return MatchStepResult.Failure(_state, errCode!, errMsg!);
+        }
+
+        var state = _state;
+        var player = state.GetPlayer(cmd.Player);
+        var hand = player.Hand.ToList();
+        var handIdx = hand.FindIndex(c => c.InstanceId == cmd.HandCardInstanceId);
+        if (handIdx < 0)
+        {
+            return MatchStepResult.Failure(state, "INVALID_CARD_INSTANCE", $"Card instance {cmd.HandCardInstanceId} is not in {cmd.Player}'s hand.");
+        }
+
+        var dice = player.Dice.ToList();
+        var dieIdx = dice.FindIndex(d => d.DieId == cmd.ConvertedDieId);
+        if (dieIdx < 0)
+        {
+            return MatchStepResult.Failure(state, "DIE_NOT_FOUND", $"Die {cmd.ConvertedDieId} was not found for {cmd.Player}.");
+        }
+
+        var card = hand[handIdx];
+        int cardId;
+        if (card.CardId.TryGetValue(out var knownId))
+        {
+            cardId = knownId;
+        }
+        else if (cmd.RevealedCardId is > 0)
+        {
+            cardId = cmd.RevealedCardId.Value;
+            card = card with { CardId = MaybeKnown<int>.Known(cardId) };
+            state = AppendEvent(state, emitted, seq => new CardRevealedEvent(
+                seq, commandSeq, state.Round, state.Phase, cmd.Player, card.InstanceId, cardId, cmd.TimestampUtc));
+        }
+        else
+        {
+            cardId = 0;
+        }
+
+        var activeChar = player.Characters[player.ActiveCharacterIndex];
+        var targetElement = _ruleProvider?.GetCharacterElement(activeChar.CardId);
+        var toType = targetElement.HasValue ? DicePaymentValidator.ToDiceType(targetElement.Value) : DiceType.Omni;
+        var fromType = dice[dieIdx].Type;
+
+        hand.RemoveAt(handIdx);
+        var discard = player.DiscardPile.ToList();
+        discard.Add(card);
+        dice[dieIdx] = dice[dieIdx] with { Type = toType };
+
+        state = state.WithPlayer(player with { Hand = hand, DiscardPile = discard, Dice = dice });
+        state = AppendEvent(state, emitted, seq => new CardDiscardedEvent(
+            seq, commandSeq, state.Round, state.Phase, cmd.Player, card.InstanceId, card.CardId, "tune", cmd.TimestampUtc));
+        state = AppendEvent(state, emitted, seq => new CardTunedEvent(
+            seq, commandSeq, state.Round, state.Phase, cmd.Player, card.InstanceId, cardId, cmd.ConvertedDieId, fromType, toType, cmd.TimestampUtc));
+
+        // Tuning is always a Fast Action: turn does not pass.
+        return MatchStepResult.Success(state, emitted);
+    }
+
+    private MatchStepResult ApplySwitchCharacter(SwitchCharacterCommand cmd, int commandSeq, List<MatchEvent> emitted)
+    {
+        if (!ValidateActionTurn(cmd.Player, out var errCode, out var errMsg))
+        {
+            return MatchStepResult.Failure(_state, errCode!, errMsg!);
+        }
+
+        var state = _state;
+        var player = state.GetPlayer(cmd.Player);
+        if (cmd.TargetCharacterSlotIndex < 0 || cmd.TargetCharacterSlotIndex >= player.Characters.Count)
+        {
+            return MatchStepResult.Failure(state, "INVALID_CHARACTER_SLOT", $"Character slot {cmd.TargetCharacterSlotIndex} is out of range.");
+        }
+
+        if (cmd.TargetCharacterSlotIndex == player.ActiveCharacterIndex)
+        {
+            return MatchStepResult.Failure(state, "ALREADY_ACTIVE", "Target character is already active.");
+        }
+
+        var targetChar = player.Characters[cmd.TargetCharacterSlotIndex];
+        if (targetChar.IsDefeated)
+        {
+            return MatchStepResult.Failure(state, "CHARACTER_DEFEATED", "Cannot switch to a defeated character.");
+        }
+
+        var switchCtx = new TriggerContext
+        {
+            Hook = TriggerHook.OnBeforeSwitch,
+            State = state,
+            EmittedEvents = emitted,
+            CommandSeq = commandSeq,
+            TimestampUtc = cmd.TimestampUtc,
+            Player = cmd.Player,
+            TargetCharacterSlotIndex = cmd.TargetCharacterSlotIndex
+        };
+        _triggers.Fire(switchCtx);
+        state = switchCtx.State;
+
+        var cost = ApplyDiceReduction(DiceCost.Any(1), switchCtx.DiceCostReduction);
+        if (!DicePaymentValidator.TryValidatePayment(state.GetPlayer(cmd.Player), state.RngMode, cmd.SpentDieIds, cost, out var spentDice, out errCode, out errMsg))
+        {
+            return MatchStepResult.Failure(_state, errCode!, errMsg!);
+        }
+
+        if (spentDice.Count > 0)
+        {
+            state = SpendDice(state, cmd.Player, spentDice, "switch", commandSeq, cmd.TimestampUtc, emitted);
+        }
+
+        player = state.GetPlayer(cmd.Player);
+        var fromSlot = player.ActiveCharacterIndex;
+        state = state.WithPlayer(player with { ActiveCharacterIndex = cmd.TargetCharacterSlotIndex });
+
+        state = AppendEvent(state, emitted, seq => new CharacterSwitchedEvent(
+            seq, commandSeq, state.Round, state.Phase, cmd.Player, fromSlot, cmd.TargetCharacterSlotIndex, targetChar.CardId, switchCtx.IsFastAction, cmd.TimestampUtc));
+
+        state = FireHook(state, TriggerHook.OnAfterSwitch, commandSeq, cmd.TimestampUtc, emitted, cmd.Player);
+
+        if (!switchCtx.IsFastAction && state.Phase != GamePhase.Finished)
+        {
+            state = PassTurnIfOpponentActive(state, cmd.Player);
+        }
+
+        return MatchStepResult.Success(state, emitted);
+    }
+
+    private MatchStepResult ApplySelectNextActiveAfterDefeat(SelectNextActiveAfterDefeatCommand cmd, int commandSeq, List<MatchEvent> emitted)
+    {
+        if (_state.PendingDefeatSwitchPlayer != cmd.Player)
+        {
+            return MatchStepResult.Failure(_state, "NO_DEFEAT_SWITCH_PENDING", $"{cmd.Player} does not have a pending post-defeat character switch.");
+        }
+
+        var player = _state.GetPlayer(cmd.Player);
+        if (cmd.CharacterSlotIndex < 0 || cmd.CharacterSlotIndex >= player.Characters.Count)
+        {
+            return MatchStepResult.Failure(_state, "INVALID_CHARACTER_SLOT", $"Character slot {cmd.CharacterSlotIndex} is out of range.");
+        }
+
+        var target = player.Characters[cmd.CharacterSlotIndex];
+        if (target.IsDefeated)
+        {
+            return MatchStepResult.Failure(_state, "CHARACTER_DEFEATED", "Replacement character must be alive.");
+        }
+
+        var state = _state with { PendingDefeatSwitchPlayer = null };
+        state = state.WithPlayer(player with { ActiveCharacterIndex = cmd.CharacterSlotIndex });
+
+        state = AppendEvent(state, emitted, seq => new CharacterSelectedEvent(
+            seq, commandSeq, state.Round, state.Phase, cmd.Player, cmd.CharacterSlotIndex, target.CardId, "after_defeat", cmd.TimestampUtc));
+
+        return MatchStepResult.Success(state, emitted);
+    }
+
+    private MatchStepResult ApplySubmitChoice(SubmitChoiceCommand cmd, int commandSeq, List<MatchEvent> emitted)
+    {
+        var pending = _state.PendingChoice;
+        if (pending is null)
+        {
+            return MatchStepResult.Failure(_state, "NO_PENDING_CHOICE", "There is no active pending choice.");
+        }
+
+        if (pending.Player != cmd.Player)
+        {
+            return MatchStepResult.Failure(_state, "NOT_CHOICE_OWNER", $"Pending choice belongs to {pending.Player}, not {cmd.Player}.");
+        }
+
+        if (!string.Equals(pending.ChoiceId, cmd.ChoiceId, StringComparison.Ordinal))
+        {
+            return MatchStepResult.Failure(_state, "INVALID_CHOICE_ID", $"Expected choiceId '{pending.ChoiceId}', received '{cmd.ChoiceId}'.");
+        }
+
+        var selected = cmd.SelectedOptionIds ?? [];
+        if (selected.Count < pending.MinSelections || selected.Count > pending.MaxSelections)
+        {
+            return MatchStepResult.Failure(_state, "INVALID_CHOICE_COUNT", $"Expected between {pending.MinSelections} and {pending.MaxSelections} selections.");
+        }
+
+        if (pending.OptionIds.Count > 0 && selected.Any(id => !pending.OptionIds.Contains(id)))
+        {
+            return MatchStepResult.Failure(_state, "INVALID_CHOICE_OPTION", "One or more selected option IDs are not valid options.");
+        }
+
+        var state = _state with { PendingChoice = null };
+        state = AppendEvent(state, emitted, seq => new ChoiceSubmittedEvent(
+            seq, commandSeq, state.Round, state.Phase, cmd.Player, pending.ChoiceId, selected.ToArray(), cmd.TimestampUtc));
+
+        if (_ruleProvider is not null)
+        {
+            var execCtx = new RuleExecutionContext
+            {
+                State = state,
+                Player = cmd.Player,
+                CommandSeq = commandSeq,
+                TimestampUtc = cmd.TimestampUtc,
+                EmittedEvents = emitted,
+                Combat = _combat,
+                Triggers = _triggers
+            };
+            _ruleProvider.ResolveChoice(execCtx, pending, selected);
+            state = execCtx.State;
+        }
+
+        return MatchStepResult.Success(state, emitted);
+    }
+
+    private MatchStepResult ApplyDeclareEndRound(DeclareEndRoundCommand cmd, int commandSeq, List<MatchEvent> emitted)
+    {
+        if (!ValidateActionTurn(cmd.Player, out var errCode, out var errMsg))
+        {
+            return MatchStepResult.Failure(_state, errCode!, errMsg!);
+        }
+
+        var state = _state;
+        var player = state.GetPlayer(cmd.Player);
+        var becameFirst = state.FirstPlayerNextRound is null;
+        if (becameFirst)
+        {
+            state = state with { FirstPlayerNextRound = cmd.Player };
+        }
+
+        state = state.WithPlayer(player with { HasDeclaredRoundEnd = true });
+        state = AppendEvent(state, emitted, seq => new RoundEndDeclaredEvent(
+            seq, commandSeq, state.Round, state.Phase, cmd.Player, becameFirst, cmd.TimestampUtc));
+
+        if (!state.GetPlayer(cmd.Player.Opponent()).HasDeclaredRoundEnd)
+        {
+            state = state with { ActivePlayer = cmd.Player.Opponent() };
+            return MatchStepResult.Success(state, emitted);
+        }
+
+        // Both players ended the round -> EndPhase resolution
+        var prevPhase = state.Phase;
+        state = state with { Phase = GamePhase.EndPhase };
+        state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(
+            seq, commandSeq, state.Round, GamePhase.EndPhase, null, prevPhase, cmd.TimestampUtc));
+
+        var firstOrder = state.FirstPlayerNextRound ?? PlayerId.P1;
+        state = FireHook(state, TriggerHook.OnEndPhase, commandSeq, cmd.TimestampUtc, emitted, firstOrder);
+
+        // Execute summons in slot order (first player next round, then opponent)
+        state = ExecuteSummonsEndPhase(state, firstOrder, commandSeq, cmd.TimestampUtc, emitted);
+        if (state.Phase == GamePhase.Finished)
+        {
+            return MatchStepResult.Success(state, emitted);
+        }
+
+        state = ExecuteSummonsEndPhase(state, firstOrder.Opponent(), commandSeq, cmd.TimestampUtc, emitted);
+        if (state.Phase == GamePhase.Finished)
+        {
+            return MatchStepResult.Success(state, emitted);
+        }
+
+        // Tick DurationRounds statuses (incl. removing frozen) and reset Fullness
+        state = TickEndPhaseStatuses(state, PlayerId.P1, commandSeq, cmd.TimestampUtc, emitted);
+        state = TickEndPhaseStatuses(state, PlayerId.P2, commandSeq, cmd.TimestampUtc, emitted);
+        state = RuleInvariants.ResetAllFullness(state);
+
+        // Enforce MaxRounds = 15
+        if (state.Round >= GameConstants.MaxRounds)
+        {
+            var endPrev = state.Phase;
+            state = state with
+            {
+                Phase = GamePhase.Finished,
+                Winner = null,
+                EndReason = "max_rounds"
+            };
+            state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(seq, commandSeq, state.Round, GamePhase.Finished, null, endPrev, cmd.TimestampUtc));
+            state = AppendEvent(state, emitted, seq => new MatchEndedEvent(seq, commandSeq, state.Round, GamePhase.Finished, null, null, "max_rounds", cmd.TimestampUtc));
+            return MatchStepResult.Success(state, emitted);
+        }
+
+        // Start next round
+        var nextRound = state.Round + 1;
+        state = state with
+        {
+            Round = nextRound,
+            Phase = GamePhase.RollPhase,
+            ActivePlayer = firstOrder,
+            FirstPlayerNextRound = null
+        };
+
+        state = state.WithPlayer(state.P1 with
+        {
+            HasDeclaredRoundEnd = false,
+            HasRolledThisRound = false,
+            RerollsRemaining = GameConstants.DefaultRerollsPerRollPhase,
+            Dice = []
+        });
+        state = state.WithPlayer(state.P2 with
+        {
+            HasDeclaredRoundEnd = false,
+            HasRolledThisRound = false,
+            RerollsRemaining = GameConstants.DefaultRerollsPerRollPhase,
+            Dice = []
+        });
+
+        state = DrawCards(state, firstOrder, GameConstants.EndRoundDrawCount, commandSeq, cmd.TimestampUtc, emitted);
+        state = DrawCards(state, firstOrder.Opponent(), GameConstants.EndRoundDrawCount, commandSeq, cmd.TimestampUtc, emitted);
+
+        state = AppendEvent(state, emitted, seq => new RoundStartedEvent(seq, commandSeq, nextRound, GamePhase.RollPhase, null, firstOrder, cmd.TimestampUtc));
+        state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(seq, commandSeq, nextRound, GamePhase.RollPhase, null, GamePhase.EndPhase, cmd.TimestampUtc));
+        state = FireHook(state, TriggerHook.OnRoundStart, commandSeq, cmd.TimestampUtc, emitted, firstOrder);
+
+        return MatchStepResult.Success(state, emitted);
+    }
+
+    private GameState ExecuteSummonsEndPhase(
+        GameState state,
+        PlayerId owner,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted
+    )
+    {
+        var snapshot = state.GetPlayer(owner).Summons.ToArray();
+        foreach (var summon in snapshot)
+        {
+            if (state.Phase == GamePhase.Finished)
+            {
+                break;
+            }
+
+            if (string.Equals(summon.SummonKey, CoreStatusKeys.BurningFlame, StringComparison.Ordinal))
+            {
+                var opponent = owner.Opponent();
+                var oppActive = state.GetPlayer(opponent).ActiveCharacterIndex;
+                state = _combat.DealDamage(
+                    state,
+                    new DamageRequest(owner, opponent, oppActive, ElementType.Pyro, 1, IsPiercing: false, SourceCardId: summon.SourceCardId),
+                    _triggers,
+                    commandSeq,
+                    timestampUtc,
+                    emitted
+                );
+            }
+
+            // Decrement Usage counter and remove when depleted
+            var player = state.GetPlayer(owner);
+            var summons = player.Summons.ToList();
+            var idx = summons.FindIndex(s => s.InstanceId == summon.InstanceId);
+            if (idx < 0)
+            {
+                continue;
+            }
+
+            var current = summons[idx];
+            var nextCounter = RuleInvariants.DecrementCounter(current.Counter, CounterKind.Usage, 1);
+            if (nextCounter is null && current.Counter?.Kind == CounterKind.Usage)
+            {
+                summons.RemoveAt(idx);
+                state = state.WithPlayer(player with { Summons = summons });
+                state = AppendEvent(state, emitted, seq => new SummonChangedEvent(
+                    seq, commandSeq, state.Round, state.Phase, owner, "removed", current, timestampUtc));
+            }
+            else if (nextCounter != current.Counter)
+            {
+                var updated = current with { Counter = nextCounter };
+                summons[idx] = updated;
+                state = state.WithPlayer(player with { Summons = summons });
+                state = AppendEvent(state, emitted, seq => new SummonChangedEvent(
+                    seq, commandSeq, state.Round, state.Phase, owner, "updated", updated, timestampUtc));
+            }
+        }
+
+        return state;
+    }
+
+    private static GameState TickEndPhaseStatuses(
+        GameState state,
+        PlayerId playerId,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted
+    )
+    {
+        var player = state.GetPlayer(playerId);
+        var characters = player.Characters.ToList();
+
+        for (var i = 0; i < characters.Count; i++)
+        {
+            var ch = characters[i];
+            var remaining = new List<StatusInstance>();
+            foreach (var status in ch.EffectiveStatuses)
+            {
+                if (status.Counter?.Kind == CounterKind.DurationRounds)
+                {
+                    var next = RuleInvariants.DecrementCounter(status.Counter, CounterKind.DurationRounds, 1);
+                    if (next is null)
+                    {
+                        state = AppendEvent(state, emitted, seq => new StatusChangedEvent(
+                            seq, commandSeq, state.Round, state.Phase, playerId, "removed", status, i, timestampUtc));
+                        continue;
+                    }
+
+                    var updated = status with { Counter = next };
+                    remaining.Add(updated);
+                    state = AppendEvent(state, emitted, seq => new StatusChangedEvent(
+                        seq, commandSeq, state.Round, state.Phase, playerId, "updated", updated, i, timestampUtc));
+                }
+                else
+                {
+                    remaining.Add(status);
+                }
+            }
+
+            characters[i] = ch with { Statuses = remaining };
+        }
+
+        var teamRemaining = new List<StatusInstance>();
+        foreach (var status in player.TeamStatuses)
+        {
+            if (status.Counter?.Kind == CounterKind.DurationRounds)
+            {
+                var next = RuleInvariants.DecrementCounter(status.Counter, CounterKind.DurationRounds, 1);
+                if (next is null)
+                {
+                    state = AppendEvent(state, emitted, seq => new StatusChangedEvent(
+                        seq, commandSeq, state.Round, state.Phase, playerId, "removed", status, null, timestampUtc));
+                    continue;
+                }
+
+                var updated = status with { Counter = next };
+                teamRemaining.Add(updated);
+                state = AppendEvent(state, emitted, seq => new StatusChangedEvent(
+                    seq, commandSeq, state.Round, state.Phase, playerId, "updated", updated, null, timestampUtc));
+            }
+            else
+            {
+                teamRemaining.Add(status);
+            }
+        }
+
+        return state.WithPlayer(state.GetPlayer(playerId) with { Characters = characters, TeamStatuses = teamRemaining });
     }
 
     private MatchStepResult ApplyRevealHiddenCard(RevealHiddenCardCommand cmd, int commandSeq, List<MatchEvent> emitted)
@@ -462,20 +1190,8 @@ public sealed class MatchEngine
         var state = _state.WithPlayer(updatedPlayer);
         if (changed)
         {
-            state = AppendEvent(
-                state,
-                emitted,
-                seq => new CardRevealedEvent(
-                    seq,
-                    commandSeq,
-                    state.Round,
-                    state.Phase,
-                    cmd.Player,
-                    cmd.CardInstanceId,
-                    cmd.CardId,
-                    TimestampUtc: cmd.TimestampUtc
-                )
-            );
+            state = AppendEvent(state, emitted, seq => new CardRevealedEvent(
+                seq, commandSeq, state.Round, state.Phase, cmd.Player, cmd.CardInstanceId, cmd.CardId, cmd.TimestampUtc));
         }
 
         return MatchStepResult.Success(state, emitted);
@@ -512,20 +1228,8 @@ public sealed class MatchEngine
         {
             dice[index] = existing with { Type = cmd.ActualType };
             state = state.WithPlayer(player with { Dice = dice });
-            state = AppendEvent(
-                state,
-                emitted,
-                seq => new DieRevealedEvent(
-                    seq,
-                    commandSeq,
-                    state.Round,
-                    state.Phase,
-                    cmd.Player,
-                    cmd.DieId,
-                    cmd.ActualType,
-                    TimestampUtc: cmd.TimestampUtc
-                )
-            );
+            state = AppendEvent(state, emitted, seq => new DieRevealedEvent(
+                seq, commandSeq, state.Round, state.Phase, cmd.Player, cmd.DieId, cmd.ActualType, cmd.TimestampUtc));
         }
 
         return MatchStepResult.Success(state, emitted);
@@ -599,53 +1303,115 @@ public sealed class MatchEngine
         {
             Phase = GamePhase.Finished,
             Winner = winner,
-            EndReason = "concede"
+            EndReason = "concede",
+            PendingChoice = null,
+            PendingDefeatSwitchPlayer = null
         };
 
-        state = AppendEvent(
-            state,
-            emitted,
-            seq => new PhaseChangedEvent(
-                seq,
-                commandSeq,
-                state.Round,
-                GamePhase.Finished,
-                cmd.Player,
-                PreviousPhase: previousPhase,
-                TimestampUtc: cmd.TimestampUtc
-            )
-        );
-
-        state = AppendEvent(
-            state,
-            emitted,
-            seq => new MatchEndedEvent(
-                seq,
-                commandSeq,
-                state.Round,
-                GamePhase.Finished,
-                cmd.Player,
-                Winner: winner,
-                Reason: "concede",
-                TimestampUtc: cmd.TimestampUtc
-            )
-        );
+        state = AppendEvent(state, emitted, seq => new PhaseChangedEvent(seq, commandSeq, state.Round, GamePhase.Finished, cmd.Player, previousPhase, cmd.TimestampUtc));
+        state = AppendEvent(state, emitted, seq => new MatchEndedEvent(seq, commandSeq, state.Round, GamePhase.Finished, cmd.Player, winner, "concede", cmd.TimestampUtc));
 
         return MatchStepResult.Success(state, emitted);
     }
 
-    private MatchStepResult RejectDeferredCommand(string errorCode, string message, GamePhase expectedPhase)
+    private bool ValidateActionTurn(PlayerId player, out string? errorCode, out string? errorMessage)
     {
-        if (_state.Phase != expectedPhase)
+        if (_state.Phase != GamePhase.ActionPhase)
         {
-            return MatchStepResult.Failure(
-                _state,
-                "INVALID_PHASE",
-                $"Command requires phase '{expectedPhase}', but match is in '{_state.Phase}'."
-            );
+            errorCode = "INVALID_PHASE";
+            errorMessage = $"Action requires phase '{GamePhase.ActionPhase}', but match is in '{_state.Phase}'.";
+            return false;
         }
 
-        return MatchStepResult.Failure(_state, errorCode, message);
+        if (_state.ActivePlayer != player)
+        {
+            errorCode = "NOT_YOUR_TURN";
+            errorMessage = $"It is {_state.ActivePlayer}'s turn, not {player}'s.";
+            return false;
+        }
+
+        if (_state.GetPlayer(player).HasDeclaredRoundEnd)
+        {
+            errorCode = "ROUND_ALREADY_ENDED";
+            errorMessage = $"{player} has already declared end of round.";
+            return false;
+        }
+
+        errorCode = null;
+        errorMessage = null;
+        return true;
+    }
+
+    private static DiceCost ApplyDiceReduction(DiceCost cost, int reduction)
+    {
+        if (reduction <= 0)
+        {
+            return cost;
+        }
+
+        var remainingReduction = reduction;
+        var unaligned = Math.Max(0, cost.Unaligned - remainingReduction);
+        remainingReduction -= cost.Unaligned - unaligned;
+        var same = Math.Max(0, cost.SameElement - remainingReduction);
+        remainingReduction -= cost.SameElement - same;
+        var matching = Math.Max(0, cost.MatchingElement - remainingReduction);
+        return cost with { Unaligned = unaligned, SameElement = same, MatchingElement = matching };
+    }
+
+    private static GameState SpendDice(
+        GameState state,
+        PlayerId playerId,
+        List<DieInstance> spentDice,
+        string reason,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted
+    )
+    {
+        var spentIds = spentDice.Select(d => d.DieId).ToHashSet();
+        var player = state.GetPlayer(playerId);
+        var remaining = player.Dice.Where(d => !spentIds.Contains(d.DieId)).ToArray();
+        state = state.WithPlayer(player with { Dice = remaining });
+        return AppendEvent(state, emitted, seq => new DiceSpentEvent(
+            seq, commandSeq, state.Round, state.Phase, playerId, spentDice, reason, timestampUtc));
+    }
+
+    private static GameState PassTurnIfOpponentActive(GameState state, PlayerId currentPlayer)
+    {
+        var opponent = currentPlayer.Opponent();
+        return state.GetPlayer(opponent).HasDeclaredRoundEnd
+            ? state
+            : state with { ActivePlayer = opponent };
+    }
+
+    private static SkillType InferSkillType(int skillIndex) => skillIndex switch
+    {
+        0 => SkillType.NormalAttack,
+        1 => SkillType.ElementalSkill,
+        2 => SkillType.ElementalBurst,
+        _ => SkillType.Passive
+    };
+
+    private GameState FireHook(
+        GameState state,
+        TriggerHook hook,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted,
+        PlayerId? player
+    )
+    {
+        var ctx = new TriggerContext
+        {
+            Hook = hook,
+            State = state,
+            EmittedEvents = emitted,
+            CommandSeq = commandSeq,
+            TimestampUtc = timestampUtc,
+            Player = player
+        };
+        _triggers.Fire(ctx);
+        return ctx.State;
     }
 
     private static PlayerState CreateInitialPlayer(
@@ -709,20 +1475,18 @@ public sealed class MatchEngine
         IReadOnlyList<int>? explicitCardIds = null
     )
     {
-        var player = state.GetPlayer(playerId);
-        var deck = player.Deck.ToList();
-        var hand = player.Hand.ToList();
-        var discard = player.DiscardPile.ToList();
-
         for (var i = 0; i < count; i++)
         {
-            if (deck.Count == 0)
+            var player = state.GetPlayer(playerId);
+            if (player.Deck.Count == 0)
             {
                 break;
             }
 
+            var deck = player.Deck.ToList();
             var drawn = deck[0];
             deck.RemoveAt(0);
+            state = state.WithPlayer(player with { Deck = deck });
 
             if (explicitCardIds is not null)
             {
@@ -737,39 +1501,10 @@ public sealed class MatchEngine
                 }
             }
 
-            var burned = hand.Count >= GameConstants.MaxHandSize;
-            if (burned)
-            {
-                discard.Add(drawn);
-            }
-            else
-            {
-                hand.Add(drawn);
-            }
-
-            state = AppendEvent(
-                state,
-                emitted,
-                seq => new CardDrawnEvent(
-                    seq,
-                    commandSeq,
-                    state.Round,
-                    state.Phase,
-                    playerId,
-                    drawn.InstanceId,
-                    drawn.CardId,
-                    OverdrawnBurned: burned,
-                    TimestampUtc: timestampUtc
-                )
-            );
+            state = RuleInvariants.AddCardToHand(state, playerId, drawn, commandSeq, timestampUtc, emitted, out _);
         }
 
-        return state.WithPlayer(player with
-        {
-            Deck = deck,
-            Hand = hand,
-            DiscardPile = discard
-        });
+        return state;
     }
 
     private static bool TryRevealInZone(

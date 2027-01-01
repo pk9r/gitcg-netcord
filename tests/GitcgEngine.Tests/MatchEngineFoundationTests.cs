@@ -156,7 +156,7 @@ public sealed class MatchEngineFoundationTests
     }
 
     [Fact]
-    public void DeferredPhase2Command_ReturnsStructuredErrorWithoutMutation()
+    public void RollPhaseCommand_InvalidDieCount_ReturnsStructuredErrorWithoutMutation()
     {
         var engine = new MatchEngine();
         Assert.True(engine.Apply(new StartMatchCommand("6.x", RngMode.Simulated, Deck1, Deck2, Seed: 5UL)).Succeeded);
@@ -168,7 +168,7 @@ public sealed class MatchEngineFoundationTests
         var eventCountBefore = engine.Events.Count;
         var diceResult = engine.Apply(new SubmitDiceRollCommand(PlayerId.P1, [DiceType.Pyro]));
         Assert.False(diceResult.Succeeded);
-        Assert.Equal("NOT_IMPLEMENTED_PHASE", diceResult.ErrorCode);
+        Assert.Equal("INVALID_DICE_COUNT", diceResult.ErrorCode);
         Assert.Equal(eventCountBefore, engine.Events.Count);
 
         var skillWrongPhase = engine.Apply(new UseSkillCommand(PlayerId.P1, 0, []));

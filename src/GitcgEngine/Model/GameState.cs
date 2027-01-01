@@ -141,7 +141,8 @@ public sealed record PlayerState(
     bool HasSelectedStartingCharacter = false,
     bool HasDeclaredRoundEnd = false,
     bool UsedArcaneLegend = false,
-    int RerollsRemaining = GameConstants.DefaultRerollsPerRollPhase
+    int RerollsRemaining = GameConstants.DefaultRerollsPerRollPhase,
+    bool HasRolledThisRound = false
 );
 
 public sealed record GameState(
@@ -155,6 +156,7 @@ public sealed record GameState(
     PlayerState P1,
     PlayerState P2,
     PendingChoice? PendingChoice = null,
+    PlayerId? PendingDefeatSwitchPlayer = null,
     PlayerId? Winner = null,
     string? EndReason = null,
     int NextInstanceId = 1,
