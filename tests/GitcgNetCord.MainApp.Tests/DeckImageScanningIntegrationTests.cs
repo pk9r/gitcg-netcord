@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using GitcgNetCord.MainApp.Commands.ContextMenus;
 using GitcgNetCord.MainApp.GatewayHandlers;
 using GitcgNetCord.MainApp.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure.DeckScanning;
@@ -11,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetCord;
 using NetCord.Rest;
+using NetCord.Services.ApplicationCommands;
 using SkiaSharp;
 using Xunit;
 
@@ -19,6 +21,33 @@ namespace GitcgNetCord.MainApp.Tests;
 public sealed class DeckImageScanningIntegrationTests
 {
     private const string SampleSharingCode = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+
+    [Fact]
+    public void ScanDeckImageMessageCommand_BindsTargetMessageAfterContext_ForNetCordDI()
+    {
+        // Regression test for #113: NetCord resolves parameters before ApplicationCommandContext from DI,
+        // and treats parameters after ApplicationCommandContext as command parameters (RestMessage target).
+        var method = typeof(ScanDeckImageMessageCommand).GetMethod(nameof(ScanDeckImageMessageCommand.ExecuteAsync));
+        Assert.NotNull(method);
+
+        var parameters = method!.GetParameters();
+        var contextIndex = Array.FindIndex(parameters, p => p.ParameterType == typeof(ApplicationCommandContext));
+        Assert.True(contextIndex >= 0, "Expected ApplicationCommandContext parameter.");
+
+        var diParameters = parameters.Take(contextIndex).ToArray();
+        var commandParameters = parameters.Skip(contextIndex + 1).ToArray();
+
+        Assert.DoesNotContain(diParameters, p => p.ParameterType == typeof(RestMessage));
+        var targetParam = Assert.Single(commandParameters);
+        Assert.Equal(typeof(RestMessage), targetParam.ParameterType);
+
+        // Verify NetCord's ApplicationCommandService accepts the handler signature cleanly.
+        var commandService = new ApplicationCommandService<ApplicationCommandContext>();
+        commandService.AddMessageCommand(new MessageCommandBuilder(
+            ScanDeckImageMessageCommand.CommandName,
+            ScanDeckImageMessageCommand.ExecuteAsync
+        ));
+    }
 
     [Fact]
     public void CardCodeGatewayHandler_TextCodeTakesPrecedenceOverImageScan()

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.1.1] - 2027-01-01
+
+*(`GitcgNetCord.MatchTracker` remains on **`tracker-v2.0.0`** and `GitcgNetCord.InternalApi` remains on **`internal-api-v1.0.0`**. No new EF Core migrations since `20261213024615_MigrateTrackedMatchesIdToUuidv7`.)*
+
+### Fixed
+
+- **`Scan Deck Image` Message Context Menu Parameter Binding (`#113`, PR #114)**:
+  - Moved `RestMessage targetMessage` after `ApplicationCommandContext context` in `ScanDeckImageMessageCommand.ExecuteAsync` so NetCord Minimal APIs bind the message target as a command parameter instead of attempting DI resolution (`System.InvalidOperationException: No service for type 'NetCord.Rest.RestMessage' has been registered.`).
+  - Added regression test `ScanDeckImageMessageCommand_BindsTargetMessageAfterContext_ForNetCordDI` in `tests/GitcgNetCord.MainApp.Tests/DeckImageScanningIntegrationTests.cs`.
+
 ## [4.1.0] - 2026-12-31
 
 *(`GitcgNetCord.MatchTracker` remains on **`tracker-v2.0.0`** and `GitcgNetCord.InternalApi` remains on **`internal-api-v1.0.0`**. No new EF Core migrations since `20261213024615_MigrateTrackedMatchesIdToUuidv7`.)*
