@@ -13,17 +13,19 @@ public sealed class VirtualCardVisualsTests
         var loc = new MatchRecorderLocalization(registry);
 
         // Seed parent icons simulating HoYoLAB warmup
-        var parentIds = VirtualCardVisuals.ByVirtualCardId.Values.Select(v => v.ParentCardId).Distinct().ToArray();
+        var parentIds = VirtualCardVisuals.ByCardId.Values.Select(v => v.ParentCardId).Distinct().ToArray();
         foreach (var pid in parentIds)
         {
             loc.SeedIconForTest(pid, $"https://example.invalid/card/{pid}.png");
         }
 
-        Assert.Equal(17, VirtualCardVisuals.ByVirtualCardId.Count);
-        for (var id = 900001; id <= 900017; id++)
+        Assert.Equal(17, VirtualCardVisuals.ByCardId.Count);
+        foreach (var id in VirtualCardVisuals.ByCardId.Keys)
         {
+            Assert.NotInRange(id, 900000, 900099);
             var visual = loc.ResolveCardVisual(id);
             Assert.True(visual.IsToken);
+            Assert.Equal(id, visual.CardId);
             Assert.NotNull(visual.ImageUrl);
             Assert.NotNull(visual.FallbackImageUrl);
             Assert.Equal(visual.ImageUrl ?? visual.FallbackImageUrl, loc.GetCardImageUrl(id));
@@ -31,11 +33,12 @@ public sealed class VirtualCardVisualsTests
 
         // Silver Capybara uses official Wiki art primary + Master Adventurer fallback + Official HoYo ID 116149
         var capy = loc.ResolveCardVisual(MvpCurrentPack.SilverCapybaraCardId);
-        Assert.Equal(116149, capy.OfficialCardId);
+        Assert.Equal(116149, MvpCurrentPack.SilverCapybaraCardId);
+        Assert.Equal(116149, capy.CardId);
         Assert.Contains("Silver_Capybara_Event_Card.png", capy.ImageUrl);
         Assert.Equal("https://example.invalid/card/216141.png", capy.FallbackImageUrl);
 
-        // Once a future static asset mirror caches OfficialCardId (116149), it automatically overrides the Wiki URL
+        // Once a future static asset mirror caches 116149 directly, it automatically overrides the Wiki URL
         loc.SeedIconForTest(116149, "https://mirror.invalid/116149.png");
         var mirrored = loc.ResolveCardVisual(MvpCurrentPack.SilverCapybaraCardId);
         Assert.Equal("https://mirror.invalid/116149.png", mirrored.ImageUrl);

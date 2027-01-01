@@ -16,24 +16,24 @@ public static class MvpCurrentPack
 {
     public const string Version = "current";
 
-    // Virtual / generated card IDs (never collide with HoYoLAB item_ids; excluded from registry.Actions count)
-    public const int AedonCardId = 900001;
-    public const int MoondriftHarmonyCardId = 900002;
-    public const int UnderseaTreasureCardId = 900003;
-    public const int LumiImpressiveStrikeCardId = 900004;
-    public const int LumiSuperDuperStrikeCardId = 900005;
-    public const int FlamestriderFullThrottleCardId = 900006;
-    public const int FlamestriderSoaringAscentCardId = 900007;
-    public const int FlamestriderBlazingTrailCardId = 900008;
-    public const int LavaBlessingTurnfireCardId = 900009;
-    public const int LavaBlessingRemeltingCardId = 900010;
-    public const int OverloadedPursuingFireCardId = 900011;
-    public const int OverloadedThunderstrikeCardId = 900012;
-    public const int Countdown2CardId = 900013;
-    public const int Countdown1CardId = 900014;
-    public const int SilverCapybaraCardId = 900015;
-    public const int FriendlyCompanionCardId = 900016;
-    public const int FierceCompanionCardId = 900017;
+    // Generated / token card IDs matching official HoYo internal IDs (Moondrift Harmony uses piovium ID 211; excluded from registry.Actions count)
+    public const int AedonCardId = 116121;
+    public const int MoondriftHarmonyCardId = 211;
+    public const int UnderseaTreasureCardId = 303230;
+    public const int LumiImpressiveStrikeCardId = 116143;
+    public const int LumiSuperDuperStrikeCardId = 116144;
+    public const int FlamestriderFullThrottleCardId = 113156;
+    public const int FlamestriderSoaringAscentCardId = 113154;
+    public const int FlamestriderBlazingTrailCardId = 113155;
+    public const int LavaBlessingTurnfireCardId = 303071;
+    public const int LavaBlessingRemeltingCardId = 303072;
+    public const int OverloadedPursuingFireCardId = 303121;
+    public const int OverloadedThunderstrikeCardId = 303122;
+    public const int Countdown2CardId = 332033;
+    public const int Countdown1CardId = 332034;
+    public const int SilverCapybaraCardId = 116149;
+    public const int FriendlyCompanionCardId = 116146;
+    public const int FierceCompanionCardId = 116147;
 
     // Team & character statuses
     public const string LeaveItToMeStatus = "leave_it_to_me";
@@ -385,7 +385,7 @@ public static class MvpCurrentPack
         r.RegisterTechniqueHandler(313001, DiceCost.Any(2), (ctx, _) =>
             ctx.DealDamageToOpponentActive(ElementType.Physical, 2, sourceCardId: 313001));
 
-        // 900006 - Flamestrider: Full Throttle -> cost 2 Void, consume 1 Nightsoul, prepare 2 Omni Dice; draw 4 at 0 usage
+        // 113156 - Flamestrider: Full Throttle -> cost 2 Void, consume 1 Nightsoul, prepare 2 Omni Dice; draw 4 at 0 usage
         r.RegisterTechniqueHandler(FlamestriderFullThrottleCardId, DiceCost.Any(2), (ctx, slot) =>
         {
             ConsumeNightsoulPoint(ctx, ctx.Player, slot);
@@ -394,7 +394,7 @@ public static class MvpCurrentPack
         r.RegisterTechniqueDepletedHandler(FlamestriderFullThrottleCardId, (ctx, _) =>
             ctx.DrawCards(4));
 
-        // 900007 - Flamestrider: Soaring Ascent -> cost 1 Void, requires Nightsoul, consume 1 Nightsoul, 4 Pyro DMG
+        // 113154 - Flamestrider: Soaring Ascent -> cost 1 Void, requires Nightsoul, consume 1 Nightsoul, 4 Pyro DMG
         r.RegisterTechniqueFilter(FlamestriderSoaringAscentCardId, (state, playerId, slot) =>
         {
             var hasNs = state.GetPlayer(playerId).Characters[slot].EffectiveStatuses.Any(s => s.StatusKey == NightsoulBlessingStatus);
@@ -408,7 +408,7 @@ public static class MvpCurrentPack
             ctx.DealDamageToOpponentActive(ElementType.Pyro, 4, sourceCardId: FlamestriderSoaringAscentCardId);
         });
 
-        // 900008 - Flamestrider: Blazing Trail -> cost 0, switch to next character, convert 2 dice to Omni (Fast only if !opp.declaredEnd)
+        // 113155 - Flamestrider: Blazing Trail -> cost 0, switch to next character, convert 2 dice to Omni (Fast only if !opp.declaredEnd)
         r.RegisterTechniqueHandler(FlamestriderBlazingTrailCardId, DiceCost.Zero, (ctx, _) =>
         {
             var p = ctx.State.GetPlayer(ctx.Player);

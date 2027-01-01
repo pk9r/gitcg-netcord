@@ -78,9 +78,9 @@ public sealed class MatchRecorderLocalization(
 
     public ResolvedCardVisual ResolveCardVisual(int cardId)
     {
-        if (VirtualCardVisuals.ByVirtualCardId.TryGetValue(cardId, out var tokenSpec))
+        if (VirtualCardVisuals.ByCardId.TryGetValue(cardId, out var tokenSpec))
         {
-            var officialUrl = tokenSpec.OfficialCardId is { } oid && _cachedIcons.TryGetValue(oid, out var cachedOfficial)
+            var officialUrl = _cachedIcons.TryGetValue(cardId, out var cachedOfficial)
                 ? cachedOfficial
                 : tokenSpec.OfficialImageUrl;
             var fallbackUrl = _cachedIcons.TryGetValue(tokenSpec.ParentCardId, out var parentUrl)
@@ -90,7 +90,7 @@ public sealed class MatchRecorderLocalization(
                 officialUrl ?? fallbackUrl,
                 fallbackUrl,
                 IsToken: true,
-                tokenSpec.OfficialCardId
+                tokenSpec.CardId
             );
         }
 
