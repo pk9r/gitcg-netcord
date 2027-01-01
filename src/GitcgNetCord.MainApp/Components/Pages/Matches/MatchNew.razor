@@ -45,12 +45,14 @@
             </FluentCard>
 
             <div class="mr-grid-2">
-                <DeckImportPanel Label="@_loc.Text("Player 1 Deck", "Bộ bài người chơi 1")"
+                <DeckImportPanel @ref="_p1Panel"
+                                 Label="@_loc.Text("Player 1 Deck", "Bộ bài người chơi 1")"
                                  ImportService="_importService"
                                  Loc="_loc"
                                  MaxUploadBytes="@Options.Value.MaxUploadBytes"
                                  OnDeckImported="@(r => _p1Deck = r)" />
-                <DeckImportPanel Label="@_loc.Text("Player 2 Deck", "Bộ bài người chơi 2")"
+                <DeckImportPanel @ref="_p2Panel"
+                                 Label="@_loc.Text("Player 2 Deck", "Bộ bài người chơi 2")"
                                  ImportService="_importService"
                                  Loc="_loc"
                                  MaxUploadBytes="@Options.Value.MaxUploadBytes"
@@ -63,10 +65,12 @@
             }
 
             <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">
-                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="StartDraft">
-                    @_loc.Text("Start Recording", "Bắt đầu ghi biên bản")
+                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="StartDraftAsync" Disabled="@_isStarting">
+                    @(_isStarting
+                        ? _loc.Text("Starting...", "Đang bắt đầu...")
+                        : _loc.Text("Start Recording", "Bắt đầu ghi biên bản"))
                 </FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => Navigation.NavigateTo("/matches"))">
+                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => Navigation.NavigateTo("/matches"))" Disabled="@_isStarting">
                     @_loc.Text("Back", "Quay lại")
                 </FluentButton>
             </FluentStack>
@@ -85,6 +89,9 @@
     private string _p2Name = "Player 2";
     private string _rngMode = "External";
     private string _seedInput = string.Empty;
+    private DeckImportPanel? _p1Panel;
+    private DeckImportPanel? _p2Panel;
+    private bool _isStarting;
     private ImportedDeckResult? _p1Deck;
     private ImportedDeckResult? _p2Deck;
     private string? _error;
@@ -109,35 +116,55 @@
         await _loc.WarmCardNamesAsync(lang);
     }
 
-    private void StartDraft()
+    private async Task StartDraftAsync()
     {
+        if (_isStarting) return;
+
         _error = null;
-        if (_p1Deck is not { Succeeded: true } || _p2Deck is not { Succeeded: true })
+        _isStarting = true;
+        try
         {
-            _error = _loc!.Text("Import both Player 1 and Player 2 decks first.", "Vui lòng nhập đủ bộ bài của cả 2 người chơi.");
-            return;
+            if (_p1Panel is not null)
+            {
+                _p1Deck = await _p1Panel.EnsureImportedAsync();
+            }
+
+            if (_p2Panel is not null)
+            {
+                _p2Deck = await _p2Panel.EnsureImportedAsync();
+            }
+
+            if (_p1Deck is not { Succeeded: true } || _p2Deck is not { Succeeded: true })
+            {
+                _error = _loc!.Text("Import both Player 1 and Player 2 decks first.", "Vui lòng nhập đủ bộ bài của cả 2 người chơi.");
+                return;
+            }
+
+            var mode = Enum.TryParse<RngMode>(_rngMode, ignoreCase: true, out var parsedMode) ? parsedMode : RngMode.External;
+            ulong? seed = ulong.TryParse(_seedInput, out var s) ? s : null;
+
+            var startCmd = new StartMatchCommand(
+                GameVersion: string.IsNullOrWhiteSpace(_gameVersion) ? Options.Value.DefaultGameVersion : _gameVersion.Trim(),
+                Mode: mode,
+                P1Deck: new DeckSetup(_p1Deck.RoleCardIds, _p1Deck.ActionCardIds),
+                P2Deck: new DeckSetup(_p2Deck.RoleCardIds, _p2Deck.ActionCardIds),
+                Seed: seed,
+                InitialFirstPlayer: PlayerId.P1
+            );
+
+            _draftState!.Clear();
+            _draftState.Title = _title;
+            _draftState.Player1Name = _p1Name;
+            _draftState.Player2Name = _p2Name;
+            _draftState.Player1SharingCode = _p1Deck.SharingCode;
+            _draftState.Player2SharingCode = _p2Deck.SharingCode;
+            _draftState.PendingCommands.Add(startCmd);
+
+            Navigation.NavigateTo("/matches/record");
         }
-
-        var mode = Enum.TryParse<RngMode>(_rngMode, ignoreCase: true, out var parsedMode) ? parsedMode : RngMode.External;
-        ulong? seed = ulong.TryParse(_seedInput, out var s) ? s : null;
-
-        var startCmd = new StartMatchCommand(
-            GameVersion: string.IsNullOrWhiteSpace(_gameVersion) ? Options.Value.DefaultGameVersion : _gameVersion.Trim(),
-            Mode: mode,
-            P1Deck: new DeckSetup(_p1Deck.RoleCardIds, _p1Deck.ActionCardIds),
-            P2Deck: new DeckSetup(_p2Deck.RoleCardIds, _p2Deck.ActionCardIds),
-            Seed: seed,
-            InitialFirstPlayer: PlayerId.P1
-        );
-
-        _draftState!.Clear();
-        _draftState.Title = _title;
-        _draftState.Player1Name = _p1Name;
-        _draftState.Player2Name = _p2Name;
-        _draftState.Player1SharingCode = _p1Deck.SharingCode;
-        _draftState.Player2SharingCode = _p2Deck.SharingCode;
-        _draftState.PendingCommands.Add(startCmd);
-
-        Navigation.NavigateTo("/matches/record");
+        finally
+        {
+            _isStarting = false;
+        }
     }
 }

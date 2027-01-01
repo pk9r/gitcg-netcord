@@ -156,6 +156,73 @@ public sealed class MatchEngineFoundationTests
     }
 
     [Fact]
+    public void UndoAndRedo_RoundTripAndClearsRedoOnNewCommand()
+    {
+        var engine = new MatchEngine();
+        Assert.False(engine.CanUndo);
+        Assert.False(engine.CanRedo);
+        Assert.False(engine.UndoLastCommand());
+        Assert.False(engine.RedoLastCommand());
+
+        Assert.True(engine.Apply(new StartMatchCommand("6.x", RngMode.Simulated, Deck1, Deck2, Seed: 2027UL, InitialFirstPlayer: PlayerId.P2)).Succeeded);
+        Assert.True(engine.Apply(new ResolveMulliganCommand(PlayerId.P2, [])).Succeeded);
+        Assert.True(engine.Apply(new ResolveMulliganCommand(PlayerId.P1, [])).Succeeded);
+
+        var expectedState = JsonSerializer.Serialize(engine.State, EngineJsonDefaults.Options);
+        var expectedEvents = JsonSerializer.Serialize<IReadOnlyList<MatchEvent>>(engine.Events, EngineJsonDefaults.Options);
+
+        Assert.True(engine.CanUndo);
+        Assert.False(engine.CanRedo);
+
+        Assert.True(engine.UndoLastCommand());
+        Assert.True(engine.UndoLastCommand());
+        Assert.True(engine.UndoLastCommand());
+        Assert.Equal(GamePhase.Setup, engine.State.Phase);
+        Assert.False(engine.CanUndo);
+        Assert.True(engine.CanRedo);
+
+        Assert.True(engine.RedoLastCommand());
+        Assert.True(engine.RedoLastCommand());
+        Assert.True(engine.RedoLastCommand());
+        Assert.False(engine.CanRedo);
+        Assert.Equal(expectedState, JsonSerializer.Serialize(engine.State, EngineJsonDefaults.Options));
+        Assert.Equal(expectedEvents, JsonSerializer.Serialize<IReadOnlyList<MatchEvent>>(engine.Events, EngineJsonDefaults.Options));
+
+        // Applying a new command after undo clears the redo stack
+        Assert.True(engine.UndoLastCommand());
+        Assert.True(engine.CanRedo);
+        Assert.True(engine.Apply(new ResolveMulliganCommand(PlayerId.P1, [engine.State.P1.Hand[0].InstanceId])).Succeeded);
+        Assert.False(engine.CanRedo);
+        Assert.False(engine.RedoLastCommand());
+    }
+
+    [Fact]
+    public void RestoreRedoStack_PreservesUndoRedoOrderAcrossRebuild()
+    {
+        var engine = new MatchEngine();
+        Assert.True(engine.Apply(new StartMatchCommand("6.x", RngMode.Simulated, Deck1, Deck2, Seed: 11UL, InitialFirstPlayer: PlayerId.P1)).Succeeded);
+        Assert.True(engine.Apply(new ResolveMulliganCommand(PlayerId.P1, [])).Succeeded);
+        Assert.True(engine.Apply(new ResolveMulliganCommand(PlayerId.P2, [])).Succeeded);
+
+        var finalState = JsonSerializer.Serialize(engine.State, EngineJsonDefaults.Options);
+        Assert.True(engine.UndoLastCommand());
+        Assert.True(engine.UndoLastCommand());
+
+        var savedCommands = engine.Commands.ToArray();
+        var savedRedo = engine.RedoCommands.ToArray();
+        Assert.Equal(2, savedRedo.Length);
+
+        var restored = MatchEngine.RebuildFromCommands(savedCommands);
+        restored.RestoreRedoStack(savedRedo);
+
+        Assert.True(restored.CanRedo);
+        Assert.True(restored.RedoLastCommand());
+        Assert.True(restored.RedoLastCommand());
+        Assert.False(restored.CanRedo);
+        Assert.Equal(finalState, JsonSerializer.Serialize(restored.State, EngineJsonDefaults.Options));
+    }
+
+    [Fact]
     public void RollPhaseCommand_InvalidDieCount_ReturnsStructuredErrorWithoutMutation()
     {
         var engine = new MatchEngine();

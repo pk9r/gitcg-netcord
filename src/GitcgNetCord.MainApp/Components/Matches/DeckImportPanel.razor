@@ -91,6 +91,27 @@
     private string? _error;
     private ImportedDeckResult? _result;
 
+    public async Task<ImportedDeckResult?> EnsureImportedAsync()
+    {
+        var trimmed = _sharingCode.Trim();
+        if (_result is { Succeeded: true } &&
+            (string.IsNullOrEmpty(trimmed) || string.Equals(_result.SharingCode, trimmed, StringComparison.Ordinal)))
+        {
+            return _result;
+        }
+
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            _error = Loc.Text("Sharing code or deck image is required.", "Vui lòng nhập mã chia sẻ hoặc quét ảnh deck.");
+            StateHasChanged();
+            return null;
+        }
+
+        await ImportCodeAsync();
+        StateHasChanged();
+        return _result is { Succeeded: true } ? _result : null;
+    }
+
     private async Task ImportCodeAsync()
     {
         _isBusy = true;

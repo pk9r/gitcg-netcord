@@ -15,6 +15,7 @@ public sealed class MatchEngine
 {
     private readonly List<MatchCommand> _commands = [];
     private readonly List<MatchEvent> _events = [];
+    private readonly Stack<MatchCommand> _redoStack = [];
     private readonly IMatchRuleProvider? _ruleProvider;
     private readonly CombatPipeline _combat = new();
     private readonly TriggerBus _triggers = new();
@@ -40,11 +41,32 @@ public sealed class MatchEngine
 
     public IReadOnlyList<MatchEvent> Events => _events.AsReadOnly();
 
+    public bool CanUndo => _commands.Count > 0;
+
+    public bool CanRedo => _redoStack.Count > 0;
+
+    /// <summary>
+    /// Redo commands ordered from next-to-redo (top of stack) to oldest.
+    /// </summary>
+    public IReadOnlyList<MatchCommand> RedoCommands => _redoStack.ToArray();
+
+    public void RestoreRedoStack(IEnumerable<MatchCommand> redoCommandsTopFirst)
+    {
+        ArgumentNullException.ThrowIfNull(redoCommandsTopFirst);
+        _redoStack.Clear();
+        foreach (var command in redoCommandsTopFirst.Reverse())
+        {
+            _redoStack.Push(command);
+        }
+    }
+
     public TriggerBus Triggers => _triggers;
 
     public CombatPipeline Combat => _combat;
 
-    public MatchStepResult Apply(MatchCommand command)
+    public MatchStepResult Apply(MatchCommand command) => ApplyInternal(command, clearRedo: true);
+
+    private MatchStepResult ApplyInternal(MatchCommand command, bool clearRedo)
     {
         ArgumentNullException.ThrowIfNull(command);
 
@@ -92,6 +114,10 @@ public sealed class MatchEngine
         _state = result.State with { LastAcceptedCommandSequence = nextCommandSeq };
         _commands.Add(command);
         _events.AddRange(result.EmittedEvents);
+        if (clearRedo)
+        {
+            _redoStack.Clear();
+        }
 
         return MatchStepResult.Success(_state, result.EmittedEvents);
     }
@@ -103,6 +129,7 @@ public sealed class MatchEngine
             return false;
         }
 
+        var undone = _commands[^1];
         var remaining = _commands.Take(_commands.Count - 1).ToArray();
         var rebuilt = RebuildFromCommands(remaining, _ruleProvider);
 
@@ -112,6 +139,25 @@ public sealed class MatchEngine
         _events.AddRange(rebuilt._events);
         _state = rebuilt._state;
         _rng = rebuilt._rng;
+        _redoStack.Push(undone);
+        return true;
+    }
+
+    public bool RedoLastCommand()
+    {
+        if (_redoStack.Count == 0)
+        {
+            return false;
+        }
+
+        var command = _redoStack.Pop();
+        var result = ApplyInternal(command, clearRedo: false);
+        if (!result.Succeeded)
+        {
+            _redoStack.Clear();
+            return false;
+        }
+
         return true;
     }
 

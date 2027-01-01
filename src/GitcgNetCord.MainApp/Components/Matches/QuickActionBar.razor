@@ -36,15 +36,122 @@
         }
         else if (State.Phase == GamePhase.Mulligan)
         {
-            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px">
                 @foreach (var p in new[] { PlayerId.P1, PlayerId.P2 })
                 {
-                    if (!State.GetPlayer(p).HasCompletedMulligan)
+                    var ps = State.GetPlayer(p);
+                    if (!ps.HasCompletedMulligan)
                     {
-                        <FluentButton @key="p" Appearance="ButtonAppearance.Primary"
-                                      OnClick="@(() => OnCommand.InvokeAsync(new ResolveMulliganCommand(p, [])))">
-                            @Loc.Text($"Keep Hand ({p})", $"Giữ bài ({p})")
-                        </FluentButton>
+                        var selected = GetMulliganSelection(p);
+                        var selectedCount = selected.Count;
+                        <div @key="p" class="mr-mulligan-group">
+                            <div class="mr-mulligan-header">
+                                <strong>@p — @Loc.Text("Select cards to redraw", "Chọn lá bài muốn đổi") (@selectedCount/@ps.Hand.Count)</strong>
+                                @if (selectedCount > 0)
+                                {
+                                    <FluentButton Appearance="ButtonAppearance.Outline"
+                                                  OnClick="@(() => selected.Clear())">
+                                        @Loc.Text("Clear", "Bỏ chọn")
+                                    </FluentButton>
+                                }
+                            </div>
+                            <div class="mr-card-picker">
+                                @{
+                                    var availableOptions = Loc.GetAvailableDeckOptions(ps, GetDeckActionCardIds(p));
+                                }
+                                @foreach (var card in ps.Hand)
+                                {
+                                    var isSelected = selected.Contains(card.InstanceId);
+                                    var isKnown = card.CardId.TryGetValue(out var cid);
+                                    var label = isKnown
+                                        ? Loc.GetCardName(cid)
+                                        : Loc.Text("Unknown", "Ẩn");
+                                    var iconUrl = isKnown ? Loc.GetCardImageUrl(cid) : null;
+                                    <div @key="card.InstanceId" class="mr-card-slot">
+                                        <button type="button"
+                                                title="@($"#{card.InstanceId}: {label}")"
+                                                class="mr-card-toggle mr-card-toggle-art @(isSelected ? "is-selected" : string.Empty)"
+                                                @onclick="@(() => ToggleMulliganCard(p, card.InstanceId))">
+                                            <span class="mr-hand-card-seq">#@card.InstanceId</span>
+                                            @if (isKnown && !string.IsNullOrWhiteSpace(iconUrl))
+                                            {
+                                                <img class="mr-card-toggle-img"
+                                                     src="@iconUrl"
+                                                     alt="@label"
+                                                     loading="lazy"
+                                                     referrerpolicy="no-referrer" />
+                                            }
+                                            else if (isKnown)
+                                            {
+                                                <span class="mr-hand-card-fallback">@label</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="mr-hand-card-q">?</span>
+                                            }
+                                            <span class="mr-card-toggle-badge">
+                                                @(isSelected ? Loc.Text("Redraw", "Đổi") : Loc.Text("Keep", "Giữ"))
+                                            </span>
+                                        </button>
+                                        @if (!isKnown && availableOptions.Count > 0)
+                                        {
+                                            <select class="mr-select mr-card-select"
+                                                    value=""
+                                                    @onchange="@(e => RevealCardAsync(p, card.InstanceId, e.Value?.ToString()))">
+                                                <option value="">@Loc.Text("Select card...", "Chọn lá bài...")</option>
+                                                @foreach (var opt in availableOptions)
+                                                {
+                                                    <option value="@opt.CardId">@opt.Name@(opt.Remaining > 1 ? $" (×{opt.Remaining})" : string.Empty)</option>
+                                                }
+                                            </select>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                            @if (ps.Hand.Any(c => !c.CardId.IsKnown) && availableOptions.Count > 0)
+                            {
+                                <div class="mr-meta">
+                                    @Loc.Text(
+                                        "Assign unknown opening cards from the deck list before keeping or redrawing.",
+                                        "Bạn có thể chọn tên lá bài từ bộ bài ngay dưới mỗi ô ẩn trước khi giữ hoặc đổi bài.")
+                                </div>
+                            }
+                            @if (State.RngMode == RngMode.External && selectedCount > 0)
+                            {
+                                <div class="mr-redraw-panel">
+                                    <div class="mr-meta">
+                                        <strong>@Loc.Text("Drawn replacement cards (optional — or assign later in Hand)", "Lá rút thay thế (tùy chọn — hoặc chọn sau ở Tay bài)"):</strong>
+                                    </div>
+                                    <div class="mr-card-picker">
+                                        @for (var slotIdx = 0; slotIdx < selectedCount; slotIdx++)
+                                        {
+                                            var idx = slotIdx;
+                                            var currentVal = GetReplacementSelection(p, idx);
+                                            <div @key="@($"{p}-rep-{idx}")" class="mr-card-slot">
+                                                <label class="mr-card-toggle-id">@Loc.Text($"Draw #{idx + 1}", $"Lá rút #{idx + 1}")</label>
+                                                <select class="mr-select mr-card-select"
+                                                        value="@(currentVal?.ToString() ?? string.Empty)"
+                                                        @onchange="@(e => SetReplacementSelection(p, idx, e.Value?.ToString()))">
+                                                    <option value="">@Loc.Text("Unknown (pick later)", "Ẩn (chọn sau)")</option>
+                                                    @foreach (var opt in availableOptions)
+                                                    {
+                                                        <option value="@opt.CardId">@opt.Name@(opt.Remaining > 1 ? $" (×{opt.Remaining})" : string.Empty)</option>
+                                                    }
+                                                </select>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">
+                                <FluentButton Appearance="ButtonAppearance.Primary"
+                                              OnClick="@(() => SubmitMulliganAsync(p))">
+                                    @(selectedCount == 0
+                                        ? Loc.Text($"Keep Hand ({p})", $"Giữ bài ({p})")
+                                        : Loc.Text($"Redraw {selectedCount} Card(s) ({p})", $"Đổi {selectedCount} lá ({p})"))
+                                </FluentButton>
+                            </FluentStack>
+                        </div>
                     }
                 }
             </FluentStack>
@@ -69,23 +176,165 @@
         }
         else if (State.Phase == GamePhase.RollPhase)
         {
-            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px">
                 @foreach (var p in new[] { PlayerId.P1, PlayerId.P2 })
                 {
                     var ps = State.GetPlayer(p);
                     if (!ps.HasRolledThisRound)
                     {
-                        <FluentButton @key="@($"{p}-roll")" Appearance="ButtonAppearance.Primary"
-                                      OnClick="@(() => OnCommand.InvokeAsync(new SubmitDiceRollCommand(p, [], IsReroll: false)))">
-                            @Loc.Text($"Roll 8 Dice ({p})", $"Tung 8 xúc xắc ({p})")
-                        </FluentButton>
+                        if (State.RngMode == RngMode.External)
+                        {
+                            var rollDice = GetRollDice(p);
+                            var knownCount = rollDice.Count(d => d != DiceType.Unknown);
+                            <div @key="@($"{p}-roll")" class="mr-mulligan-group">
+                                <div class="mr-mulligan-header">
+                                    <strong>@p — @Loc.Text("Select 8 rolled dice", "Chọn 8 xúc xắc đã tung") (@knownCount/8)</strong>
+                                    @if (knownCount > 0)
+                                    {
+                                        <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => ResetRollDice(p))">
+                                            @Loc.Text("Reset", "Đặt lại")
+                                        </FluentButton>
+                                    }
+                                </div>
+                                <div class="mr-meta">
+                                    @Loc.Text(
+                                        "Pick an element, then click slot #k (or use its dropdown) to auto-fill preceding unknown dice (e.g. Omni on #3 fills 1–3).",
+                                        "Chọn hệ rồi bấm ô #k (hoặc chọn trong dropdown) để tự điền các ô ẩn liền trước (vd: Omni ở ô #3 điền 1–3).")
+                                </div>
+                                <div class="mr-dice-palette">
+                                    <span class="mr-meta">@Loc.Text("Element:", "Hệ:")</span>
+                                    @foreach (var dt in KnownDiceTypes)
+                                    {
+                                        var isBrush = _activeRollBrush == dt;
+                                        <button @key="dt"
+                                                type="button"
+                                                class="mr-die-btn mr-die-@dt.ToString().ToLowerInvariant() @(isBrush ? "is-brush" : string.Empty)"
+                                                @onclick="@(() => _activeRollBrush = dt)">
+                                            @dt
+                                        </button>
+                                    }
+                                </div>
+                                <div class="mr-dice-row">
+                                    @for (var i = 0; i < rollDice.Length; i++)
+                                    {
+                                        var idx = i;
+                                        var dt = rollDice[idx];
+                                        <div @key="@($"{p}-slot-{idx}")" class="mr-die-slot">
+                                            <button type="button"
+                                                    class="mr-die-chip mr-die-slot-btn mr-die-@dt.ToString().ToLowerInvariant()"
+                                                    title="@Loc.Text($"Fill {_activeRollBrush} up to #{idx + 1}", $"Điền {_activeRollBrush} tới ô #{idx + 1}")"
+                                                    @onclick="@(() => SmartFillRollDie(p, idx, _activeRollBrush))">
+                                                #@(idx + 1): @dt
+                                            </button>
+                                            <select class="mr-select mr-die-select"
+                                                    value="@dt"
+                                                    @onchange="@(e => SetRollDie(p, idx, e.Value?.ToString()))">
+                                                @foreach (var opt in AllDiceTypes)
+                                                {
+                                                    <option value="@opt">@opt</option>
+                                                }
+                                            </select>
+                                        </div>
+                                    }
+                                </div>
+                                <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">
+                                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@(() => SubmitInitialRollAsync(p))">
+                                        @Loc.Text($"Submit 8 Dice ({p})", $"Xác nhận 8 xúc xắc ({p})")
+                                    </FluentButton>
+                                </FluentStack>
+                            </div>
+                        }
+                        else
+                        {
+                            <FluentButton @key="@($"{p}-roll")" Appearance="ButtonAppearance.Primary"
+                                          OnClick="@(() => OnCommand.InvokeAsync(new SubmitDiceRollCommand(p, [], IsReroll: false)))">
+                                @Loc.Text($"Roll 8 Dice ({p})", $"Tung 8 xúc xắc ({p})")
+                            </FluentButton>
+                        }
                     }
                     else if (ps.RerollsRemaining > 0)
                     {
-                        <FluentButton @key="@($"{p}-skip")" Appearance="ButtonAppearance.Outline"
-                                      OnClick="@(() => OnCommand.InvokeAsync(new SubmitDiceRollCommand(p, [], IsReroll: true, RerollDieIds: [])))">
-                            @Loc.Text($"Skip Reroll ({p})", $"Bỏ qua đổi lại ({p})")
-                        </FluentButton>
+                        var rerollSet = GetRerollSelection(p);
+                        var rerollCount = rerollSet.Count;
+                        <div @key="@($"{p}-reroll")" class="mr-mulligan-group">
+                            <div class="mr-mulligan-header">
+                                <strong>@p — @Loc.Text("Select dice to reroll", "Chọn xúc xắc muốn tung lại") (@rerollCount/@ps.Dice.Count)</strong>
+                                @if (rerollCount > 0)
+                                {
+                                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => ClearRerollSelection(p))">
+                                        @Loc.Text("Clear", "Bỏ chọn")
+                                    </FluentButton>
+                                }
+                            </div>
+                            <div class="mr-dice-row">
+                                @for (var di = 0; di < ps.Dice.Count; di++)
+                                {
+                                    var dieIdx = di;
+                                    var die = ps.Dice[dieIdx];
+                                    var isSelected = rerollSet.Contains(die.DieId);
+                                    <button @key="die.DieId"
+                                            type="button"
+                                            title="@($"DieId #{die.DieId}")"
+                                            class="mr-die-toggle mr-die-@die.Type.ToString().ToLowerInvariant() @(isSelected ? "is-selected" : string.Empty)"
+                                            @onclick="@(() => ToggleRerollDie(p, die.DieId))">
+                                        <span>#@(dieIdx + 1): @die.Type</span>
+                                        <span class="mr-die-state">@(isSelected ? Loc.Text("Reroll", "Đổi") : Loc.Text("Keep", "Giữ"))</span>
+                                    </button>
+                                }
+                            </div>
+                            @if (State.RngMode == RngMode.External && rerollCount > 0)
+                            {
+                                var replacements = GetRerollReplacementList(p);
+                                <div class="mr-redraw-panel">
+                                    <div class="mr-meta">
+                                        <strong>@Loc.Text("Replacement dice (optional — or reveal later)", "Xúc xắc đổi lại (tùy chọn — hoặc gán sau)"):</strong>
+                                    </div>
+                                    <div class="mr-dice-palette">
+                                        <span class="mr-meta">@Loc.Text("Element:", "Hệ:")</span>
+                                        @foreach (var dt in KnownDiceTypes)
+                                        {
+                                            var isBrush = _activeRollBrush == dt;
+                                            <button @key="dt"
+                                                    type="button"
+                                                    class="mr-die-btn mr-die-@dt.ToString().ToLowerInvariant() @(isBrush ? "is-brush" : string.Empty)"
+                                                    @onclick="@(() => _activeRollBrush = dt)">
+                                                @dt
+                                            </button>
+                                        }
+                                    </div>
+                                    <div class="mr-dice-row">
+                                        @for (var i = 0; i < rerollCount; i++)
+                                        {
+                                            var idx = i;
+                                            var current = idx < replacements.Count ? replacements[idx] : DiceType.Unknown;
+                                            <div @key="@($"{p}-reroll-rep-{idx}")" class="mr-die-slot">
+                                                <button type="button"
+                                                        class="mr-die-chip mr-die-slot-btn mr-die-@current.ToString().ToLowerInvariant()"
+                                                        title="@Loc.Text($"Fill {_activeRollBrush} up to #{idx + 1}", $"Điền {_activeRollBrush} tới ô #{idx + 1}")"
+                                                        @onclick="@(() => SmartFillRerollReplacement(p, idx, _activeRollBrush, rerollCount))">
+                                                    #@(idx + 1): @current
+                                                </button>
+                                                <select class="mr-select mr-die-select"
+                                                        value="@current"
+                                                        @onchange="@(e => SetRerollReplacement(p, idx, e.Value?.ToString(), rerollCount))">
+                                                    @foreach (var opt in AllDiceTypes)
+                                                    {
+                                                        <option value="@opt">@opt</option>
+                                                    }
+                                                </select>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px">
+                                <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@(() => SubmitRerollAsync(p))">
+                                    @(rerollCount == 0
+                                        ? Loc.Text($"Skip Reroll ({p})", $"Bỏ qua đổi lại ({p})")
+                                        : Loc.Text($"Reroll {rerollCount} Die/Dice ({p})", $"Đổi lại {rerollCount} xúc xắc ({p})"))
+                                </FluentButton>
+                            </FluentStack>
+                        </div>
                     }
                 }
             </FluentStack>
@@ -93,39 +342,179 @@
         else if (State.Phase == GamePhase.ActionPhase)
         {
             var active = State.GetPlayer(State.ActivePlayer);
-            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
-                <FluentButton Appearance="ButtonAppearance.Primary"
-                              OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, 0, active.Dice.Take(3).Select(d => d.DieId).ToArray())))">
-                    @Loc.Text("Skill 0 (NA)", "Kỹ năng 0 (NA)")
-                </FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Primary"
-                              OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, 1, active.Dice.Take(3).Select(d => d.DieId).ToArray())))">
-                    @Loc.Text("Skill 1 (ES)", "Kỹ năng 1 (ES)")
-                </FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Primary"
-                              OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, 2, active.Dice.Take(3).Select(d => d.DieId).ToArray())))">
-                    @Loc.Text("Skill 2 (Burst)", "Kỹ năng 2 (Burst)")
-                </FluentButton>
-                <FluentButton Appearance="ButtonAppearance.Outline"
-                              OnClick="@(() => OnCommand.InvokeAsync(new DeclareEndRoundCommand(State.ActivePlayer)))">
-                    @Loc.Text("Declare End Round", "Kết thúc hiệp")
-                </FluentButton>
-            </FluentStack>
+            var selectedCard = active.Hand.FirstOrDefault(c => c.InstanceId == _selectedActionCardInstanceId);
+            var spentDiceForSkill = GetSelectedSpendDieIds(active, fallbackCount: 3);
+            var spentDiceForSwitch = GetSelectedSpendDieIds(active, fallbackCount: 1);
 
-            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
-                @foreach (var ch in active.Characters.Where(c => !c.IsDefeated && c.SlotIndex != active.ActiveCharacterIndex))
-                {
-                    <FluentButton @key="ch.SlotIndex" Appearance="ButtonAppearance.Outline"
-                                  OnClick="@(() => OnCommand.InvokeAsync(new SwitchCharacterCommand(State.ActivePlayer, ch.SlotIndex, active.Dice.Take(1).Select(d => d.DieId).ToArray())))">
-                        @Loc.Text("Switch", "Đổi") C@(ch.SlotIndex)
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px">
+                <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
+                    <FluentButton Appearance="ButtonAppearance.Primary"
+                                  OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, 0, spentDiceForSkill)))">
+                        @Loc.Text("Skill 0 (NA)", "Kỹ năng 0 (NA)")
                     </FluentButton>
-                }
-                @if (active.Hand.Count > 0 && active.Dice.Count > 0)
-                {
+                    <FluentButton Appearance="ButtonAppearance.Primary"
+                                  OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, 1, spentDiceForSkill)))">
+                        @Loc.Text("Skill 1 (ES)", "Kỹ năng 1 (ES)")
+                    </FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Primary"
+                                  OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, 2, spentDiceForSkill)))">
+                        @Loc.Text("Skill 2 (Burst)", "Kỹ năng 2 (Burst)")
+                    </FluentButton>
                     <FluentButton Appearance="ButtonAppearance.Outline"
-                                  OnClick="@(() => OnCommand.InvokeAsync(new TuneCardCommand(State.ActivePlayer, active.Hand[0].InstanceId, active.Dice[0].DieId)))">
-                        @Loc.Text("Tune #1", "Điều hòa #1")
+                                  OnClick="@(() => OnCommand.InvokeAsync(new DeclareEndRoundCommand(State.ActivePlayer)))">
+                        @Loc.Text("Declare End Round", "Kết thúc hiệp")
                     </FluentButton>
+                </FluentStack>
+
+                <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
+                    @foreach (var ch in active.Characters.Where(c => !c.IsDefeated && c.SlotIndex != active.ActiveCharacterIndex))
+                    {
+                        <FluentButton @key="ch.SlotIndex" Appearance="ButtonAppearance.Outline"
+                                      OnClick="@(() => OnCommand.InvokeAsync(new SwitchCharacterCommand(State.ActivePlayer, ch.SlotIndex, spentDiceForSwitch)))">
+                            @Loc.Text("Switch", "Đổi") C@(ch.SlotIndex)
+                        </FluentButton>
+                    }
+                </FluentStack>
+
+                <div class="mr-mulligan-group">
+                    <div class="mr-mulligan-header">
+                        <strong>@Loc.Text("Dice to spend", "Chọn xúc xắc tiêu tốn") (@_selectedSpendDieIds.Count/@active.Dice.Count)</strong>
+                        @if (_selectedSpendDieIds.Count > 0)
+                        {
+                            <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => _selectedSpendDieIds.Clear())">
+                                @Loc.Text("Clear", "Bỏ chọn")
+                            </FluentButton>
+                        }
+                    </div>
+                    <div class="mr-dice-row">
+                        @for (var di = 0; di < active.Dice.Count; di++)
+                        {
+                            var dieIdx = di;
+                            var die = active.Dice[dieIdx];
+                            var isSelected = _selectedSpendDieIds.Contains(die.DieId);
+                            <button @key="die.DieId"
+                                    type="button"
+                                    title="@($"DieId #{die.DieId}")"
+                                    class="mr-die-toggle mr-die-@die.Type.ToString().ToLowerInvariant() @(isSelected ? "is-selected" : string.Empty)"
+                                    @onclick="@(() => ToggleSpendDie(die.DieId))">
+                                <span>#@(dieIdx + 1): @die.Type</span>
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                @if (active.Hand.Count > 0)
+                {
+                    var availableOptions = Loc.GetAvailableDeckOptions(active, GetDeckActionCardIds(active.Id));
+                    <div class="mr-mulligan-group">
+                        <div class="mr-mulligan-header">
+                            <strong>@Loc.Text("Play or Tune Card from Hand", "Đánh hoặc điều hòa lá bài trên tay") (@active.Id)</strong>
+                            @if (selectedCard is not null)
+                            {
+                                <FluentButton Appearance="ButtonAppearance.Outline" OnClick="ClearSelectedActionCard">
+                                    @Loc.Text("Clear", "Bỏ chọn")
+                                </FluentButton>
+                            }
+                        </div>
+                        <div class="mr-hand-grid">
+                            @foreach (var card in active.Hand)
+                            {
+                                var isSelected = _selectedActionCardInstanceId == card.InstanceId;
+                                var isKnown = card.CardId.TryGetValue(out var cid);
+                                var cardLabel = isKnown ? Loc.GetCardName(cid) : Loc.Text("Unknown", "Ẩn");
+                                var iconUrl = isKnown ? Loc.GetCardImageUrl(cid) : null;
+                                var costText = isKnown ? Loc.GetActionCostText(cid) : null;
+                                <div @key="card.InstanceId" class="mr-hand-card-slot">
+                                    <button type="button"
+                                            title="@($"#{card.InstanceId}: {cardLabel}{(costText is not null ? $" ({costText})" : string.Empty)}")"
+                                            class="mr-hand-card mr-hand-card-btn @(isSelected ? "is-selected" : string.Empty) @(!isKnown ? "mr-hand-card-unknown" : string.Empty)"
+                                            @onclick="@(() => SelectActionCard(card.InstanceId))">
+                                        @if (isKnown && !string.IsNullOrWhiteSpace(iconUrl))
+                                        {
+                                            <img class="mr-hand-card-img"
+                                                 src="@iconUrl"
+                                                 alt="@cardLabel"
+                                                 loading="lazy"
+                                                 referrerpolicy="no-referrer" />
+                                        }
+                                        else if (isKnown)
+                                        {
+                                            <span class="mr-hand-card-fallback">@cardLabel</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="mr-hand-card-q">?</span>
+                                        }
+                                        <span class="mr-hand-card-seq">#@card.InstanceId</span>
+                                        @if (isSelected)
+                                        {
+                                            <span class="mr-card-toggle-badge">@Loc.Text("Selected", "Đang chọn")</span>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(costText))
+                                        {
+                                            <span class="mr-card-cost-badge">@costText</span>
+                                        }
+                                    </button>
+                                </div>
+                            }
+                        </div>
+
+                        @if (selectedCard is not null)
+                        {
+                            var isKnown = selectedCard.CardId.TryGetValue(out var knownCardId);
+                            var resolvedCardId = isKnown ? knownCardId : _selectedActionCardRevealId;
+                            var resolvedName = resolvedCardId.HasValue ? Loc.GetCardName(resolvedCardId.Value) : Loc.Text("Unknown", "Ẩn");
+                            var resolvedCost = resolvedCardId.HasValue ? Loc.GetActionCostText(resolvedCardId.Value) : null;
+                            var hasDieForTune = active.Dice.Count > 0;
+                            var canPlay = resolvedCardId.HasValue;
+
+                            <div class="mr-action-card-bar">
+                                <div class="mr-meta">
+                                    <strong>#@selectedCard.InstanceId: @resolvedName</strong>
+                                    @if (resolvedCost is not null)
+                                    {
+                                        <span> — @Loc.Text("Cost", "Tốn"): <strong>@resolvedCost</strong></span>
+                                        <span> (@(Loc.IsActionFast(resolvedCardId!.Value) ? Loc.Text("Fast", "Nhanh") : Loc.Text("Combat", "Chiến đấu")))</span>
+                                    }
+                                </div>
+
+                                @if (!isKnown && availableOptions.Count > 0)
+                                {
+                                    <select class="mr-select"
+                                            value="@(_selectedActionCardRevealId?.ToString() ?? string.Empty)"
+                                            @onchange="@(e => _selectedActionCardRevealId = int.TryParse(e.Value?.ToString(), out var rid) && rid > 0 ? rid : null)">
+                                        <option value="">@Loc.Text("Select card to reveal & play...", "Chọn lá bài để lộ & đánh...")</option>
+                                        @foreach (var opt in availableOptions)
+                                        {
+                                            <option value="@opt.CardId">@opt.Name@(opt.Remaining > 1 ? $" (×{opt.Remaining})" : string.Empty)</option>
+                                        }
+                                    </select>
+                                }
+
+                                <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
+                                    <label class="mr-meta">@Loc.Text("Target", "Mục tiêu"):</label>
+                                    <select class="mr-select"
+                                            value="@_selectedActionTargetSlot"
+                                            @onchange="@(e => _selectedActionTargetSlot = int.TryParse(e.Value?.ToString(), out var s) ? s : active.ActiveCharacterIndex)">
+                                        @foreach (var ch in active.Characters.Where(c => !c.IsDefeated))
+                                        {
+                                            <option value="@ch.SlotIndex">C@(ch.SlotIndex): @Loc.GetCardName(ch.CardId)</option>
+                                        }
+                                    </select>
+                                    <FluentButton Appearance="ButtonAppearance.Primary"
+                                                  Disabled="@(!canPlay)"
+                                                  OnClick="@(() => PlaySelectedCardAsync(active, selectedCard, isKnown))">
+                                        @Loc.Text("Play Card", "Đánh lá này")
+                                    </FluentButton>
+                                    <FluentButton Appearance="ButtonAppearance.Outline"
+                                                  Disabled="@(!hasDieForTune)"
+                                                  OnClick="@(() => TuneSelectedCardAsync(active, selectedCard, isKnown))">
+                                        @Loc.Text("Tune Card", "Điều hòa lá này")
+                                    </FluentButton>
+                                </FluentStack>
+                            </div>
+                        }
+                    </div>
                 }
             </FluentStack>
         }
@@ -147,9 +536,53 @@
 @code {
     [Parameter, EditorRequired] public GameState State { get; set; } = null!;
     [Parameter, EditorRequired] public MatchRecorderLocalization Loc { get; set; } = null!;
+    [Parameter] public IReadOnlyList<int> P1DeckActionCardIds { get; set; } = [];
+    [Parameter] public IReadOnlyList<int> P2DeckActionCardIds { get; set; } = [];
     [Parameter] public EventCallback<MatchCommand> OnCommand { get; set; }
 
+    private static readonly DiceType[] KnownDiceTypes =
+    [
+        DiceType.Omni, DiceType.Cryo, DiceType.Hydro, DiceType.Pyro,
+        DiceType.Electro, DiceType.Anemo, DiceType.Geo, DiceType.Dendro
+    ];
+
+    private static readonly DiceType[] AllDiceTypes = [.. KnownDiceTypes, DiceType.Unknown];
+
     private int _selectedChoiceOption;
+    private DiceType _activeRollBrush = DiceType.Omni;
+    private PlayerId? _lastActionPlayer;
+    private int? _selectedActionCardInstanceId;
+    private int? _selectedActionCardRevealId;
+    private int _selectedActionTargetSlot;
+    private readonly List<int> _selectedSpendDieIds = [];
+    private readonly Dictionary<PlayerId, HashSet<int>> _mulliganSelections = new()
+    {
+        [PlayerId.P1] = [],
+        [PlayerId.P2] = []
+    };
+    private readonly Dictionary<PlayerId, List<int?>> _mulliganReplacements = new()
+    {
+        [PlayerId.P1] = [],
+        [PlayerId.P2] = []
+    };
+    private readonly Dictionary<PlayerId, DiceType[]> _initialRollDice = new()
+    {
+        [PlayerId.P1] = CreateUnknownDice(),
+        [PlayerId.P2] = CreateUnknownDice()
+    };
+    private readonly Dictionary<PlayerId, HashSet<int>> _rerollSelections = new()
+    {
+        [PlayerId.P1] = [],
+        [PlayerId.P2] = []
+    };
+    private readonly Dictionary<PlayerId, List<DiceType>> _rerollReplacements = new()
+    {
+        [PlayerId.P1] = [],
+        [PlayerId.P2] = []
+    };
+
+    private static DiceType[] CreateUnknownDice() =>
+        Enumerable.Repeat(DiceType.Unknown, GameConstants.RoundDiceCount).ToArray();
 
     protected override void OnParametersSet()
     {
@@ -157,6 +590,387 @@
         {
             _selectedChoiceOption = choice.OptionIds[0];
         }
+
+        foreach (var p in new[] { PlayerId.P1, PlayerId.P2 })
+        {
+            var selected = GetMulliganSelection(p);
+            var replacements = GetReplacementList(p);
+            var ps = State.GetPlayer(p);
+            if (State.Phase != GamePhase.Mulligan || ps.HasCompletedMulligan)
+            {
+                selected.Clear();
+                replacements.Clear();
+            }
+            else
+            {
+                var validIds = ps.Hand.Select(c => c.InstanceId).ToHashSet();
+                selected.IntersectWith(validIds);
+                while (replacements.Count > selected.Count)
+                {
+                    replacements.RemoveAt(replacements.Count - 1);
+                }
+            }
+
+            if (State.Phase != GamePhase.RollPhase || ps.HasRolledThisRound)
+            {
+                ResetRollDice(p);
+            }
+
+            var rerollSet = GetRerollSelection(p);
+            var rerollReps = GetRerollReplacementList(p);
+            if (State.Phase != GamePhase.RollPhase || !ps.HasRolledThisRound || ps.RerollsRemaining <= 0)
+            {
+                rerollSet.Clear();
+                rerollReps.Clear();
+            }
+            else
+            {
+                var validDieIds = ps.Dice.Select(d => d.DieId).ToHashSet();
+                rerollSet.IntersectWith(validDieIds);
+                while (rerollReps.Count > rerollSet.Count)
+                {
+                    rerollReps.RemoveAt(rerollReps.Count - 1);
+                }
+            }
+        }
+
+        if (State.Phase != GamePhase.ActionPhase)
+        {
+            _lastActionPlayer = null;
+            ClearSelectedActionCard();
+            _selectedSpendDieIds.Clear();
+        }
+        else
+        {
+            var active = State.GetPlayer(State.ActivePlayer);
+            if (_lastActionPlayer != State.ActivePlayer)
+            {
+                _lastActionPlayer = State.ActivePlayer;
+                ClearSelectedActionCard();
+                _selectedSpendDieIds.Clear();
+                _selectedActionTargetSlot = active.ActiveCharacterIndex;
+            }
+            else
+            {
+                if (_selectedActionCardInstanceId.HasValue &&
+                    active.Hand.All(c => c.InstanceId != _selectedActionCardInstanceId.Value))
+                {
+                    ClearSelectedActionCard();
+                }
+
+                var validDice = active.Dice.Select(d => d.DieId).ToHashSet();
+                _selectedSpendDieIds.RemoveAll(id => !validDice.Contains(id));
+                if (active.Characters.All(c => c.IsDefeated || c.SlotIndex != _selectedActionTargetSlot))
+                {
+                    _selectedActionTargetSlot = active.ActiveCharacterIndex;
+                }
+            }
+        }
+    }
+
+    private void SelectActionCard(int instanceId)
+    {
+        if (_selectedActionCardInstanceId == instanceId)
+        {
+            ClearSelectedActionCard();
+            return;
+        }
+
+        _selectedActionCardInstanceId = instanceId;
+        _selectedActionCardRevealId = null;
+        _selectedActionTargetSlot = State.GetPlayer(State.ActivePlayer).ActiveCharacterIndex;
+    }
+
+    private void ClearSelectedActionCard()
+    {
+        _selectedActionCardInstanceId = null;
+        _selectedActionCardRevealId = null;
+    }
+
+    private void ToggleSpendDie(int dieId)
+    {
+        if (!_selectedSpendDieIds.Remove(dieId))
+        {
+            _selectedSpendDieIds.Add(dieId);
+        }
+    }
+
+    private int[] GetSelectedSpendDieIds(PlayerState active, int fallbackCount) =>
+        _selectedSpendDieIds.Count > 0
+            ? _selectedSpendDieIds.ToArray()
+            : active.Dice.Take(fallbackCount).Select(d => d.DieId).ToArray();
+
+    private async Task PlaySelectedCardAsync(PlayerState active, CardInstance card, bool isKnown)
+    {
+        int? revealedCardId = isKnown ? null : _selectedActionCardRevealId;
+        if (!isKnown && !revealedCardId.HasValue)
+        {
+            return;
+        }
+
+        var cmd = new PlayCardCommand(
+            Player: active.Id,
+            HandCardInstanceId: card.InstanceId,
+            SpentDieIds: _selectedSpendDieIds.ToArray(),
+            RevealedCardId: revealedCardId,
+            TargetRefs: [_selectedActionTargetSlot]
+        );
+        await OnCommand.InvokeAsync(cmd);
+    }
+
+    private async Task TuneSelectedCardAsync(PlayerState active, CardInstance card, bool isKnown)
+    {
+        if (active.Dice.Count == 0)
+        {
+            return;
+        }
+
+        var convertedDieId = _selectedSpendDieIds.Count > 0
+            ? _selectedSpendDieIds[0]
+            : active.Dice[0].DieId;
+
+        var cmd = new TuneCardCommand(
+            Player: active.Id,
+            HandCardInstanceId: card.InstanceId,
+            ConvertedDieId: convertedDieId,
+            RevealedCardId: isKnown ? null : _selectedActionCardRevealId
+        );
+        await OnCommand.InvokeAsync(cmd);
+    }
+
+    private DiceType[] GetRollDice(PlayerId player)
+    {
+        if (!_initialRollDice.TryGetValue(player, out var dice))
+        {
+            dice = CreateUnknownDice();
+            _initialRollDice[player] = dice;
+        }
+
+        return dice;
+    }
+
+    private void ResetRollDice(PlayerId player)
+    {
+        var dice = GetRollDice(player);
+        Array.Fill(dice, DiceType.Unknown);
+    }
+
+    private void SmartFillRollDie(PlayerId player, int index, DiceType dt)
+    {
+        var dice = GetRollDice(player);
+        ApplySmartFill(dice, index, dt);
+    }
+
+    private void SetRollDie(PlayerId player, int index, string? rawType)
+    {
+        var dice = GetRollDice(player);
+        if (index >= 0 && index < dice.Length && Enum.TryParse<DiceType>(rawType, out var dt))
+        {
+            ApplySmartFill(dice, index, dt);
+        }
+    }
+
+    private static void ApplySmartFill(IList<DiceType> dice, int index, DiceType dt)
+    {
+        if (index < 0 || index >= dice.Count)
+        {
+            return;
+        }
+
+        if (dt != DiceType.Unknown && dice[index] == DiceType.Unknown)
+        {
+            for (var i = index; i >= 0 && dice[i] == DiceType.Unknown; i--)
+            {
+                dice[i] = dt;
+            }
+            return;
+        }
+
+        dice[index] = dt;
+    }
+
+    private Task SubmitInitialRollAsync(PlayerId player)
+    {
+        var dice = GetRollDice(player).ToArray();
+        return OnCommand.InvokeAsync(new SubmitDiceRollCommand(player, dice, IsReroll: false));
+    }
+
+    private HashSet<int> GetRerollSelection(PlayerId player)
+    {
+        if (!_rerollSelections.TryGetValue(player, out var set))
+        {
+            set = [];
+            _rerollSelections[player] = set;
+        }
+
+        return set;
+    }
+
+    private List<DiceType> GetRerollReplacementList(PlayerId player)
+    {
+        if (!_rerollReplacements.TryGetValue(player, out var list))
+        {
+            list = [];
+            _rerollReplacements[player] = list;
+        }
+
+        return list;
+    }
+
+    private void ClearRerollSelection(PlayerId player)
+    {
+        GetRerollSelection(player).Clear();
+        GetRerollReplacementList(player).Clear();
+    }
+
+    private void ToggleRerollDie(PlayerId player, int dieId)
+    {
+        var set = GetRerollSelection(player);
+        if (!set.Remove(dieId))
+        {
+            set.Add(dieId);
+        }
+
+        var reps = GetRerollReplacementList(player);
+        while (reps.Count > set.Count)
+        {
+            reps.RemoveAt(reps.Count - 1);
+        }
+    }
+
+    private void SmartFillRerollReplacement(PlayerId player, int index, DiceType dt, int maxCount)
+    {
+        var list = GetRerollReplacementList(player);
+        while (list.Count < maxCount)
+        {
+            list.Add(DiceType.Unknown);
+        }
+
+        ApplySmartFill(list, index, dt);
+    }
+
+    private void SetRerollReplacement(PlayerId player, int index, string? rawType, int maxCount)
+    {
+        var list = GetRerollReplacementList(player);
+        while (list.Count < maxCount)
+        {
+            list.Add(DiceType.Unknown);
+        }
+
+        if (Enum.TryParse<DiceType>(rawType, out var dt))
+        {
+            ApplySmartFill(list, index, dt);
+        }
+    }
+
+    private Task SubmitRerollAsync(PlayerId player)
+    {
+        var ps = State.GetPlayer(player);
+        var selected = GetRerollSelection(player);
+        var orderedDieIds = ps.Dice
+            .Select(d => d.DieId)
+            .Where(selected.Contains)
+            .ToArray();
+
+        DiceType[] replacementDice = [];
+        if (State.RngMode == RngMode.External && orderedDieIds.Length > 0)
+        {
+            var list = GetRerollReplacementList(player);
+            replacementDice = Enumerable.Range(0, orderedDieIds.Length)
+                .Select(i => i < list.Count ? list[i] : DiceType.Unknown)
+                .ToArray();
+        }
+
+        return OnCommand.InvokeAsync(new SubmitDiceRollCommand(
+            player,
+            replacementDice,
+            IsReroll: true,
+            RerollDieIds: orderedDieIds));
+    }
+
+    private HashSet<int> GetMulliganSelection(PlayerId player)
+    {
+        if (!_mulliganSelections.TryGetValue(player, out var set))
+        {
+            set = [];
+            _mulliganSelections[player] = set;
+        }
+
+        return set;
+    }
+
+    private List<int?> GetReplacementList(PlayerId player)
+    {
+        if (!_mulliganReplacements.TryGetValue(player, out var list))
+        {
+            list = [];
+            _mulliganReplacements[player] = list;
+        }
+
+        return list;
+    }
+
+    private int? GetReplacementSelection(PlayerId player, int index)
+    {
+        var list = GetReplacementList(player);
+        return index >= 0 && index < list.Count ? list[index] : null;
+    }
+
+    private void SetReplacementSelection(PlayerId player, int index, string? rawCardId)
+    {
+        var list = GetReplacementList(player);
+        while (list.Count <= index)
+        {
+            list.Add(null);
+        }
+
+        list[index] = int.TryParse(rawCardId, out var cardId) && cardId > 0 ? cardId : null;
+    }
+
+    private void ToggleMulliganCard(PlayerId player, int instanceId)
+    {
+        var selected = GetMulliganSelection(player);
+        if (!selected.Remove(instanceId))
+        {
+            selected.Add(instanceId);
+        }
+
+        var replacements = GetReplacementList(player);
+        while (replacements.Count > selected.Count)
+        {
+            replacements.RemoveAt(replacements.Count - 1);
+        }
+    }
+
+    private IReadOnlyList<int> GetDeckActionCardIds(PlayerId player) =>
+        player == PlayerId.P1 ? P1DeckActionCardIds : P2DeckActionCardIds;
+
+    private Task RevealCardAsync(PlayerId player, int instanceId, string? rawCardId) =>
+        int.TryParse(rawCardId, out var cardId) && cardId > 0
+            ? OnCommand.InvokeAsync(new RevealHiddenCardCommand(player, instanceId, cardId))
+            : Task.CompletedTask;
+
+    private Task SubmitMulliganAsync(PlayerId player)
+    {
+        var ps = State.GetPlayer(player);
+        var selected = GetMulliganSelection(player);
+        var orderedIds = ps.Hand
+            .Select(c => c.InstanceId)
+            .Where(selected.Contains)
+            .ToArray();
+
+        IReadOnlyList<int>? replacementIds = null;
+        if (State.RngMode == RngMode.External && orderedIds.Length > 0)
+        {
+            var replacements = GetReplacementList(player);
+            if (replacements.Count >= orderedIds.Length &&
+                replacements.Take(orderedIds.Length).All(id => id.HasValue))
+            {
+                replacementIds = replacements.Take(orderedIds.Length).Select(id => id!.Value).ToArray();
+            }
+        }
+
+        return OnCommand.InvokeAsync(new ResolveMulliganCommand(player, orderedIds, replacementIds));
     }
 
     private Task SubmitChoiceAsync() =>
