@@ -32,7 +32,8 @@ public enum TriggerHook
     OnBeforeCharacterAction,
     OnReactionOverride,
     OnBeforeEnergyChange,
-    OnConvertDamageElement
+    OnConvertDamageElement,
+    OnCharacterHealed
 }
 
 public enum DiceSpendKind

@@ -326,7 +326,7 @@ public static class RuleContextExtensions
 
     public static RuleExecutionContext Heal(this RuleExecutionContext ctx, int slotIndex, int amount)
     {
-        ctx.State = ctx.Combat.HealCharacter(ctx.State, ctx.Player, slotIndex, amount, ctx.Player, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+        ctx.State = ctx.Combat.HealCharacter(ctx.State, ctx.Player, slotIndex, amount, ctx.Player, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, triggers: ctx.Triggers, ruleProvider: ctx.RuleProvider);
         return ctx;
     }
 

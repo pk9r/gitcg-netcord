@@ -29,6 +29,56 @@ internal static class MvpCurrentRoles
             }
         }));
 
+        // 1211 - Furina (Ousia starting form; summons Salon Members)
+        r.RegisterRoleHandler(MvpCurrentPack.Version, 1211, new DelegateRoleRuleHandler((ctx, skill) =>
+        {
+            switch (skill)
+            {
+                case 0: // Soloist's Solicitation
+                    ctx.DealDamageToOpponentActive(ElementType.Physical, 2);
+                    var p = ctx.State.GetPlayer(ctx.Player);
+                    if (!p.HasUsedThisRound(MvpCurrentPack.KeyFurinaNaSeats) &&
+                        !p.Hand.Any(c => c.CardId.TryGetValue(out var cid) && cid == MvpCurrentPack.SeatsSacredAndSecularCardId))
+                    {
+                        ctx.State = RuleInvariants.MarkUsedThisRound(ctx.State, ctx.Player, MvpCurrentPack.KeyFurinaNaSeats);
+                        ctx.AddGeneratedCardToHand(MvpCurrentPack.SeatsSacredAndSecularCardId, "seats_sacred_and_secular");
+                    }
+                    break;
+                case 1: // Salon Solitaire (Ousia -> Salon Members)
+                    ctx.AddSummon(MvpCurrentPack.SalonMembersSummon, ElementType.Hydro, new CounterState(CounterKind.Usage, 2), maxCounterValue: 4);
+                    break;
+                case 2: // Let the People Rejoice
+                    ctx.DealDamageToOpponentActive(ElementType.Hydro, 2)
+                       .AddTeamStatus(MvpCurrentPack.UniversalRevelryStatus, new CounterState(CounterKind.DurationRounds, 2), maxValue: 2, addValue: false);
+                    break;
+            }
+        }));
+
+        // 1212 - Furina (Pneuma transformed form; summons Singer of Many Waters)
+        r.RegisterRoleHandler(MvpCurrentPack.Version, 1212, new DelegateRoleRuleHandler((ctx, skill) =>
+        {
+            switch (skill)
+            {
+                case 0: // Soloist's Solicitation
+                    ctx.DealDamageToOpponentActive(ElementType.Physical, 2);
+                    var p = ctx.State.GetPlayer(ctx.Player);
+                    if (!p.HasUsedThisRound(MvpCurrentPack.KeyFurinaNaSeats) &&
+                        !p.Hand.Any(c => c.CardId.TryGetValue(out var cid) && cid == MvpCurrentPack.SeatsSacredAndSecularCardId))
+                    {
+                        ctx.State = RuleInvariants.MarkUsedThisRound(ctx.State, ctx.Player, MvpCurrentPack.KeyFurinaNaSeats);
+                        ctx.AddGeneratedCardToHand(MvpCurrentPack.SeatsSacredAndSecularCardId, "seats_sacred_and_secular");
+                    }
+                    break;
+                case 1: // Salon Solitaire (Pneuma -> Singer of Many Waters)
+                    ctx.AddSummon(MvpCurrentPack.SingerOfManyWatersSummon, ElementType.Hydro, new CounterState(CounterKind.Usage, 2), maxCounterValue: 4);
+                    break;
+                case 2: // Let the People Rejoice
+                    ctx.DealDamageToOpponentActive(ElementType.Hydro, 2)
+                       .AddTeamStatus(MvpCurrentPack.UniversalRevelryStatus, new CounterState(CounterKind.DurationRounds, 2), maxValue: 2, addValue: false);
+                    break;
+            }
+        }));
+
         // 1217 - Columbina (Hydro, Catalyst, Nod-Krai)
         r.RegisterRoleHandler(MvpCurrentPack.Version, 1217, new DelegateRoleRuleHandler((ctx, skill) =>
         {

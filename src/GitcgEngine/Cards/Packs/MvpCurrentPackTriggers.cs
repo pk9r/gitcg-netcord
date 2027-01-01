@@ -413,6 +413,16 @@ internal static class MvpCurrentPackTriggers
             }
         }, priority: 32);
 
+        // Furina Revelry (112115) -> +1 outgoing DMG (Usage 1, stackable uncapped)
+        bus.Register(TriggerHook.OnModifyOutgoingDamage, MvpCurrentPack.RevelryStatus, ctx =>
+        {
+            if (!ctx.Player.HasValue) return;
+            if (MvpCurrentPack.TryDecrementTeamStatus(ctx, ctx.Player.Value, MvpCurrentPack.RevelryStatus, 1))
+            {
+                ctx.DamageModifier += 1;
+            }
+        }, priority: 32);
+
         // Lava Blessing: Turnfire -> if Shield present, +1 Pyro/Geo DMG (3 times per Round)
         bus.Register(TriggerHook.OnModifyOutgoingDamage, MvpCurrentPack.LavaTurnfireSupport, ctx =>
         {
@@ -840,6 +850,27 @@ internal static class MvpCurrentPackTriggers
                     }
                 }
             }
+
+            // "Scions of the Canopy" (321024) -> when playing non-initial-deck card with original cost >= Daredevil Count -> +1 random basic die & Daredevil Count +1
+            var sp = ctx.State.GetPlayer(pid);
+            var scionsIdx = sp.Supports.ToList().FindIndex(s => s.SupportKey == MvpCurrentPack.ScionsOfTheCanopySupport);
+            if (scionsIdx >= 0 && ctx.CardId.HasValue && MvpCurrentPack.IsCardNotInInitialDeck(sp, ctx.CardId.Value, null))
+            {
+                var scions = sp.Supports[scionsIdx];
+                var point = scions.Counter?.Value ?? 1;
+                if (ctx.OriginalDiceCost >= point)
+                {
+                    var supports = sp.Supports.ToList();
+                    var updated = scions with { Counter = new CounterState(CounterKind.Stack, point + 1) };
+                    supports[scionsIdx] = updated;
+                    ctx.State = ctx.State.WithPlayer(sp with { Supports = supports });
+                    ctx.Emit(seq => new SupportChangedEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, pid, "updated", updated, ctx.TimestampUtc));
+
+                    var exec = CreateExec(ctx, pid);
+                    exec.GenerateDice(MvpCurrentPack.PickDistinctBasicDice(1, ctx.Rng));
+                    ctx.State = exec.State;
+                }
+            }
         }, priority: 40);
     }
 
@@ -854,6 +885,16 @@ internal static class MvpCurrentPackTriggers
                 {
                     TryAutoDeployTransfiguration(ctx, pid, 331007, MvpCurrentPack.LavaBlessingSupport, ElementType.Pyro, ElementType.Geo, DiceType.Pyro, DiceType.Geo);
                     TryAutoDeployTransfiguration(ctx, pid, 331012, MvpCurrentPack.OverloadBlessingSupport, ElementType.Pyro, ElementType.Electro, DiceType.Electro, DiceType.Pyro);
+
+                    // Furina passive Arkhe: Seats Sacred and Secular (12115) -> add Seats Sacred and Secular (112113) to hand at Round 1 Action Phase start
+                    var fp = ctx.State.GetPlayer(pid);
+                    if (fp.Characters.Any(c => !c.IsDefeated && c.CardId is 1211 or 1212) &&
+                        !fp.Hand.Any(c => c.CardId.TryGetValue(out var cid) && cid == MvpCurrentPack.SeatsSacredAndSecularCardId))
+                    {
+                        var execFurina = CreateExec(ctx, pid);
+                        execFurina.AddGeneratedCardToHand(MvpCurrentPack.SeatsSacredAndSecularCardId, "seats_sacred_and_secular");
+                        ctx.State = execFurina.State;
+                    }
                 }
 
                 var p = ctx.State.GetPlayer(pid);
@@ -1175,6 +1216,15 @@ internal static class MvpCurrentPackTriggers
                 }
             }
 
+            // Furina Universal Revelry (112114) -> when active character takes DMG, gain +1 Revelry (112115)
+            if (tslot == tp.ActiveCharacterIndex && tp.TeamStatuses.Any(s => s.StatusKey == MvpCurrentPack.UniversalRevelryStatus))
+            {
+                ctx.State = RuleInvariants.AddOrRefreshTeamStatus(
+                    ctx.State, tpid, 1211, MvpCurrentPack.RevelryStatus,
+                    new CounterState(CounterKind.Usage, 1), 99,
+                    ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, addValue: true);
+            }
+
             // Lava Blessing: Remelting (303072) -> whenever opponent takes Pyro/Geo DMG (listenTo all, regardless of attacker), gain 2 Shield (Once/Round)
             if (ctx.Element is ElementType.Pyro or ElementType.Geo)
             {
@@ -1187,6 +1237,22 @@ internal static class MvpCurrentPackTriggers
                     ctx.State = RuleInvariants.AddOrRefreshTeamStatus(ctx.State, owner, MvpCurrentPack.LavaBlessingRemeltingCardId,
                         CoreStatusKeys.CrystallizeShield, new CounterState(CounterKind.Stack, 2), 2, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
                 }
+            }
+        }, priority: 40);
+
+        // Furina Universal Revelry (112114) -> when active character is healed, gain +1 Revelry (112115)
+        bus.Register(TriggerHook.OnCharacterHealed, "furina_universal_revelry_heal", ctx =>
+        {
+            if (!ctx.TargetPlayer.HasValue || !ctx.TargetCharacterSlotIndex.HasValue) return;
+            var tpid = ctx.TargetPlayer.Value;
+            var tslot = ctx.TargetCharacterSlotIndex.Value;
+            var tp = ctx.State.GetPlayer(tpid);
+            if (tslot == tp.ActiveCharacterIndex && tp.TeamStatuses.Any(s => s.StatusKey == MvpCurrentPack.UniversalRevelryStatus))
+            {
+                ctx.State = RuleInvariants.AddOrRefreshTeamStatus(
+                    ctx.State, tpid, 1211, MvpCurrentPack.RevelryStatus,
+                    new CounterState(CounterKind.Usage, 1), 99,
+                    ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, addValue: true);
             }
         }, priority: 40);
 

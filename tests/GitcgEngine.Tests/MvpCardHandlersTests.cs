@@ -57,8 +57,8 @@ public sealed class MvpCardHandlersTests
     {
         var registry = MvpCurrentPack.CreateRegistry();
 
-        Assert.Equal(12, registry.Roles.Count);
-        Assert.Equal(50, registry.Actions.Count);
+        Assert.Equal(14, registry.Roles.Count);
+        Assert.Equal(51, registry.Actions.Count);
 
         foreach (var roleId in AllMvpRoleIds)
         {

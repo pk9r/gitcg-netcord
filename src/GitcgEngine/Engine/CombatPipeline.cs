@@ -416,7 +416,9 @@ public sealed class CombatPipeline
         PlayerId? sourcePlayer,
         int commandSeq,
         DateTimeOffset? timestampUtc,
-        List<MatchEvent> emitted
+        List<MatchEvent> emitted,
+        TriggerBus? triggers = null,
+        IMatchRuleProvider? ruleProvider = null
     )
     {
         if (amount <= 0)
@@ -438,11 +440,12 @@ public sealed class CombatPipeline
 
         var hpBefore = ch.Hp;
         var hpAfter = Math.Min(ch.MaxHp, hpBefore + amount);
+        var actualHeal = hpAfter - hpBefore;
         var characters = player.Characters.ToList();
         characters[slotIndex] = ch with { Hp = hpAfter };
         state = state.WithPlayer(player with { Characters = characters });
 
-        return AppendEvent(
+        state = AppendEvent(
             state,
             emitted,
             seq => new HealingAppliedEvent(
@@ -454,12 +457,35 @@ public sealed class CombatPipeline
                 targetPlayerId,
                 slotIndex,
                 ch.CardId,
-                hpAfter - hpBefore,
+                actualHeal,
                 hpBefore,
                 hpAfter,
                 TimestampUtc: timestampUtc
             )
         );
+
+        if (actualHeal > 0 && triggers is not null && state.Phase != GamePhase.Finished)
+        {
+            var healedCtx = new TriggerContext
+            {
+                Hook = TriggerHook.OnCharacterHealed,
+                State = state,
+                EmittedEvents = emitted,
+                CommandSeq = commandSeq,
+                TimestampUtc = timestampUtc,
+                Player = sourcePlayer,
+                TargetPlayer = targetPlayerId,
+                TargetCharacterSlotIndex = slotIndex,
+                FinalDamageDealt = actualHeal,
+                Combat = this,
+                Triggers = triggers,
+                RuleProvider = ruleProvider
+            };
+            triggers.Fire(healedCtx);
+            state = healedCtx.State;
+        }
+
+        return state;
     }
 
     public GameState ChangeEnergy(

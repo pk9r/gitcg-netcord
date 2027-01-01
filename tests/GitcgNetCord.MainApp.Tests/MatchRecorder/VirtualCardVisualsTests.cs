@@ -19,7 +19,7 @@ public sealed class VirtualCardVisualsTests
             loc.SeedIconForTest(pid, $"https://example.invalid/card/{pid}.png");
         }
 
-        Assert.Equal(17, VirtualCardVisuals.ByCardId.Count);
+        Assert.Equal(18, VirtualCardVisuals.ByCardId.Count);
         foreach (var id in VirtualCardVisuals.ByCardId.Keys)
         {
             Assert.NotInRange(id, 900000, 900099);

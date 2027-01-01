@@ -44,6 +44,7 @@ public static class VirtualCardVisuals
                 216141,
                 "https://static.wikia.nocookie.net/gensin-impact/images/5/52/Silver_Capybara_Event_Card.png/revision/latest?cb=20261227153610"), // Silver Capybara -> Master Adventurer
             [MvpCurrentPack.FriendlyCompanionCardId] = new(MvpCurrentPack.FriendlyCompanionCardId, 216141),       // Friendly Companion -> Master Adventurer
-            [MvpCurrentPack.FierceCompanionCardId] = new(MvpCurrentPack.FierceCompanionCardId, 216141)            // Fierce Companion -> Master Adventurer
+            [MvpCurrentPack.FierceCompanionCardId] = new(MvpCurrentPack.FierceCompanionCardId, 216141),           // Fierce Companion -> Master Adventurer
+            [MvpCurrentPack.SeatsSacredAndSecularCardId] = new(MvpCurrentPack.SeatsSacredAndSecularCardId, 1211)    // Seats Sacred and Secular -> Furina
         };
 }

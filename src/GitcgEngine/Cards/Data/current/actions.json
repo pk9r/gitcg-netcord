@@ -1169,6 +1169,30 @@
                         "energyCost":  0,
                         "cardId":  333031,
                         "requiresTarget":  true
+                    },
+                    {
+                        "discardOnPlay":  false,
+                        "canonicalKey":  "scions_of_the_canopy",
+                        "notes":  "Verified against HoYoLAB decode_card_code + Wiki (https://wiki.hoyolab.com/pc/genshin/entry/7231) + piovium cards__support__place.gts.",
+                        "gameVersion":  "current",
+                        "isEffectVerified":  true,
+                        "cost":  {
+                                     "matchingElement":  0,
+                                     "fixedElement":  "none",
+                                     "sameElement":  0,
+                                     "unaligned":  0
+                                 },
+                        "cardType":  "location",
+                        "tags":  [
+                                     "104",
+                                     "location"
+                                 ],
+                        "name":  "\"Scions of the Canopy\"",
+                        "isFastAction":  true,
+                        "targetKind":  "none",
+                        "energyCost":  0,
+                        "cardId":  321024,
+                        "requiresTarget":  false
                     }
                 ],
     "gameVersion":  "current"

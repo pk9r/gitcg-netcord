@@ -157,6 +157,10 @@ internal static class MvpCurrentActions
         // 323004 - Treasure-Seeking Seelie (1 Same, Treasure Clue stack 0..3 -> discard & draw 3)
         r.RegisterActionHandler(MvpCurrentPack.Version, 323004, new DelegateActionCardRuleHandler(ctx =>
             ctx.AddSupport(MvpCurrentPack.TreasureSeekingSeelieSupport, new CounterState(CounterKind.Stack, 0), replaceSlotIndex: GetReplaceSlot(ctx))));
+
+        // 321024 - "Scions of the Canopy" (0, starts at Daredevil Count = 1; non-initial card with original cost >= point -> +1 random basic die & point +1)
+        r.RegisterActionHandler(MvpCurrentPack.Version, 321024, new DelegateActionCardRuleHandler(ctx =>
+            ctx.AddSupport(MvpCurrentPack.ScionsOfTheCanopySupport, new CounterState(CounterKind.Stack, 1), replaceSlotIndex: GetReplaceSlot(ctx))));
     }
 
     private static void RegisterArcaneLegends(CardDefinitionRegistry r)
@@ -665,6 +669,35 @@ internal static class MvpCurrentActions
             new ActionCardDefinition(MvpCurrentPack.FierceCompanionCardId, MvpCurrentPack.Version, "fierce_companion", "Fierce Companion", ActionCardType.Event, ["generated"], DiceCost.Aligned(ElementType.Geo, 1)),
             new DelegateActionCardRuleHandler(ctx =>
                 ctx.AddSummon(MvpCurrentPack.FierceCompanionSummon, ElementType.Physical, new CounterState(CounterKind.Usage, 1), maxCounterValue: 1)));
+
+        // 112113 - Seats Sacred and Secular (cost 0, Fast Action, toggles Furina 1211 <-> 1212 and Salon Members <-> Singer of Many Waters)
+        r.RegisterVirtualAction(
+            new ActionCardDefinition(MvpCurrentPack.SeatsSacredAndSecularCardId, MvpCurrentPack.Version, "seats_sacred_and_secular", "Seats Sacred and Secular", ActionCardType.Event, ["generated"], DiceCost.Zero, IsFastAction: true),
+            new DelegateActionCardRuleHandler(ctx =>
+            {
+                var p = ctx.State.GetPlayer(ctx.Player);
+                var fSlot = p.Characters.ToList().FindIndex(c => !c.IsDefeated && c.CardId is 1211 or 1212);
+                if (fSlot < 0) return;
+
+                var isOusia = p.Characters[fSlot].CardId == 1211;
+                ctx.State = RuleInvariants.TransformCharacterCardId(ctx.State, ctx.Player, fSlot, isOusia ? 1212 : 1211);
+                if (isOusia)
+                {
+                    ctx.State = RuleInvariants.TransformSummon(
+                        ctx.State, ctx.Player,
+                        MvpCurrentPack.SalonMembersSummon, MvpCurrentPack.SingerOfManyWatersSummon,
+                        1212, ElementType.Hydro,
+                        ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+                }
+                else
+                {
+                    ctx.State = RuleInvariants.TransformSummon(
+                        ctx.State, ctx.Player,
+                        MvpCurrentPack.SingerOfManyWatersSummon, MvpCurrentPack.SalonMembersSummon,
+                        1211, ElementType.Hydro,
+                        ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+                }
+            }));
     }
 
     internal static void TriggerLinneaTalentAfterNa(RuleExecutionContext ctx, int slot)

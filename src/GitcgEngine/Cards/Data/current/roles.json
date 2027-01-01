@@ -60,6 +60,126 @@
                       "isEffectVerified":  true
                   },
                   {
+                      "notes":  "Verified against HoYoLAB decode_card_code + Wiki (https://wiki.hoyolab.com/pc/genshin/entry/5682) + piovium furina.gts.",
+                      "cardId":  1211,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "furina_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Soloist\u0027s Solicitation",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "furina_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Salon Solitaire",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "furina_eb",
+                                         "cost":  {
+                                                      "matchingElement":  4,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Let the People Rejoice",
+                                         "energyCost":  2,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+                                   "sword",
+                                   "fontaine",
+                                   "ousia"
+                               ],
+                      "canonicalKey":  "furina_ousia",
+                      "name":  "Furina",
+                      "maxEnergy":  2,
+                      "maxHp":  12,
+                      "element":  "hydro",
+                      "isEffectVerified":  true
+                  },
+                  {
+                      "notes":  "Transformed Pneuma form of Furina (1211), verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/5682) + piovium furina.gts.",
+                      "cardId":  1212,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "furina_pneuma_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Soloist\u0027s Solicitation",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "furina_pneuma_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Salon Solitaire",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "furina_pneuma_eb",
+                                         "cost":  {
+                                                      "matchingElement":  4,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Let the People Rejoice",
+                                         "energyCost":  2,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+                                   "sword",
+                                   "fontaine",
+                                   "pneuma"
+                               ],
+                      "canonicalKey":  "furina_pneuma",
+                      "name":  "Furina (Pneuma)",
+                      "maxEnergy":  2,
+                      "maxHp":  12,
+                      "element":  "hydro",
+                      "isEffectVerified":  true
+                  },
+                  {
                       "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/11734) + unit tests.",
                       "cardId":  1217,
                       "skills":  [

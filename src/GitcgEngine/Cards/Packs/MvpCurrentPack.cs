@@ -34,6 +34,7 @@ public static class MvpCurrentPack
     public const int SilverCapybaraCardId = 116149;
     public const int FriendlyCompanionCardId = 116146;
     public const int FierceCompanionCardId = 116147;
+    public const int SeatsSacredAndSecularCardId = 112113;
 
     // Team & character statuses
     public const string LeaveItToMeStatus = "leave_it_to_me";
@@ -89,6 +90,8 @@ public static class MvpCurrentPack
     public const string FreedomOfSongStatus = "freedom_of_song";
     public const string MasterAdventurerStatus = "master_adventurer";
     public const string LunarCyclesUnendingStatus = "lunar_cycles_unending";
+    public const string UniversalRevelryStatus = "universal_revelry";
+    public const string RevelryStatus = "revelry";
     public const string ElectroSigilStatus = "electro_sigil";
     public const string GoldenFlameFormStatus = "golden_flame_form";
 
@@ -106,6 +109,8 @@ public static class MvpCurrentPack
     public const string SilverCapybaraSummon = "silver_capybara";
     public const string WolfSoulSummon = "wolf_soul";
     public const string GravityRippleSummon = "gravity_ripple";
+    public const string SalonMembersSummon = "salon_members";
+    public const string SingerOfManyWatersSummon = "singer_of_many_waters";
 
     // Supports
     public const string ChinjuForestSupport = "chinju_forest";
@@ -113,6 +118,7 @@ public static class MvpCurrentPack
     public const string ChangTheNinthSupport = "chang_the_ninth";
     public const string ZeitlindSupport = "zeitlind";
     public const string TreasureSeekingSeelieSupport = "treasure_seeking_seelie";
+    public const string ScionsOfTheCanopySupport = "scions_of_the_canopy";
     public const string LavaBlessingSupport = "lava_blessing";
     public const string LavaTurnfireSupport = "lava_blessing_turnfire";
     public const string LavaRemeltingSupport = "lava_blessing_remelting";
@@ -123,6 +129,7 @@ public static class MvpCurrentPack
     // Used-this-round keys
     internal const string KeyColumbinaMoonsign = "columbina_moonsign_dmg";
     internal const string KeyColumbinaNaBounce = "columbina_na_bounce";
+    internal const string KeyFurinaNaSeats = "furina_na_seats";
     internal const string KeyIllugaPassive = "illuga_passive_cost_red";
     internal const string KeyLinneaPassive = "linnea_passive_summon_inc";
     internal const string KeyStormterrorsLair = "stormterrors_lair_discount";
@@ -251,6 +258,15 @@ public static class MvpCurrentPack
                 : (false, "NO_ARTIFACT_EQUIPPED", "Lyresong requires an ally character with an Artifact equipped.");
         });
 
+        // Seats Sacred and Secular (112113): requires Furina (1211 or 1212) alive on team
+        r.RegisterActionCardFilter(SeatsSacredAndSecularCardId, (state, playerId, _) =>
+        {
+            var hasFurina = state.GetPlayer(playerId).Characters.Any(c => !c.IsDefeated && c.CardId is 1211 or 1212);
+            return hasFurina
+                ? (true, null, null)
+                : (false, "FURINA_REQUIRED", "Seats Sacred and Secular requires Furina on your team.");
+        });
+
         // A Blessing From 'M' (332054): require at least 1 summon on own field
         r.RegisterActionCardFilter(332054, (state, playerId, _) =>
         {
@@ -365,7 +381,57 @@ public static class MvpCurrentPack
             var injured = RuleInvariants.FindMostInjuredSlot(ctx.State.GetPlayer(owner));
             if (injured >= 0)
             {
-                ctx.State = ctx.Combat.HealCharacter(ctx.State, owner, injured, 1, owner, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+                ctx.State = ctx.Combat.HealCharacter(ctx.State, owner, injured, 1, owner, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, triggers: ctx.Triggers, ruleProvider: ctx.RuleProvider);
+            }
+        });
+
+        // Furina: Salon Members (112111) -> 1 Hydro DMG; if any alive ally has HP >= 6, deal 1 Piercing to least-injured ally + 1 Hydro DMG
+        r.RegisterSummonEndPhase(SalonMembersSummon, (ctx, owner, _) =>
+        {
+            DealSummonDamageToOppActive(ctx, owner, ElementType.Hydro, 1, 1211);
+            var ownerState = ctx.State.GetPlayer(owner);
+            if (ctx.State.Phase != GamePhase.Finished && ownerState.Characters.Any(c => !c.IsDefeated && c.Hp >= 6))
+            {
+                var leastInjured = RuleInvariants.FindLeastInjuredSlot(ownerState);
+                if (leastInjured >= 0)
+                {
+                    ctx.State = ctx.Combat.DealDamage(
+                        ctx.State,
+                        new DamageRequest(owner, owner, leastInjured, ElementType.Physical, 1, IsPiercing: true, SourceCardId: 1211, IsSummonDamage: true),
+                        ctx.Triggers,
+                        ctx.CommandSeq,
+                        ctx.TimestampUtc,
+                        ctx.EmittedEvents,
+                        ruleProvider: ctx.RuleProvider
+                    );
+                }
+                if (ctx.State.Phase != GamePhase.Finished)
+                {
+                    DealSummonDamageToOppActive(ctx, owner, ElementType.Hydro, 1, 1211);
+                }
+            }
+        });
+
+        // Furina: Singer of Many Waters (112112) -> heal all alive allies 1 HP; if any alive ally has HP <= 5, heal most-injured +1 HP
+        r.RegisterSummonEndPhase(SingerOfManyWatersSummon, (ctx, owner, _) =>
+        {
+            var ownerState = ctx.State.GetPlayer(owner);
+            for (var slot = 0; slot < ownerState.Characters.Count; slot++)
+            {
+                if (!ctx.State.GetPlayer(owner).Characters[slot].IsDefeated)
+                {
+                    ctx.State = ctx.Combat.HealCharacter(ctx.State, owner, slot, 1, owner, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, triggers: ctx.Triggers, ruleProvider: ctx.RuleProvider);
+                }
+            }
+
+            ownerState = ctx.State.GetPlayer(owner);
+            if (ownerState.Characters.Any(c => !c.IsDefeated && c.Hp <= 5))
+            {
+                var mostInjured = RuleInvariants.FindMostInjuredSlot(ownerState);
+                if (mostInjured >= 0)
+                {
+                    ctx.State = ctx.Combat.HealCharacter(ctx.State, owner, mostInjured, 1, owner, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, triggers: ctx.Triggers, ruleProvider: ctx.RuleProvider);
+                }
             }
         });
 

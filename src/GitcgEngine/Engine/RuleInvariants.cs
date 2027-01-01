@@ -653,6 +653,67 @@ public static class RuleInvariants
         return bestSlot;
     }
 
+    public static int FindLeastInjuredSlot(PlayerState player)
+    {
+        var bestSlot = -1;
+        var minMissing = int.MaxValue;
+        foreach (var ch in player.Characters)
+        {
+            if (ch.IsDefeated) continue;
+            var missing = ch.MaxHp - ch.Hp;
+            if (missing < minMissing)
+            {
+                minMissing = missing;
+                bestSlot = ch.SlotIndex;
+            }
+        }
+
+        return bestSlot;
+    }
+
+    public static GameState TransformCharacterCardId(
+        GameState state,
+        PlayerId playerId,
+        int slotIndex,
+        int newCardId
+    )
+    {
+        var p = state.GetPlayer(playerId);
+        if (slotIndex < 0 || slotIndex >= p.Characters.Count) return state;
+        var chars = p.Characters.ToList();
+        chars[slotIndex] = chars[slotIndex] with { CardId = newCardId };
+        return state.WithPlayer(p with { Characters = chars });
+    }
+
+    public static GameState TransformSummon(
+        GameState state,
+        PlayerId playerId,
+        string fromSummonKey,
+        string toSummonKey,
+        int toSourceCardId,
+        ElementType toElement,
+        int commandSeq,
+        DateTimeOffset? timestampUtc,
+        List<MatchEvent> emitted
+    )
+    {
+        var p = state.GetPlayer(playerId);
+        var list = p.Summons.ToList();
+        var idx = list.FindIndex(s => string.Equals(s.SummonKey, fromSummonKey, StringComparison.Ordinal));
+        if (idx < 0) return state;
+        var updated = list[idx] with
+        {
+            SummonKey = toSummonKey,
+            SourceCardId = toSourceCardId,
+            Element = toElement
+        };
+        list[idx] = updated;
+        state = state.WithPlayer(p with { Summons = list });
+        var seq = state.NextEventSequence;
+        emitted.Add(new SummonChangedEvent(seq, commandSeq, state.Round, state.Phase, playerId, "updated", updated, timestampUtc));
+        return state with { NextEventSequence = seq + 1 };
+    }
+
     public static int FindLowestHpAliveSlot(PlayerState player)
     {
         var bestSlot = -1;
