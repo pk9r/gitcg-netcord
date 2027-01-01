@@ -15,6 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\GitcgEngine\GitcgEngine.csproj" />
     <ProjectReference Include="..\GitcgNetCord.Core\GitcgNetCord.Core.csproj" />
     <ProjectReference Include="..\GitcgSkia\GitcgSkia.csproj" />
     <ProjectReference Include="..\HoyolabHttpClient\HoyolabHttpClient.csproj" />

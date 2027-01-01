@@ -77,3 +77,153 @@ h1:focus {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
 }
+
+/* Match Recorder Compact Quick-Log Console */
+.mr-page {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 16px;
+}
+
+.mr-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.mr-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+    gap: 12px;
+}
+
+.mr-recorder-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.9fr);
+    gap: 12px;
+    align-items: start;
+}
+
+@media (max-width: 960px) {
+    .mr-recorder-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+.mr-section-title {
+    font-weight: 600;
+    font-size: 1rem;
+    margin: 0;
+}
+
+.mr-meta {
+    font-size: 0.875rem;
+    opacity: 0.88;
+}
+
+.mr-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+.mr-table th,
+.mr-table td {
+    border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+    padding: 6px 8px;
+    text-align: left;
+}
+
+.mr-row-active {
+    background: rgba(59, 130, 246, 0.14);
+}
+
+.mr-row-defeated {
+    opacity: 0.5;
+    text-decoration: line-through;
+}
+
+.mr-chip {
+    display: inline-block;
+    padding: 2px 6px;
+    margin: 2px;
+    border-radius: 4px;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    font-size: 0.8rem;
+}
+
+.mr-badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+}
+
+.mr-badge-ok {
+    border-color: #26b050;
+    color: #26b050;
+}
+
+.mr-lang-toggle,
+.mr-tabs,
+.mr-player-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.mr-log-list {
+    max-height: 520px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.mr-log-item {
+    border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+    padding-bottom: 4px;
+    font-size: 0.85rem;
+}
+
+.mr-log-seq {
+    font-family: monospace;
+    opacity: 0.7;
+    margin-right: 6px;
+}
+
+.mr-dmg-detail {
+    font-size: 0.78rem;
+    opacity: 0.8;
+}
+
+.mr-notation {
+    max-height: 520px;
+    overflow: auto;
+    padding: 10px;
+    border-radius: 6px;
+    border: 1px solid rgba(128, 128, 128, 0.3);
+    font-size: 0.8rem;
+    white-space: pre-wrap;
+}
+
+.mr-select {
+    padding: 6px 8px;
+    border-radius: 4px;
+    border: 1px solid rgba(128, 128, 128, 0.4);
+}
+
+.mr-upload-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.mr-label {
+    font-size: 0.85rem;
+    font-weight: 500;
+}

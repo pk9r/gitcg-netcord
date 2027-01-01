@@ -4,6 +4,9 @@ using GitcgNetCord.MainApp;
 using GitcgNetCord.MainApp.Components;
 using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.MainApp.Extensions;
+using System.Text;
+using GitcgEngine.Cards;
+using GitcgEngine.Serialization;
 using GitcgNetCord.MainApp.Configuration;
 using GitcgNetCord.MainApp.Infrastructure.MatchRecorder;
 using GitcgNetCord.MainApp.Infrastructure.MatchRecorder.Persistence;
@@ -127,7 +130,38 @@ namespace GitcgNetCord.MainApp
             app.MapStaticAssets();
             app.MapRazorComponents<App>()
                 .AddInteractiveServerRenderMode()
-                .RequireRateLimiting("hoyolab-web-auth");
+                .RequireRateLimiting("razor-components");
+
+            var matchRecorderFlagEnabled = builder.Configuration
+                .GetValue<bool>($"{MatchRecorderOptions.ConfigurationSectionName}:Enabled");
+            if (matchRecorderFlagEnabled)
+            {
+                app.MapGet("/api/matches/{id:guid}/export", async (
+                    Guid id,
+                    string? format,
+                    MatchRecordService matchRecordService,
+                    CardDefinitionRegistry registry,
+                    CancellationToken ct
+                ) =>
+                {
+                    var record = await matchRecordService.GetByIdAsync(id, includeEvents: true, ct);
+                    if (record is null)
+                    {
+                        return Results.NotFound();
+                    }
+
+                    var document = MatchRecordMapper.ToTranscriptDocument(record, registry);
+                    var normalizedFormat = (format ?? "json").Trim().ToLowerInvariant();
+                    if (normalizedFormat is "notation" or "txt")
+                    {
+                        var notationBytes = Encoding.UTF8.GetBytes(document.CompactNotation);
+                        return Results.File(notationBytes, "text/plain; charset=utf-8", $"match-{id:N}.txt");
+                    }
+
+                    var jsonBytes = Encoding.UTF8.GetBytes(MatchTranscriptSerializer.Serialize(document, indented: true));
+                    return Results.File(jsonBytes, "application/json; charset=utf-8", $"match-{id:N}.json");
+                });
+            }
 
             if (!isHeadless)
             {

@@ -1,0 +1,56 @@
+@using GitcgEngine.Events
+@using GitcgNetCord.MainApp.Infrastructure.MatchRecorder
+
+<FluentCard>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="8px">
+        <div class="mr-tabs">
+            <FluentButton Appearance="@(_tab == "readable" ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                          OnClick="@(() => _tab = "readable")">
+                @Loc.Text("Readable Log", "Nhật ký dễ đọc") (@Events.Count)
+            </FluentButton>
+            <FluentButton Appearance="@(_tab == "notation" ? ButtonAppearance.Primary : ButtonAppearance.Outline)"
+                          OnClick="@(() => _tab = "notation")">
+                @Loc.Text("Compact Notation", "Ký hiệu rút gọn")
+            </FluentButton>
+        </div>
+
+        @if (_tab == "readable")
+        {
+            @if (Events.Count == 0)
+            {
+                <div class="mr-meta">@Loc.Text("No events recorded yet.", "Chưa có sự kiện nào.")</div>
+            }
+            else
+            {
+                <div class="mr-log-list">
+                    @foreach (var ev in Events)
+                    {
+                        <div @key="ev.Sequence" class="mr-log-item">
+                            <span class="mr-log-seq">#@ev.Sequence R@(ev.Round)</span>
+                            <span>@Loc.FormatEvent(ev)</span>
+                            @if (ev is DamageCalculatedEvent dmg)
+                            {
+                                <details class="mr-dmg-detail">
+                                    <summary>@Loc.Text("Breakdown", "Chi tiết")</summary>
+                                    <span>base=@dmg.BaseDamage, bonus=@dmg.BonusDamage, rx=@dmg.ReactionBonus, shield=@dmg.ShieldOrReduction, pierce=@dmg.IsPiercing</span>
+                                </details>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            <pre class="mr-notation">@CompactNotation</pre>
+        }
+    </FluentStack>
+</FluentCard>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<MatchEvent> Events { get; set; } = [];
+    [Parameter, EditorRequired] public string CompactNotation { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public MatchRecorderLocalization Loc { get; set; } = null!;
+
+    private string _tab = "readable";
+}

@@ -1,0 +1,175 @@
+@using GitcgNetCord.MainApp.Infrastructure.MatchRecorder
+@using GitcgSharp.Shared.DeckScanning
+
+<FluentCard>
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px">
+        <h3 class="mr-section-title">@Label</h3>
+
+        <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Bottom">
+            <FluentTextInput Label="@Loc.Text("Sharing Code (68 chars)", "Mã chia sẻ (68 ký tự)")"
+                             @bind-Value="_sharingCode"
+                             Disabled="@_isBusy" />
+            <FluentButton Appearance="ButtonAppearance.Primary" OnClick="ImportCodeAsync" Disabled="@_isBusy">
+                @Loc.Text("Decode", "Giải mã")
+            </FluentButton>
+        </FluentStack>
+
+        <div class="mr-upload-row">
+            <label class="mr-label">@Loc.Text("Or scan exported deck image (GitcgSkia)", "Hoặc quét ảnh deck xuất từ game (GitcgSkia)")</label>
+            <InputFile OnChange="ImportImageAsync" accept="image/*" disabled="@_isBusy" />
+        </div>
+
+        @if (_isBusy)
+        {
+            <FluentSpinner Size="SpinnerSize.Small" />
+        }
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <FluentMessageBar Intent="MessageBarIntent.Error" AllowDismiss="false">@_error</FluentMessageBar>
+        }
+
+        @if (_result is { Succeeded: true })
+        {
+            <div class="mr-meta">
+                <strong>@Loc.Text("Roles", "Nhân vật"):</strong>
+                @string.Join(", ", _result.RoleCardIds.Select(id => Loc.GetCardName(id)))
+            </div>
+            <div class="mr-meta">
+                <strong>@Loc.Text("Action cards", "Thẻ hành động"):</strong> @_result.ActionCardIds.Count / 30
+            </div>
+
+            @if (_result.NeedsReview && _result.FlaggedSlots.Count > 0)
+            {
+                <FluentMessageBar Intent="MessageBarIntent.Warning" AllowDismiss="false">
+                    @Loc.Text(
+                        $"{_result.FlaggedSlots.Count} scanned slot(s) need review before starting.",
+                        $"{_result.FlaggedSlots.Count} ô quét cần kiểm tra lại trước khi bắt đầu.")
+                </FluentMessageBar>
+                <table class="mr-table">
+                    <thead>
+                        <tr>
+                            <th>@Loc.Text("Slot", "Ô")</th>
+                            <th>@Loc.Text("Matched", "Nhận diện")</th>
+                            <th>@Loc.Text("Override ID", "Sửa ID")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var slot in _result.FlaggedSlots)
+                        {
+                            <tr @key="@($"{slot.Kind}-{slot.SlotIndex}")">
+                                <td>@slot.Kind #@slot.SlotIndex</td>
+                                <td>@slot.MatchedCardName (@slot.TopScore.ToString("F2"))</td>
+                                <td>
+                                    <select class="mr-select"
+                                            value="@slot.MatchedCardId"
+                                            @onchange="@(e => OverrideSlotAsync(slot, e.Value?.ToString()))">
+                                        @foreach (var cand in slot.Candidates)
+                                        {
+                                            <option value="@cand.CardId">@cand.Name (@cand.CardId)</option>
+                                        }
+                                    </select>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        }
+    </FluentStack>
+</FluentCard>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public MatchDeckImportService ImportService { get; set; } = null!;
+    [Parameter, EditorRequired] public MatchRecorderLocalization Loc { get; set; } = null!;
+    [Parameter] public int MaxUploadBytes { get; set; } = 10 * 1024 * 1024;
+    [Parameter] public EventCallback<ImportedDeckResult> OnDeckImported { get; set; }
+
+    private string _sharingCode = string.Empty;
+    private bool _isBusy;
+    private string? _error;
+    private ImportedDeckResult? _result;
+
+    private async Task ImportCodeAsync()
+    {
+        _isBusy = true;
+        _error = null;
+        try
+        {
+            var res = await ImportService.ImportFromSharingCodeAsync(_sharingCode, Loc.CurrentLang);
+            if (!res.Succeeded)
+            {
+                _error = res.ErrorMessage;
+                return;
+            }
+
+            _result = res;
+            await OnDeckImported.InvokeAsync(res);
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task ImportImageAsync(InputFileChangeEventArgs args)
+    {
+        _isBusy = true;
+        _error = null;
+        try
+        {
+            var file = args.File;
+            await using var stream = file.OpenReadStream(MaxUploadBytes);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+
+            var res = await ImportService.ImportFromImageAsync(ms.ToArray(), file.ContentType, file.Name, Loc.CurrentLang);
+            if (!res.Succeeded)
+            {
+                _error = res.ErrorMessage;
+                return;
+            }
+
+            _result = res;
+            await OnDeckImported.InvokeAsync(res);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task OverrideSlotAsync(DeckSlotScanMatch slot, string? rawId)
+    {
+        if (_result is null || !int.TryParse(rawId, out var newId))
+        {
+            return;
+        }
+
+        if (slot.Kind == DeckCardKind.Role)
+        {
+            var roles = _result.RoleCardIds.ToList();
+            if (slot.SlotIndex >= 0 && slot.SlotIndex < roles.Count)
+            {
+                roles[slot.SlotIndex] = newId;
+                _result = _result with { RoleCardIds = roles };
+            }
+        }
+        else
+        {
+            var actions = _result.ActionCardIds.ToList();
+            if (slot.SlotIndex >= 0 && slot.SlotIndex < actions.Count)
+            {
+                actions[slot.SlotIndex] = newId;
+                _result = _result with { ActionCardIds = actions };
+            }
+        }
+
+        await OnDeckImported.InvokeAsync(_result);
+    }
+}

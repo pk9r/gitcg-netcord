@@ -1,0 +1,113 @@
+@page "/matches"
+@using GitcgNetCord.MainApp.Components.Matches
+@using GitcgNetCord.MainApp.Configuration
+@using GitcgNetCord.MainApp.Infrastructure.MatchRecorder
+@using GitcgNetCord.MainApp.Infrastructure.MatchRecorder.Persistence
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Options
+@inject IOptions<MatchRecorderOptions> Options
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+<PageTitle>Match Recorder</PageTitle>
+
+<div class="mr-page">
+    @if (!Options.Value.Enabled)
+    {
+        <FluentMessageBar Intent="MessageBarIntent.Info" AllowDismiss="false">
+            Match Recorder is currently disabled (<code>MatchRecorder:Enabled = false</code>).
+        </FluentMessageBar>
+    }
+    else if (_loc is not null)
+    {
+        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12px">
+            <div class="mr-header">
+                <h1>@_loc.Text("GITCG Match Recorder", "Biên bản trận đấu GITCG")</h1>
+                <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
+                    <LanguageToggle CurrentLang="@_loc.CurrentLang" OnLanguageChanged="HandleLangChangedAsync" />
+                    <FluentButton Appearance="ButtonAppearance.Primary" OnClick="@(() => Navigation.NavigateTo("/matches/new"))">
+                        @_loc.Text("New Match", "Tạo trận mới")
+                    </FluentButton>
+                    <FluentButton Appearance="ButtonAppearance.Outline" OnClick="@(() => Navigation.NavigateTo("/matches/record"))">
+                        @_loc.Text("Resume Draft", "Mở bản nháp")
+                    </FluentButton>
+                </FluentStack>
+            </div>
+
+            @if (_loading)
+            {
+                <FluentSpinner Size="SpinnerSize.Medium" />
+            }
+            else if (_records.Count == 0)
+            {
+                <FluentCard>
+                    <p class="mr-meta">@_loc.Text("No saved matches yet. Start a new draft to record a match.", "Chưa có trận nào được lưu. Tạo bản nháp mới để bắt đầu ghi biên bản.")</p>
+                </FluentCard>
+            }
+            else
+            {
+                <FluentCard>
+                    <table class="mr-table">
+                        <thead>
+                            <tr>
+                                <th>@_loc.Text("Title", "Tiêu đề")</th>
+                                <th>@_loc.Text("Players", "Người chơi")</th>
+                                <th>@_loc.Text("Version", "Phiên bản")</th>
+                                <th>@_loc.Text("Status", "Trạng thái")</th>
+                                <th>@_loc.Text("Actions", "Thao tác")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var rec in _records)
+                            {
+                                <tr @key="rec.Id">
+                                    <td>@(string.IsNullOrWhiteSpace(rec.Title) ? rec.Id.ToString("N")[..8] : rec.Title)</td>
+                                    <td>@rec.Player1Name vs @rec.Player2Name</td>
+                                    <td>@rec.GameVersion</td>
+                                    <td>@rec.Status @(rec.WinnerSide is null ? "" : $"({rec.WinnerSide})")</td>
+                                    <td>
+                                        <a href="@($"/matches/{rec.Id}")">@_loc.Text("Replay", "Xem lại")</a>
+                                        <span> | </span>
+                                        <a href="@($"/matches/{rec.Id}/record")">@_loc.Text("Edit", "Sửa")</a>
+                                        <span> | </span>
+                                        <a href="@($"/api/matches/{rec.Id}/export?format=json")">JSON</a>
+                                        <span> | </span>
+                                        <a href="@($"/api/matches/{rec.Id}/export?format=notation")">TXT</a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </FluentCard>
+            }
+        </FluentStack>
+    }
+</div>
+
+@code {
+    private MatchRecorderLocalization? _loc;
+    private IReadOnlyList<MatchRecord> _records = [];
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Options.Value.Enabled)
+        {
+            _loading = false;
+            return;
+        }
+
+        _loc = Services.GetRequiredService<MatchRecorderLocalization>();
+        await _loc.WarmCardNamesAsync();
+        var repo = Services.GetRequiredService<MatchRecordService>();
+        _records = await repo.ListAsync(take: 100);
+        _loading = false;
+    }
+
+    private async Task HandleLangChangedAsync(string lang)
+    {
+        if (_loc is null) return;
+        _loc.SetLanguage(lang);
+        await _loc.WarmCardNamesAsync(lang);
+    }
+}
