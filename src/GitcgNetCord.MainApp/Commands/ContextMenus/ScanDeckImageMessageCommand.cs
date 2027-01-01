@@ -18,13 +18,13 @@ public static class ScanDeckImageMessageCommand
     public const string CommandName = "Scan Deck Image";
 
     public static async Task ExecuteAsync(
-        RestMessage targetMessage,
         IDeckImageScannerService scannerService,
         DeckImageAttachmentDownloader attachmentDownloader,
         HoyolabDecoder decoder,
         DeckImageCreatorCollection deckImageCreatorCollection,
         IOptions<DeckImageScannerOptions> rawOptions,
-        ApplicationCommandContext context
+        ApplicationCommandContext context,
+        RestMessage targetMessage
     )
     {
         await context.Interaction.SendResponseAsync(
