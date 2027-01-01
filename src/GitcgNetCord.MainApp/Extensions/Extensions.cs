@@ -9,6 +9,8 @@ using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.MainApp.GatewayHandlers;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.MainApp.Infrastructure;
+using GitcgNetCord.MainApp.Infrastructure.MatchRecorder;
+using GitcgNetCord.MainApp.Infrastructure.MatchRecorder.Persistence;
 using GitcgNetCord.MainApp.Infrastructure.HealthChecks;
 using GitcgNetCord.MainApp.Infrastructure.DeckScanning;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
@@ -191,6 +193,27 @@ public static class Extensions
 
         services.AddSingleton<DeckEditorContext>();
         services.AddSingleton<GitcgGatewayHandlerContext>();
+    }
+
+    public static IServiceCollection AddMatchRecorderServices(
+        this IServiceCollection services,
+        IConfiguration configuration
+    )
+    {
+        services
+            .AddOptionsWithValidateOnStart<MatchRecorderOptions>()
+            .BindConfiguration(MatchRecorderOptions.ConfigurationSectionName)
+            .ValidateDataAnnotations();
+
+        var enabled = configuration.GetValue<bool>($"{MatchRecorderOptions.ConfigurationSectionName}:Enabled");
+        if (enabled)
+        {
+            services.AddScoped<MatchRecordService>();
+            services.AddScoped<IGameVersionProvider, GameVersionProvider>();
+            services.AddScoped<MatchRecorderOperatorAuthService>();
+        }
+
+        return services;
     }
 
     public static IServiceCollection AddForwardedHeadersConfiguration(
