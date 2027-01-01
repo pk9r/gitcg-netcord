@@ -171,8 +171,8 @@ public sealed class MatchEngine
             ?? (rng.ChooseIndex("initial_first_player", 2) == 1 ? PlayerId.P2 : PlayerId.P1);
 
         var nextInstanceId = 1;
-        var p1State = CreateInitialPlayer(PlayerId.P1, cmd.P1Deck, cmd.Mode, rng, ref nextInstanceId);
-        var p2State = CreateInitialPlayer(PlayerId.P2, cmd.P2Deck, cmd.Mode, rng, ref nextInstanceId);
+        var p1State = CreateInitialPlayer(PlayerId.P1, cmd.P1Deck, cmd.Mode, rng, _ruleProvider, ref nextInstanceId);
+        var p2State = CreateInitialPlayer(PlayerId.P2, cmd.P2Deck, cmd.Mode, rng, _ruleProvider, ref nextInstanceId);
 
         var state = new GameState(
             GameVersion: cmd.GameVersion.Trim(),
@@ -1419,11 +1419,17 @@ public sealed class MatchEngine
         DeckSetup setup,
         RngMode mode,
         IMatchRng rng,
+        IMatchRuleProvider? ruleProvider,
         ref int nextInstanceId
     )
     {
         var characters = setup.RoleCardIds
-            .Select((cardId, slot) => CharacterState.CreateInitial(slot, cardId))
+            .Select((cardId, slot) => CharacterState.CreateInitial(
+                slot,
+                cardId,
+                ruleProvider?.GetCharacterMaxHp(cardId) ?? GameConstants.DefaultCharacterMaxHp,
+                ruleProvider?.GetCharacterMaxEnergy(cardId) ?? GameConstants.DefaultCharacterMaxEnergy
+            ))
             .ToArray();
 
         var deckCards = new List<CardInstance>(setup.ActionCardIds.Count);
