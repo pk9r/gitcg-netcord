@@ -2,7 +2,12 @@ namespace GitcgEngine.Model;
 
 public sealed record CardInstance(
     int InstanceId,
-    MaybeKnown<int> CardId
+    MaybeKnown<int> CardId,
+    int CostReduction = 0,
+    bool HasEmpowerment = false,
+    int ElectricShockStacks = 0,
+    bool IsGenerated = false,
+    string? OriginKey = null
 );
 
 public sealed record DieInstance(
@@ -63,7 +68,8 @@ public sealed record SummonInstance(
     int SourceCardId,
     string SummonKey,
     ElementType Element,
-    CounterState? Counter = null
+    CounterState? Counter = null,
+    int? EffectValue = null
 );
 
 public sealed record SupportInstance(
@@ -104,10 +110,19 @@ public sealed record CharacterState(
     bool IsFullThisRound = false,
     IReadOnlyList<StatusInstance>? Statuses = null,
     PreparedSkillState? PreparedSkill = null,
-    bool IsDefeated = false
+    bool IsDefeated = false,
+    int? TalentCardId = null,
+    int? TechniqueCardId = null,
+    int TechniqueUsages = 0,
+    ElementType? AbsorbedElement = null,
+    IReadOnlyList<ElementType>? PreviouslyAbsorbedElements = null,
+    int? FightingSpirit = null,
+    ElementType? InfusedElement = null
 )
 {
     public IReadOnlyList<StatusInstance> EffectiveStatuses => Statuses ?? [];
+
+    public IReadOnlyList<ElementType> EffectivePreviouslyAbsorbed => PreviouslyAbsorbedElements ?? [];
 
     public static CharacterState CreateInitial(
         int slotIndex,
@@ -126,6 +141,13 @@ public sealed record CharacterState(
     );
 }
 
+public sealed record EndPhaseResumeState(
+    PlayerId FirstOrder,
+    int Stage,
+    int OwnerIndex,
+    IReadOnlyList<int>? RemainingIds = null
+);
+
 public sealed record PlayerState(
     PlayerId Id,
     int ActiveCharacterIndex,
@@ -142,8 +164,27 @@ public sealed record PlayerState(
     bool HasDeclaredRoundEnd = false,
     bool UsedArcaneLegend = false,
     int RerollsRemaining = GameConstants.DefaultRerollsPerRollPhase,
-    bool HasRolledThisRound = false
-);
+    bool HasRolledThisRound = false,
+    IReadOnlyList<string>? UsedThisRoundKeys = null,
+    int CardsPlayedThisRound = 0,
+    int LunarReactionsTriggered = 0,
+    int DiscardedSupportsCount = 0,
+    int DiscardedSummonsCount = 0,
+    int OpponentSwitchesTotal = 0,
+    int GamblersEarringsTriggers = 0,
+    IReadOnlyList<int>? InitialDeckActionCardIds = null,
+    int InitialTalentCount = 0,
+    bool CanChargedThisAction = false,
+    PlungingStatus PlungingStatus = PlungingStatus.None
+)
+{
+    public IReadOnlyList<string> EffectiveUsedThisRoundKeys => UsedThisRoundKeys ?? [];
+
+    public IReadOnlyList<int> EffectiveInitialDeckActionCardIds => InitialDeckActionCardIds ?? [];
+
+    public bool HasUsedThisRound(string key) =>
+        EffectiveUsedThisRoundKeys.Contains(key, StringComparer.Ordinal);
+}
 
 public sealed record GameState(
     string GameVersion,
@@ -157,6 +198,8 @@ public sealed record GameState(
     PlayerState P2,
     PendingChoice? PendingChoice = null,
     PlayerId? PendingDefeatSwitchPlayer = null,
+    bool PendingTurnPassAfterDefeatSwitch = false,
+    EndPhaseResumeState? PendingEndPhaseResume = null,
     PlayerId? Winner = null,
     string? EndReason = null,
     int NextInstanceId = 1,

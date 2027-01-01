@@ -1,7 +1,7 @@
 ﻿{
     "roles":  [
                   {
-                      "notes":  "Core classic skill kit implemented.",
+                      "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3176) + unit tests.",
                       "cardId":  1104,
                       "skills":  [
                                      {
@@ -49,7 +49,8 @@
                                  ],
                       "gameVersion":  "current",
                       "tags":  [
-
+                                   "claymore",
+                                   "liyue"
                                ],
                       "canonicalKey":  "chongyun",
                       "name":  "Chongyun",
@@ -59,7 +60,127 @@
                       "isEffectVerified":  true
                   },
                   {
-                      "notes":  "Newer-patch card: exact HoYoLAB stats; baseline handler awaiting in-game text verification.",
+                      "notes":  "Verified against HoYoLAB decode_card_code + Wiki (https://wiki.hoyolab.com/pc/genshin/entry/5682) + piovium furina.gts.",
+                      "cardId":  1211,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "furina_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Soloist\u0027s Solicitation",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "furina_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Salon Solitaire",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "furina_eb",
+                                         "cost":  {
+                                                      "matchingElement":  4,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Let the People Rejoice",
+                                         "energyCost":  2,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+                                   "sword",
+                                   "fontaine",
+                                   "ousia"
+                               ],
+                      "canonicalKey":  "furina_ousia",
+                      "name":  "Furina",
+                      "maxEnergy":  2,
+                      "maxHp":  12,
+                      "element":  "hydro",
+                      "isEffectVerified":  true
+                  },
+                  {
+                      "notes":  "Transformed Pneuma form of Furina (1211), verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/5682) + piovium furina.gts.",
+                      "cardId":  1212,
+                      "skills":  [
+                                     {
+                                         "canonicalKey":  "furina_pneuma_na",
+                                         "cost":  {
+                                                      "matchingElement":  1,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  2
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "normalAttack",
+                                         "name":  "Soloist\u0027s Solicitation",
+                                         "energyCost":  0,
+                                         "index":  0
+                                     },
+                                     {
+                                         "canonicalKey":  "furina_pneuma_es",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  1,
+                                         "type":  "elementalSkill",
+                                         "name":  "Salon Solitaire",
+                                         "energyCost":  0,
+                                         "index":  1
+                                     },
+                                     {
+                                         "canonicalKey":  "furina_pneuma_eb",
+                                         "cost":  {
+                                                      "matchingElement":  4,
+                                                      "fixedElement":  "hydro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyGain":  0,
+                                         "type":  "elementalBurst",
+                                         "name":  "Let the People Rejoice",
+                                         "energyCost":  2,
+                                         "index":  2
+                                     }
+                                 ],
+                      "gameVersion":  "current",
+                      "tags":  [
+                                   "sword",
+                                   "fontaine",
+                                   "pneuma"
+                               ],
+                      "canonicalKey":  "furina_pneuma",
+                      "name":  "Furina (Pneuma)",
+                      "maxEnergy":  2,
+                      "maxHp":  12,
+                      "element":  "hydro",
+                      "isEffectVerified":  true
+                  },
+                  {
+                      "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/11734) + unit tests.",
                       "cardId":  1217,
                       "skills":  [
                                      {
@@ -107,17 +228,18 @@
                                  ],
                       "gameVersion":  "current",
                       "tags":  [
-
+                                   "catalyst",
+                                   "nod_krai"
                                ],
                       "canonicalKey":  "columbina",
                       "name":  "Columbina",
                       "maxEnergy":  3,
                       "maxHp":  10,
                       "element":  "hydro",
-                      "isEffectVerified":  false
+                      "isEffectVerified":  true
                   },
                   {
-                      "notes":  "Core classic skill kit implemented.",
+                      "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/4730) + unit tests.",
                       "cardId":  1310,
                       "skills":  [
                                      {
@@ -161,11 +283,27 @@
                                          "name":  "Lyney Elemental Burst",
                                          "energyCost":  2,
                                          "index":  2
+                                     },
+                                     {
+                                         "index":  3,
+                                         "type":  "normalAttack",
+                                         "canonicalKey":  "lyney_prop_arrow",
+                                         "name":  "Prop Arrow",
+                                         "cost":  {
+                                                      "matchingElement":  3,
+                                                      "fixedElement":  "pyro",
+                                                      "sameElement":  0,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyCost":  0,
+                                         "energyGain":  1
                                      }
                                  ],
                       "gameVersion":  "current",
                       "tags":  [
-
+                                   "bow",
+                                   "fontaine",
+                                   "fatui"
                                ],
                       "canonicalKey":  "lyney",
                       "name":  "Lyney",
@@ -175,7 +313,7 @@
                       "isEffectVerified":  true
                   },
                   {
-                      "notes":  "Newer-patch card: exact HoYoLAB stats; baseline handler awaiting in-game text verification.",
+                      "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/7821) + unit tests.",
                       "cardId":  1315,
                       "skills":  [
                                      {
@@ -209,7 +347,7 @@
                                      {
                                          "canonicalKey":  "mavuika_eb",
                                          "cost":  {
-                                                      "matchingElement":  3,
+                                                      "matchingElement":  4,
                                                       "fixedElement":  "pyro",
                                                       "sameElement":  0,
                                                       "unaligned":  0
@@ -223,17 +361,18 @@
                                  ],
                       "gameVersion":  "current",
                       "tags":  [
-
+                                   "claymore",
+                                   "natlan"
                                ],
                       "canonicalKey":  "mavuika",
                       "name":  "Mavuika",
                       "maxEnergy":  0,
                       "maxHp":  10,
                       "element":  "pyro",
-                      "isEffectVerified":  false
+                      "isEffectVerified":  true
                   },
                   {
-                      "notes":  "Core classic skill kit implemented.",
+                      "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3187) + unit tests.",
                       "cardId":  1402,
                       "skills":  [
                                      {
@@ -281,7 +420,8 @@
                                  ],
                       "gameVersion":  "current",
                       "tags":  [
-
+                                   "claymore",
+                                   "mondstadt"
                                ],
                       "canonicalKey":  "razor",
                       "name":  "Razor",
@@ -291,7 +431,7 @@
                       "isEffectVerified":  true
                   },
                   {
-                      "notes":  "Core classic skill kit implemented.",
+                      "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/3837) + unit tests.",
                       "cardId":  1408,
                       "skills":  [
                                      {
@@ -339,7 +479,8 @@
                                  ],
                       "gameVersion":  "current",
                       "tags":  [
-
+                                   "catalyst",
+                                   "inazuma"
                                ],
                       "canonicalKey":  "yae_miko",
                       "name":  "Yae Miko",
@@ -349,7 +490,7 @@
                       "isEffectVerified":  true
                   },
                   {
-                      "notes":  "Core classic skill kit implemented.",
+                      "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/7663) + unit tests.",
                       "cardId":  1413,
                       "skills":  [
                                      {
@@ -369,7 +510,7 @@
                                      {
                                          "canonicalKey":  "sethos_es",
                                          "cost":  {
-                                                      "matchingElement":  3,
+                                                      "matchingElement":  2,
                                                       "fixedElement":  "electro",
                                                       "sameElement":  0,
                                                       "unaligned":  0
@@ -397,7 +538,8 @@
                                  ],
                       "gameVersion":  "current",
                       "tags":  [
-
+                                   "bow",
+                                   "sumeru"
                                ],
                       "canonicalKey":  "sethos",
                       "name":  "Sethos",
@@ -407,7 +549,7 @@
                       "isEffectVerified":  true
                   },
                   {
-                      "notes":  "Newer-patch card: exact HoYoLAB stats; baseline handler awaiting in-game text verification.",
+                      "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/13722) + unit tests.",
                       "cardId":  1517,
                       "skills":  [
                                      {
@@ -455,17 +597,18 @@
                                  ],
                       "gameVersion":  "current",
                       "tags":  [
-
+                                   "claymore",
+                                   "mondstadt"
                                ],
                       "canonicalKey":  "varka",
                       "name":  "Varka",
                       "maxEnergy":  3,
                       "maxHp":  11,
                       "element":  "anemo",
-                      "isEffectVerified":  false
+                      "isEffectVerified":  true
                   },
                   {
-                      "notes":  "Newer-patch card: exact HoYoLAB stats; baseline handler awaiting in-game text verification.",
+                      "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/11735) + unit tests.",
                       "cardId":  1612,
                       "skills":  [
                                      {
@@ -513,17 +656,18 @@
                                  ],
                       "gameVersion":  "current",
                       "tags":  [
-
+                                   "polearm",
+                                   "nod_krai"
                                ],
                       "canonicalKey":  "illuga",
                       "name":  "Illuga",
                       "maxEnergy":  2,
                       "maxHp":  10,
                       "element":  "geo",
-                      "isEffectVerified":  false
+                      "isEffectVerified":  true
                   },
                   {
-                      "notes":  "Newer-patch card: exact HoYoLAB stats; baseline handler awaiting in-game text verification.",
+                      "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/13947) + unit tests.",
                       "cardId":  1614,
                       "skills":  [
                                      {
@@ -543,7 +687,7 @@
                                      {
                                          "canonicalKey":  "linnea_es",
                                          "cost":  {
-                                                      "matchingElement":  3,
+                                                      "matchingElement":  2,
                                                       "fixedElement":  "geo",
                                                       "sameElement":  0,
                                                       "unaligned":  0
@@ -571,17 +715,18 @@
                                  ],
                       "gameVersion":  "current",
                       "tags":  [
-
+                                   "bow",
+                                   "nod_krai"
                                ],
                       "canonicalKey":  "linnea",
                       "name":  "Linnea",
                       "maxEnergy":  2,
                       "maxHp":  11,
                       "element":  "geo",
-                      "isEffectVerified":  false
+                      "isEffectVerified":  true
                   },
                   {
-                      "notes":  "Core classic skill kit implemented.",
+                      "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/9459) + unit tests.",
                       "cardId":  2306,
                       "skills":  [
                                      {
@@ -629,7 +774,8 @@
                                  ],
                       "gameVersion":  "current",
                       "tags":  [
-
+                                   "other_weapons",
+                                   "monster"
                                ],
                       "canonicalKey":  "goldflame_qucusaur_tyrant",
                       "name":  "Goldflame Qucusaur Tyrant",
@@ -639,7 +785,7 @@
                       "isEffectVerified":  true
                   },
                   {
-                      "notes":  "Core classic skill kit implemented.",
+                      "notes":  "Verified against HoYoLAB Wiki (https://wiki.hoyolab.com/pc/genshin/entry/4739) + unit tests.",
                       "cardId":  2602,
                       "skills":  [
                                      {
@@ -683,11 +829,26 @@
                                          "name":  "Azhdaha Elemental Burst",
                                          "energyCost":  2,
                                          "index":  2
+                                     },
+                                     {
+                                         "index":  3,
+                                         "type":  "elementalSkill",
+                                         "canonicalKey":  "azhdaha_absorbed_skill",
+                                         "name":  "Elemental Absorption Skill",
+                                         "cost":  {
+                                                      "matchingElement":  0,
+                                                      "fixedElement":  "none",
+                                                      "sameElement":  3,
+                                                      "unaligned":  0
+                                                  },
+                                         "energyCost":  0,
+                                         "energyGain":  1
                                      }
                                  ],
                       "gameVersion":  "current",
                       "tags":  [
-
+                                   "other_weapons",
+                                   "monster"
                                ],
                       "canonicalKey":  "azhdaha",
                       "name":  "Azhdaha",

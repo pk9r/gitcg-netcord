@@ -6,6 +6,7 @@ public static class GameConstants
     public const int DeckActionCount = 30;
     public const int OpeningHandSize = 5;
     public const int RoundDiceCount = 8;
+    public const int MaxDice = 16;
     public const int EndRoundDrawCount = 2;
     public const int MaxHandSize = 10;
     public const int MaxSummons = 4;

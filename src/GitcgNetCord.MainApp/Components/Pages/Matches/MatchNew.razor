@@ -50,13 +50,17 @@
                                  ImportService="_importService"
                                  Loc="_loc"
                                  MaxUploadBytes="@Options.Value.MaxUploadBytes"
-                                 OnDeckImported="@(r => _p1Deck = r)" />
+                                 Presets="@MatchDeckPresets.All"
+                                 RecentDecks="@_prefs.EffectiveRecentDecks"
+                                 OnDeckImported="@(r => HandleDeckImportedAsync(isPlayer1: true, r))" />
                 <DeckImportPanel @ref="_p2Panel"
                                  Label="@_loc.Text("Player 2 Deck", "Bộ bài người chơi 2")"
                                  ImportService="_importService"
                                  Loc="_loc"
                                  MaxUploadBytes="@Options.Value.MaxUploadBytes"
-                                 OnDeckImported="@(r => _p2Deck = r)" />
+                                 Presets="@MatchDeckPresets.All"
+                                 RecentDecks="@_prefs.EffectiveRecentDecks"
+                                 OnDeckImported="@(r => HandleDeckImportedAsync(isPlayer1: false, r))" />
             </div>
 
             @if (!string.IsNullOrWhiteSpace(_error))
@@ -82,6 +86,9 @@
     private MatchRecorderLocalization? _loc;
     private MatchDeckImportService? _importService;
     private MatchDraftState? _draftState;
+    private MatchDraftStorageInterop? _storage;
+    private MatchSetupPrefs _prefs = new();
+    private bool _prefsLoaded;
 
     private string _title = string.Empty;
     private string _gameVersion = "current";
@@ -103,10 +110,49 @@
         _loc = Services.GetRequiredService<MatchRecorderLocalization>();
         _importService = Services.GetRequiredService<MatchDeckImportService>();
         _draftState = Services.GetRequiredService<MatchDraftState>();
+        _storage = Services.GetRequiredService<MatchDraftStorageInterop>();
         await _loc.WarmCardNamesAsync();
 
         var versionProvider = Services.GetRequiredService<IGameVersionProvider>();
         _gameVersion = await versionProvider.GetDefaultGameVersionAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !Options.Value.Enabled || _prefsLoaded || _storage is null)
+        {
+            return;
+        }
+
+        _prefsLoaded = true;
+        _prefs = await _storage.LoadSetupPrefsAsync();
+
+        if (_p1Deck is null && !string.IsNullOrWhiteSpace(_prefs.LastP1SharingCode) && _p1Panel is not null)
+        {
+            var cached = _prefs.EffectiveRecentDecks.FirstOrDefault(r => string.Equals(r.SharingCode, _prefs.LastP1SharingCode, StringComparison.Ordinal));
+            await _p1Panel.ApplySharingCodeAsync(_prefs.LastP1SharingCode, cached);
+        }
+
+        if (_p2Deck is null && !string.IsNullOrWhiteSpace(_prefs.LastP2SharingCode) && _p2Panel is not null)
+        {
+            var cached = _prefs.EffectiveRecentDecks.FirstOrDefault(r => string.Equals(r.SharingCode, _prefs.LastP2SharingCode, StringComparison.Ordinal));
+            await _p2Panel.ApplySharingCodeAsync(_prefs.LastP2SharingCode, cached);
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task HandleDeckImportedAsync(bool isPlayer1, ImportedDeckResult result)
+    {
+        if (isPlayer1) _p1Deck = result;
+        else _p2Deck = result;
+
+        if (result.Succeeded && !string.IsNullOrWhiteSpace(result.SharingCode) && _storage is not null && _loc is not null)
+        {
+            var label = string.Join(" / ", result.RoleCardIds.Select(id => _loc.GetCardName(id)));
+            _prefs = _prefs.WithUsedDeck(isPlayer1, result.SharingCode, label, result.RoleCardIds, result.ActionCardIds, DateTimeOffset.UtcNow);
+            await _storage.SaveSetupPrefsAsync(_prefs);
+        }
     }
 
     private async Task HandleLangChangedAsync(string lang)

@@ -424,6 +424,45 @@ h1:focus {
     box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45);
 }
 
+.mr-card-token-badge {
+    position: absolute;
+    z-index: 2;
+    top: 3px;
+    right: 3px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(124, 58, 237, 0.88);
+    color: #f8fafc;
+    font-size: 0.56rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+    text-transform: uppercase;
+}
+
+.mr-card-token-name {
+    position: absolute;
+    z-index: 1;
+    left: 4px;
+    right: 4px;
+    bottom: 4px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    background: rgba(15, 23, 42, 0.86);
+    color: #f8fafc;
+    font-size: 0.58rem;
+    font-weight: 600;
+    line-height: 1.15;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mr-card-token-name-above-cost {
+    bottom: 24px;
+}
+
 .mr-card-cost-badge {
     position: absolute;
     z-index: 1;

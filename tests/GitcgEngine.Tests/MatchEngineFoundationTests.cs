@@ -290,4 +290,73 @@ public sealed class MatchEngineFoundationTests
         Assert.False(missing.Succeeded);
         Assert.Equal("DIE_NOT_FOUND", missing.ErrorCode);
     }
+
+    [Fact]
+    public void SimulatedMode_Mulligan_SkipsReturnedCardIdsIncludingDuplicates()
+    {
+        var baseState = GameState.Empty("6.x", RngMode.Simulated);
+        var p1 = baseState.P1 with
+        {
+            Hand =
+            [
+                new CardInstance(1, MaybeKnown<int>.Known(332060)),
+                new CardInstance(2, MaybeKnown<int>.Known(332004)),
+                new CardInstance(3, MaybeKnown<int>.Known(332001)),
+                new CardInstance(4, MaybeKnown<int>.Known(332002)),
+                new CardInstance(5, MaybeKnown<int>.Known(332006))
+            ],
+            Deck =
+            [
+                new CardInstance(10, MaybeKnown<int>.Known(332060)), // duplicate copy at top of deck
+                new CardInstance(11, MaybeKnown<int>.Known(332024))  // distinct card below it
+            ]
+        };
+        var state = baseState with { Phase = GamePhase.Mulligan, Round = 0, P1 = p1 };
+        var engine = new MatchEngine(state, rng: new InsertAtTopRng());
+
+        // Returning card #1 (332060) inserts it at index 0; replacement draw must skip both #1 and #10 (332060) and draw #11 (332024).
+        var res = engine.Apply(new ResolveMulliganCommand(PlayerId.P1, [1]));
+        Assert.True(res.Succeeded);
+        Assert.Equal(5, engine.State.P1.Hand.Count);
+        Assert.Contains(engine.State.P1.Hand, c => c.InstanceId == 11 && c.CardId == MaybeKnown<int>.Known(332024));
+        Assert.DoesNotContain(engine.State.P1.Hand, c => c.CardId == MaybeKnown<int>.Known(332060));
+        Assert.Equal(2, engine.State.P1.Deck.Count);
+    }
+
+    [Fact]
+    public void SimulatedMode_Mulligan_FallsBackWhenOnlyReturnedCardIdsRemain()
+    {
+        var baseState = GameState.Empty("6.x", RngMode.Simulated);
+        var p1 = baseState.P1 with
+        {
+            Hand =
+            [
+                new CardInstance(1, MaybeKnown<int>.Known(332060)),
+                new CardInstance(2, MaybeKnown<int>.Known(332004)),
+                new CardInstance(3, MaybeKnown<int>.Known(332001)),
+                new CardInstance(4, MaybeKnown<int>.Known(332002)),
+                new CardInstance(5, MaybeKnown<int>.Known(332006))
+            ],
+            Deck =
+            [
+                new CardInstance(10, MaybeKnown<int>.Known(332060))
+            ]
+        };
+        var state = baseState with { Phase = GamePhase.Mulligan, Round = 0, P1 = p1 };
+        var engine = new MatchEngine(state, rng: new InsertAtTopRng());
+
+        var res = engine.Apply(new ResolveMulliganCommand(PlayerId.P1, [1]));
+        Assert.True(res.Succeeded);
+        Assert.Equal(5, engine.State.P1.Hand.Count);
+        Assert.Single(engine.State.P1.Deck);
+    }
+
+    private sealed class InsertAtTopRng : GitcgEngine.Rng.IMatchRng
+    {
+        public RngMode Mode => RngMode.Simulated;
+        public IReadOnlyList<DiceType> RollDice(PlayerId player, int count) => Enumerable.Repeat(DiceType.Omni, count).ToArray();
+        public MaybeKnown<int> NextDrawCardId(PlayerId player) => MaybeKnown<int>.Unknown;
+        public int? ChooseIndex(string reason, int exclusiveMax) => 0;
+        public void Shuffle<T>(IList<T> items) { }
+    }
 }

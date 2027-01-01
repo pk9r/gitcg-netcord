@@ -5,6 +5,41 @@
     <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px">
         <h3 class="mr-section-title">@Label</h3>
 
+        @if (Presets.Count > 0 || RecentDecks.Count > 0)
+        {
+            <div>
+                <label class="mr-label">@Loc.Text("Quick select (Preset / Recent)", "Chọn nhanh (Preset / Gần đây)")</label>
+                <select class="mr-select"
+                        value="@_selectedQuickCode"
+                        disabled="@_isBusy"
+                        @onchange="HandleQuickSelectAsync">
+                    <option value="">@Loc.Text("Choose a deck...", "Chọn bộ bài...")</option>
+                    @if (Presets.Count > 0)
+                    {
+                        <optgroup label="@Loc.Text("Presets", "Bộ bài có sẵn")">
+                            @foreach (var preset in Presets)
+                            {
+                                <option @key="@($"preset-{preset.Id}")" value="@preset.SharingCode">
+                                    @(Loc.IsVietnamese ? preset.LabelVi : preset.LabelEn)
+                                </option>
+                            }
+                        </optgroup>
+                    }
+                    @if (RecentDecks.Count > 0)
+                    {
+                        <optgroup label="@Loc.Text("Recent decks", "Đã dùng gần đây")">
+                            @foreach (var recent in RecentDecks)
+                            {
+                                <option @key="@($"recent-{recent.SharingCode}")" value="@recent.SharingCode">
+                                    @recent.Label
+                                </option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </div>
+        }
+
         <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Bottom">
             <FluentTextInput Label="@Loc.Text("Sharing Code (68 chars)", "Mã chia sẻ (68 ký tự)")"
                              @bind-Value="_sharingCode"
@@ -84,12 +119,59 @@
     [Parameter, EditorRequired] public MatchDeckImportService ImportService { get; set; } = null!;
     [Parameter, EditorRequired] public MatchRecorderLocalization Loc { get; set; } = null!;
     [Parameter] public int MaxUploadBytes { get; set; } = 10 * 1024 * 1024;
+    [Parameter] public IReadOnlyList<MatchDeckPreset> Presets { get; set; } = [];
+    [Parameter] public IReadOnlyList<RecentDeckEntry> RecentDecks { get; set; } = [];
     [Parameter] public EventCallback<ImportedDeckResult> OnDeckImported { get; set; }
 
     private string _sharingCode = string.Empty;
+    private string _selectedQuickCode = string.Empty;
     private bool _isBusy;
     private string? _error;
     private ImportedDeckResult? _result;
+
+    public async Task ApplySharingCodeAsync(string sharingCode, RecentDeckEntry? cached = null)
+    {
+        var trimmed = sharingCode.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return;
+        }
+
+        _sharingCode = trimmed;
+        _selectedQuickCode = trimmed;
+        if (cached is not null && cached.RoleCardIds.Count == 3 && cached.ActionCardIds.Count == 30)
+        {
+            _error = null;
+            _result = new ImportedDeckResult(
+                Succeeded: true,
+                ErrorMessage: null,
+                RoleCardIds: cached.RoleCardIds,
+                ActionCardIds: cached.ActionCardIds,
+                SharingCode: trimmed,
+                NeedsReview: false,
+                FlaggedSlots: []
+            );
+            await OnDeckImported.InvokeAsync(_result);
+            StateHasChanged();
+            return;
+        }
+
+        await ImportCodeAsync();
+        StateHasChanged();
+    }
+
+    private async Task HandleQuickSelectAsync(ChangeEventArgs e)
+    {
+        var code = e.Value?.ToString()?.Trim();
+        if (string.IsNullOrEmpty(code))
+        {
+            _selectedQuickCode = string.Empty;
+            return;
+        }
+
+        var cached = RecentDecks.FirstOrDefault(r => string.Equals(r.SharingCode, code, StringComparison.Ordinal));
+        await ApplySharingCodeAsync(code, cached);
+    }
 
     public async Task<ImportedDeckResult?> EnsureImportedAsync()
     {

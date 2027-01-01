@@ -1,13 +1,16 @@
+using System.Text.Json;
 using Microsoft.JSInterop;
 
 namespace GitcgNetCord.MainApp.Infrastructure.MatchRecorder;
 
 /// <summary>
-/// Typed JS interop wrapper for collocated MatchRecorder.razor.js localStorage draft autosave.
+/// Typed JS interop wrapper for collocated MatchRecorder.razor.js localStorage draft autosave and setup deck history.
 /// </summary>
 public sealed class MatchDraftStorageInterop(IJSRuntime jsRuntime) : IAsyncDisposable
 {
+    public const string SetupPrefsKey = "gitcg_match_setup_prefs_v1";
     private const string ModulePath = "./Components/Pages/Matches/MatchRecorder.razor.js";
+    private static readonly JsonSerializerOptions PrefsJsonOptions = new(JsonSerializerDefaults.Web);
     private IJSObjectReference? _module;
 
     private async ValueTask<IJSObjectReference?> GetModuleAsync()
@@ -79,6 +82,30 @@ public sealed class MatchDraftStorageInterop(IJSRuntime jsRuntime) : IAsyncDispo
         }
         catch (InvalidOperationException)
         {
+        }
+    }
+
+    public async ValueTask SaveSetupPrefsAsync(MatchSetupPrefs prefs)
+    {
+        var json = JsonSerializer.Serialize(prefs, PrefsJsonOptions);
+        await SaveDraftAsync(SetupPrefsKey, json);
+    }
+
+    public async ValueTask<MatchSetupPrefs> LoadSetupPrefsAsync()
+    {
+        var json = await LoadDraftAsync(SetupPrefsKey);
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return new MatchSetupPrefs();
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<MatchSetupPrefs>(json, PrefsJsonOptions) ?? new MatchSetupPrefs();
+        }
+        catch (JsonException)
+        {
+            return new MatchSetupPrefs();
         }
     }
 

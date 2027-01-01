@@ -203,10 +203,10 @@ public sealed class PhaseAndDiceTests
     {
         var provider = new StubRuleProvider();
         var engine = StartToActionPhase(RngMode.External, provider);
-        var firstDie = engine.State.P1.Dice[0];
+        var tunableDie = engine.State.P1.Dice.First(d => d.Type == DiceType.Hydro);
         var handCard = engine.State.P1.Hand[0];
 
-        Assert.True(engine.Apply(new TuneCardCommand(PlayerId.P1, handCard.InstanceId, firstDie.DieId)).Succeeded);
+        Assert.True(engine.Apply(new TuneCardCommand(PlayerId.P1, handCard.InstanceId, tunableDie.DieId)).Succeeded);
         Assert.True(engine.Apply(new DeclareEndRoundCommand(PlayerId.P1)).Succeeded);
         Assert.True(engine.UndoLastCommand());
 

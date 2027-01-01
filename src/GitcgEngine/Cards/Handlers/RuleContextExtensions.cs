@@ -22,11 +22,21 @@ public static class RuleContextExtensions
     {
         ctx.State = ctx.Combat.DealDamage(
             ctx.State,
-            new DamageRequest(ctx.Player, targetPlayer, targetSlotIndex, element, amount, isPiercing, sourceCardId ?? ctx.SourceCardId),
+            new DamageRequest(
+                ctx.Player,
+                targetPlayer,
+                targetSlotIndex,
+                element,
+                amount,
+                isPiercing,
+                sourceCardId ?? ctx.SourceCardId,
+                IsSkillDamage: ctx.CurrentSkillType.HasValue,
+                IsNormalAttack: ctx.CurrentSkillType == SkillType.NormalAttack),
             ctx.Triggers,
             ctx.CommandSeq,
             ctx.TimestampUtc,
-            ctx.EmittedEvents
+            ctx.EmittedEvents,
+            ruleProvider: ctx.RuleProvider
         );
         return ctx;
     }
@@ -35,12 +45,13 @@ public static class RuleContextExtensions
         this RuleExecutionContext ctx,
         ElementType element,
         int amount,
-        bool isPiercing = false
+        bool isPiercing = false,
+        int? sourceCardId = null
     )
     {
         var opp = ctx.Player.Opponent();
         var oppSlot = ctx.State.GetPlayer(opp).ActiveCharacterIndex;
-        return ctx.DealDamage(opp, oppSlot, element, amount, isPiercing);
+        return ctx.DealDamage(opp, oppSlot, element, amount, isPiercing, sourceCardId);
     }
 
     public static RuleExecutionContext DealDamageToOpponentStandby(
@@ -90,7 +101,11 @@ public static class RuleContextExtensions
             ctx.CommandSeq,
             ctx.TimestampUtc,
             ctx.EmittedEvents,
-            out var updated
+            out var updated,
+            triggers: ctx.Triggers,
+            combat: ctx.Combat,
+            ruleProvider: ctx.RuleProvider,
+            rng: ctx.Rng
         );
         ctx.State = updated;
         return ctx;
@@ -187,8 +202,72 @@ public static class RuleContextExtensions
                 ctx.CommandSeq,
                 ctx.TimestampUtc,
                 ctx.EmittedEvents,
-                out _
+                out var burned
             );
+            if (!burned && ctx.Triggers is not null)
+            {
+                var cCtx = new TriggerContext
+                {
+                    Hook = TriggerHook.OnCardAddedToHand,
+                    State = ctx.State,
+                    EmittedEvents = ctx.EmittedEvents,
+                    CommandSeq = ctx.CommandSeq,
+                    TimestampUtc = ctx.TimestampUtc,
+                    Player = ctx.Player,
+                    AddedCard = drawn,
+                    RuleProvider = ctx.RuleProvider,
+                    Rng = ctx.Rng
+                };
+                ctx.Triggers.Fire(cCtx);
+                ctx.State = cCtx.State;
+            }
+        }
+
+        return ctx;
+    }
+
+    public static RuleExecutionContext AddGeneratedCardToHand(
+        this RuleExecutionContext ctx,
+        int cardId,
+        string originKey,
+        int costReduction = 0
+    )
+    {
+        var player = ctx.State.GetPlayer(ctx.Player);
+        if (player.Hand.Count >= GameConstants.MaxHandSize)
+        {
+            return ctx;
+        }
+
+        var nextId = ctx.State.NextInstanceId;
+        var card = new CardInstance(nextId, MaybeKnown<int>.Known(cardId), CostReduction: costReduction, IsGenerated: true, OriginKey: originKey);
+        ctx.State = ctx.State with { NextInstanceId = nextId + 1 };
+        ctx.State = RuleInvariants.AddCardToHand(
+            ctx.State,
+            ctx.Player,
+            card,
+            ctx.CommandSeq,
+            ctx.TimestampUtc,
+            ctx.EmittedEvents,
+            out var burned
+        );
+
+        if (!burned && ctx.Triggers is not null)
+        {
+            var cCtx = new TriggerContext
+            {
+                Hook = TriggerHook.OnCardAddedToHand,
+                State = ctx.State,
+                EmittedEvents = ctx.EmittedEvents,
+                CommandSeq = ctx.CommandSeq,
+                TimestampUtc = ctx.TimestampUtc,
+                Player = ctx.Player,
+                AddedCard = card,
+                RuleProvider = ctx.RuleProvider,
+                Rng = ctx.Rng
+            };
+            ctx.Triggers.Fire(cCtx);
+            ctx.State = cCtx.State;
         }
 
         return ctx;
@@ -202,26 +281,52 @@ public static class RuleContextExtensions
         }
 
         var player = ctx.State.GetPlayer(ctx.Player);
+        var availableSlots = GameConstants.MaxDice - player.Dice.Count;
+        if (availableSlots <= 0)
+        {
+            return ctx;
+        }
+
+        var toAddCount = Math.Min(diceTypes.Length, availableSlots);
         var dice = player.Dice.ToList();
         var nextId = ctx.State.NextInstanceId;
-        var added = new List<DieInstance>(diceTypes.Length);
+        var added = new List<DieInstance>(toAddCount);
 
-        foreach (var type in diceTypes)
+        for (var i = 0; i < toAddCount; i++)
         {
-            var die = new DieInstance(nextId++, type);
+            var die = new DieInstance(nextId++, diceTypes[i]);
             dice.Add(die);
             added.Add(die);
         }
 
         ctx.State = ctx.State with { NextInstanceId = nextId };
-        ctx.State = ctx.State.WithPlayer(player with { Dice = dice });
+        ctx.State = ctx.State.WithPlayer(player with { Dice = RuleInvariants.SortDice(player, dice, ctx.RuleProvider) });
         ctx.Emit(seq => new DiceRolledEvent(seq, ctx.CommandSeq, ctx.State.Round, ctx.State.Phase, ctx.Player, added, ctx.TimestampUtc));
+        if (ctx.Triggers is not null)
+        {
+            var dCtx = new TriggerContext
+            {
+                Hook = TriggerHook.OnDiceGenerated,
+                State = ctx.State,
+                EmittedEvents = ctx.EmittedEvents,
+                CommandSeq = ctx.CommandSeq,
+                TimestampUtc = ctx.TimestampUtc,
+                Player = ctx.Player,
+                GeneratedDiceCount = added.Count,
+                Combat = ctx.Combat,
+                Triggers = ctx.Triggers,
+                RuleProvider = ctx.RuleProvider,
+                Rng = ctx.Rng
+            };
+            ctx.Triggers.Fire(dCtx);
+            ctx.State = dCtx.State;
+        }
         return ctx;
     }
 
     public static RuleExecutionContext Heal(this RuleExecutionContext ctx, int slotIndex, int amount)
     {
-        ctx.State = ctx.Combat.HealCharacter(ctx.State, ctx.Player, slotIndex, amount, ctx.Player, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents);
+        ctx.State = ctx.Combat.HealCharacter(ctx.State, ctx.Player, slotIndex, amount, ctx.Player, ctx.CommandSeq, ctx.TimestampUtc, ctx.EmittedEvents, triggers: ctx.Triggers, ruleProvider: ctx.RuleProvider);
         return ctx;
     }
 

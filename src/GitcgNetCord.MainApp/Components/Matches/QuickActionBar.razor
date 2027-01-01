@@ -1,4 +1,5 @@
 @using GitcgEngine.Commands
+@using GitcgEngine.Engine
 @using GitcgEngine.Model
 @using GitcgNetCord.MainApp.Infrastructure.MatchRecorder
 
@@ -13,7 +14,7 @@
                 <select class="mr-select" @bind="_selectedChoiceOption">
                     @foreach (var opt in choice.OptionIds)
                     {
-                        <option value="@opt">@opt</option>
+                        <option value="@opt">@Loc.FormatChoiceOption(choice.PromptKey, opt)</option>
                     }
                 </select>
                 <FluentButton Appearance="ButtonAppearance.Primary" OnClick="SubmitChoiceAsync">
@@ -118,6 +119,18 @@
                             }
                             @if (State.RngMode == RngMode.External && selectedCount > 0)
                             {
+                                var returnedCardIds = new HashSet<int>();
+                                foreach (var hc in ps.Hand)
+                                {
+                                    if (selected.Contains(hc.InstanceId) && hc.CardId.TryGetValue(out var hcid))
+                                    {
+                                        returnedCardIds.Add(hcid);
+                                    }
+                                }
+                                var replacementOptions = availableOptions
+                                    .OrderBy(o => returnedCardIds.Contains(o.CardId))
+                                    .ThenBy(o => o.Name, StringComparer.OrdinalIgnoreCase)
+                                    .ToArray();
                                 <div class="mr-redraw-panel">
                                     <div class="mr-meta">
                                         <strong>@Loc.Text("Drawn replacement cards (optional — or assign later in Hand)", "Lá rút thay thế (tùy chọn — hoặc chọn sau ở Tay bài)"):</strong>
@@ -133,9 +146,11 @@
                                                         value="@(currentVal?.ToString() ?? string.Empty)"
                                                         @onchange="@(e => SetReplacementSelection(p, idx, e.Value?.ToString()))">
                                                     <option value="">@Loc.Text("Unknown (pick later)", "Ẩn (chọn sau)")</option>
-                                                    @foreach (var opt in availableOptions)
+                                                    @foreach (var opt in replacementOptions)
                                                     {
-                                                        <option value="@opt.CardId">@opt.Name@(opt.Remaining > 1 ? $" (×{opt.Remaining})" : string.Empty)</option>
+                                                        var isReturned = returnedCardIds.Contains(opt.CardId);
+                                                        var returnedLabel = isReturned ? Loc.Text(" (returned)", " (đã đổi)") : string.Empty;
+                                                        <option value="@opt.CardId">@opt.Name@(opt.Remaining > 1 ? $" (×{opt.Remaining})" : string.Empty)@returnedLabel</option>
                                                     }
                                                 </select>
                                             </div>
@@ -342,24 +357,58 @@
         else if (State.Phase == GamePhase.ActionPhase)
         {
             var active = State.GetPlayer(State.ActivePlayer);
+            var activeChar = active.Characters[active.ActiveCharacterIndex];
             var selectedCard = active.Hand.FirstOrDefault(c => c.InstanceId == _selectedActionCardInstanceId);
-            var spentDiceForSkill = GetSelectedSpendDieIds(active, fallbackCount: 3);
-            var spentDiceForSwitch = GetSelectedSpendDieIds(active, fallbackCount: 1);
+            var roleSkills = Loc.GetCharacterSkills(activeChar.CardId)
+                .Where(s => s.Index < 3 || activeChar.CardId != 2602 || activeChar.AbsorbedElement.HasValue)
+                .ToArray();
 
             <FluentStack Orientation="Orientation.Vertical" VerticalGap="10px">
                 <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
-                    <FluentButton Appearance="ButtonAppearance.Primary"
-                                  OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, 0, spentDiceForSkill)))">
-                        @Loc.Text("Skill 0 (NA)", "Kỹ năng 0 (NA)")
-                    </FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Primary"
-                                  OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, 1, spentDiceForSkill)))">
-                        @Loc.Text("Skill 1 (ES)", "Kỹ năng 1 (ES)")
-                    </FluentButton>
-                    <FluentButton Appearance="ButtonAppearance.Primary"
-                                  OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, 2, spentDiceForSkill)))">
-                        @Loc.Text("Skill 2 (Burst)", "Kỹ năng 2 (Burst)")
-                    </FluentButton>
+                    @if (roleSkills.Length > 0)
+                    {
+                        @foreach (var sk in roleSkills)
+                        {
+                            var effCost = Engine?.GetEffectiveSkillCost(State.ActivePlayer, sk.Index) ?? sk.Cost;
+                            var costStr = Loc.FormatDiceCost(effCost, sk.EnergyCost);
+                            var skillDice = GetAutoOrSelectedDice(active, effCost);
+                            var canUse = CanUseSkillButton(active, activeChar, sk.Index, effCost, sk.EnergyCost, out var skillReason);
+                            <FluentButton @key="sk.Index"
+                                          Appearance="ButtonAppearance.Primary"
+                                          Disabled="@(!canUse)"
+                                          Title="@skillReason"
+                                          OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, sk.Index, skillDice)))">
+                                @sk.Name (@costStr)
+                            </FluentButton>
+                        }
+                    }
+                    else
+                    {
+                        <FluentButton Appearance="ButtonAppearance.Primary"
+                                      OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, 0, GetSelectedSpendDieIds(active, 3))))">
+                            @Loc.Text("Skill 0 (NA)", "Kỹ năng 0 (NA)")
+                        </FluentButton>
+                        <FluentButton Appearance="ButtonAppearance.Primary"
+                                      OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, 1, GetSelectedSpendDieIds(active, 3))))">
+                            @Loc.Text("Skill 1 (ES)", "Kỹ năng 1 (ES)")
+                        </FluentButton>
+                        <FluentButton Appearance="ButtonAppearance.Primary"
+                                      OnClick="@(() => OnCommand.InvokeAsync(new UseSkillCommand(State.ActivePlayer, 2, GetSelectedSpendDieIds(active, 3))))">
+                            @Loc.Text("Skill 2 (Burst)", "Kỹ năng 2 (Burst)")
+                        </FluentButton>
+                    }
+                    @if (activeChar.TechniqueCardId is > 0 && activeChar.TechniqueUsages > 0)
+                    {
+                        var techCost = Engine?.GetEffectiveTechniqueCost(State.ActivePlayer) ?? DiceCost.Any(1);
+                        var techDice = GetAutoOrSelectedDice(active, techCost);
+                        var canUseTech = CanUseTechniqueButton(active, techCost, out var techReason);
+                        <FluentButton Appearance="ButtonAppearance.Primary"
+                                      Disabled="@(!canUseTech)"
+                                      Title="@techReason"
+                                      OnClick="@(() => OnCommand.InvokeAsync(new UseTechniqueCommand(State.ActivePlayer, techDice)))">
+                            @Loc.Text("Use Technique", "Dùng Kỹ năng Đặc biệt") (@Loc.FormatDiceCost(techCost))
+                        </FluentButton>
+                    }
                     <FluentButton Appearance="ButtonAppearance.Outline"
                                   OnClick="@(() => OnCommand.InvokeAsync(new DeclareEndRoundCommand(State.ActivePlayer)))">
                         @Loc.Text("Declare End Round", "Kết thúc hiệp")
@@ -369,9 +418,13 @@
                 <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8px" VerticalAlignment="VerticalAlignment.Center">
                     @foreach (var ch in active.Characters.Where(c => !c.IsDefeated && c.SlotIndex != active.ActiveCharacterIndex))
                     {
+                        var swCost = Engine?.GetEffectiveSwitchCost(State.ActivePlayer, ch.SlotIndex) ?? DiceCost.Any(1);
+                        var swDice = GetAutoOrSelectedDice(active, swCost);
+                        var canSwitch = CanAffordCost(active, swCost);
                         <FluentButton @key="ch.SlotIndex" Appearance="ButtonAppearance.Outline"
-                                      OnClick="@(() => OnCommand.InvokeAsync(new SwitchCharacterCommand(State.ActivePlayer, ch.SlotIndex, spentDiceForSwitch)))">
-                            @Loc.Text("Switch", "Đổi") C@(ch.SlotIndex)
+                                      Disabled="@(!canSwitch)"
+                                      OnClick="@(() => OnCommand.InvokeAsync(new SwitchCharacterCommand(State.ActivePlayer, ch.SlotIndex, swDice)))">
+                            @Loc.Text("Switch", "Đổi") C@(ch.SlotIndex) (@swCost.TotalDice)
                         </FluentButton>
                     }
                 </FluentStack>
@@ -422,8 +475,13 @@
                                 var isSelected = _selectedActionCardInstanceId == card.InstanceId;
                                 var isKnown = card.CardId.TryGetValue(out var cid);
                                 var cardLabel = isKnown ? Loc.GetCardName(cid) : Loc.Text("Unknown", "Ẩn");
-                                var iconUrl = isKnown ? Loc.GetCardImageUrl(cid) : null;
-                                var costText = isKnown ? Loc.GetActionCostText(cid) : null;
+                                var visual = isKnown ? Loc.ResolveCardVisual(cid) : null;
+                                var iconUrl = visual?.ImageUrl;
+                                var fallbackUrl = visual?.FallbackImageUrl;
+                                var effCardCost = isKnown ? Engine?.GetEffectiveCardCost(active.Id, card.InstanceId) : null;
+                                var costText = effCardCost is not null
+                                    ? Loc.FormatDiceCost(effCardCost)
+                                    : (isKnown ? Loc.GetActionCostText(cid) : null);
                                 <div @key="card.InstanceId" class="mr-hand-card-slot">
                                     <button type="button"
                                             title="@($"#{card.InstanceId}: {cardLabel}{(costText is not null ? $" ({costText})" : string.Empty)}")"
@@ -433,9 +491,11 @@
                                         {
                                             <img class="mr-hand-card-img"
                                                  src="@iconUrl"
+                                                 data-fallback="@fallbackUrl"
                                                  alt="@cardLabel"
                                                  loading="lazy"
-                                                 referrerpolicy="no-referrer" />
+                                                 referrerpolicy="no-referrer"
+                                                 onerror="this.onerror=null;if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback;}" />
                                         }
                                         else if (isKnown)
                                         {
@@ -446,6 +506,14 @@
                                             <span class="mr-hand-card-q">?</span>
                                         }
                                         <span class="mr-hand-card-seq">#@card.InstanceId</span>
+                                        @if (visual?.IsToken == true)
+                                        {
+                                            <span class="mr-card-token-badge">Token</span>
+                                            @if (!string.IsNullOrWhiteSpace(iconUrl))
+                                            {
+                                                <span class="mr-card-token-name mr-card-token-name-above-cost">@cardLabel</span>
+                                            }
+                                        }
                                         @if (isSelected)
                                         {
                                             <span class="mr-card-toggle-badge">@Loc.Text("Selected", "Đang chọn")</span>
@@ -464,7 +532,12 @@
                             var isKnown = selectedCard.CardId.TryGetValue(out var knownCardId);
                             var resolvedCardId = isKnown ? knownCardId : _selectedActionCardRevealId;
                             var resolvedName = resolvedCardId.HasValue ? Loc.GetCardName(resolvedCardId.Value) : Loc.Text("Unknown", "Ẩn");
-                            var resolvedCost = resolvedCardId.HasValue ? Loc.GetActionCostText(resolvedCardId.Value) : null;
+                            var effSelCost = resolvedCardId.HasValue
+                                ? Engine?.GetEffectiveCardCost(active.Id, selectedCard.InstanceId, isKnown ? null : resolvedCardId)
+                                : null;
+                            var resolvedCost = effSelCost is not null
+                                ? Loc.FormatDiceCost(effSelCost)
+                                : (resolvedCardId.HasValue ? Loc.GetActionCostText(resolvedCardId.Value) : null);
                             var hasDieForTune = active.Dice.Count > 0;
                             var canPlay = resolvedCardId.HasValue;
 
@@ -536,6 +609,7 @@
 @code {
     [Parameter, EditorRequired] public GameState State { get; set; } = null!;
     [Parameter, EditorRequired] public MatchRecorderLocalization Loc { get; set; } = null!;
+    [Parameter] public GitcgEngine.Engine.MatchEngine? Engine { get; set; }
     [Parameter] public IReadOnlyList<int> P1DeckActionCardIds { get; set; } = [];
     [Parameter] public IReadOnlyList<int> P2DeckActionCardIds { get; set; } = [];
     [Parameter] public EventCallback<MatchCommand> OnCommand { get; set; }
@@ -700,6 +774,134 @@
             ? _selectedSpendDieIds.ToArray()
             : active.Dice.Take(fallbackCount).Select(d => d.DieId).ToArray();
 
+    private bool CanAffordCost(PlayerState active, DiceCost cost)
+    {
+        if (cost.TotalDice <= 0)
+        {
+            return true;
+        }
+
+        var candidateIds = GetAutoOrSelectedDice(active, cost, ignoreSelection: true);
+        return DicePaymentValidator.TryValidatePayment(active, State.RngMode, candidateIds, cost, out _, out _, out _);
+    }
+
+    private bool CanUseSkillButton(PlayerState active, CharacterState activeChar, int skillIndex, DiceCost effCost, int energyCost, out string? reason)
+    {
+        if (activeChar.IsDefeated)
+        {
+            reason = Loc.Text("Character is defeated.", "Nhân vật đã bị hạ gục.");
+            return false;
+        }
+
+        if (RuleInvariants.IsCharacterFrozen(activeChar))
+        {
+            reason = Loc.Text("Character is Frozen.", "Nhân vật đang bị Đóng Băng.");
+            return false;
+        }
+
+        if (energyCost > 0 && activeChar.Energy < energyCost)
+        {
+            reason = Loc.Text($"Requires {energyCost} Energy (has {activeChar.Energy}).", $"Cần {energyCost} Năng lượng (đang có {activeChar.Energy}).");
+            return false;
+        }
+
+        if (activeChar.CardId == 1315 && skillIndex == 2 && (activeChar.FightingSpirit ?? 0) < 3)
+        {
+            var fs = activeChar.FightingSpirit ?? 0;
+            reason = Loc.Text($"Requires 3 Fighting Spirit (has {fs}).", $"Cần 3 Chiến Ý (đang có {fs}).");
+            return false;
+        }
+
+        if (!CanAffordCost(active, effCost))
+        {
+            reason = Loc.Text("Insufficient dice.", "Không đủ xúc xắc.");
+            return false;
+        }
+
+        reason = null;
+        return true;
+    }
+
+    private bool CanUseTechniqueButton(PlayerState active, DiceCost techCost, out string? reason)
+    {
+        if (Engine is not null && !Engine.CanUseTechnique(State.ActivePlayer, out reason))
+        {
+            return false;
+        }
+
+        if (!CanAffordCost(active, techCost))
+        {
+            reason = Loc.Text("Insufficient dice.", "Không đủ xúc xắc.");
+            return false;
+        }
+
+        reason = null;
+        return true;
+    }
+
+    private int[] GetAutoOrSelectedDice(PlayerState active, DiceCost cost, bool ignoreSelection = false)
+    {
+        if (!ignoreSelection && _selectedSpendDieIds.Count > 0)
+        {
+            return _selectedSpendDieIds.ToArray();
+        }
+
+        if (cost.TotalDice <= 0)
+        {
+            return [];
+        }
+
+        var remaining = active.Dice.ToList();
+        var picked = new List<int>(cost.TotalDice);
+
+        // 1. Matching element dice first (then Omni, then Unknown)
+        if (cost.MatchingElement > 0)
+        {
+            var reqType = DicePaymentValidator.ToDiceType(cost.FixedElement);
+            for (var i = 0; i < cost.MatchingElement; i++)
+            {
+                var idx = remaining.FindIndex(d => d.Type == reqType);
+                if (idx < 0) idx = remaining.FindIndex(d => d.Type == DiceType.Omni);
+                if (idx < 0 && State.RngMode == RngMode.External) idx = remaining.FindIndex(d => d.Type == DiceType.Unknown);
+                if (idx < 0) break;
+                picked.Add(remaining[idx].DieId);
+                remaining.RemoveAt(idx);
+            }
+        }
+
+        // 2. Same-element dice
+        if (cost.SameElement > 0)
+        {
+            var bestGroup = remaining
+                .Where(d => d.Type is not (DiceType.Omni or DiceType.Unknown))
+                .GroupBy(d => d.Type)
+                .OrderByDescending(g => g.Count())
+                .FirstOrDefault();
+            var target = bestGroup?.Key ?? DiceType.Omni;
+            for (var i = 0; i < cost.SameElement; i++)
+            {
+                var idx = remaining.FindIndex(d => d.Type == target);
+                if (idx < 0) idx = remaining.FindIndex(d => d.Type == DiceType.Omni);
+                if (idx < 0 && State.RngMode == RngMode.External) idx = remaining.FindIndex(d => d.Type == DiceType.Unknown);
+                if (idx < 0) break;
+                picked.Add(remaining[idx].DieId);
+                remaining.RemoveAt(idx);
+            }
+        }
+
+        // 3. Unaligned dice (prefer concrete non-Omni first)
+        var needAny = Math.Max(0, cost.TotalDice - picked.Count);
+        for (var i = 0; i < needAny && remaining.Count > 0; i++)
+        {
+            var idx = remaining.FindIndex(d => d.Type is not (DiceType.Omni or DiceType.Unknown));
+            if (idx < 0) idx = 0;
+            picked.Add(remaining[idx].DieId);
+            remaining.RemoveAt(idx);
+        }
+
+        return picked.ToArray();
+    }
+
     private async Task PlaySelectedCardAsync(PlayerState active, CardInstance card, bool isKnown)
     {
         int? revealedCardId = isKnown ? null : _selectedActionCardRevealId;
@@ -708,10 +910,15 @@
             return;
         }
 
+        var effCost = Engine?.GetEffectiveCardCost(active.Id, card.InstanceId, revealedCardId);
+        var spentDice = _selectedSpendDieIds.Count > 0
+            ? _selectedSpendDieIds.ToArray()
+            : (effCost is not null ? GetAutoOrSelectedDice(active, effCost) : []);
+
         var cmd = new PlayCardCommand(
             Player: active.Id,
             HandCardInstanceId: card.InstanceId,
-            SpentDieIds: _selectedSpendDieIds.ToArray(),
+            SpentDieIds: spentDice,
             RevealedCardId: revealedCardId,
             TargetRefs: [_selectedActionTargetSlot]
         );
