@@ -1,0 +1,34 @@
+# Tasks
+
+## 1. Database Schema & EF Core Migration
+
+- [x] 1.1 Add nullable `PreferredLocale` (`MaxLength(16)`) to `DiscordUser` and nullable `DefaultLocale` (`MaxLength(16)`) to `DiscordGuildConfig` in `src/GitcgNetCord.Core/Entities/` and configure both in `src/GitcgNetCord.Core/Infrastructure/AppDbContext.cs`, verifying `dotnet build src/GitcgNetCord.Core/GitcgNetCord.Core.csproj` succeeds.
+- [ ] 1.2 Generate the migration via `dotnet ef migrations add AddLocalePreferences --project src/GitcgNetCord.MainApp --startup-project src/GitcgNetCord.MainApp`, inspect the generated migration to confirm only two nullable `character varying(16)` columns are added with no runtime migration code in `Program.cs`, and apply it via `dotnet ef database update --project src/GitcgNetCord.MainApp --startup-project src/GitcgNetCord.MainApp` (migration generated and inspected; `database update` runs when PostgreSQL is available).
+
+## 2. Core Localization Catalog, Resolver & Background Deliveries
+
+- [x] 2.1 Create `BotLocale` helpers (`en-US`, `vi-VN`, Discord locale normalization, validation, `ToHoyolabLanguage`), `IBotLocalizer` / `JsonBotLocalizer` (embedded JSON `FrozenDictionary` with named `{placeholder}` substitution and `en-US` fallback), and `src/GitcgNetCord.Core/Localization/messages.en-US.json` + `messages.vi-VN.json`; configure `EmbeddedResource` in `GitcgNetCord.Core.csproj` and add xUnit tests in `tests/GitcgNetCord.MainApp.Tests` verifying key parity, placeholder parity, fallback behavior, and Discord UI length limits.
+- [x] 2.2 Implement `IBotLocaleResolver` / `BotLocaleResolver` backed by `HybridCache` (`locale:user:{userId}`, `locale:guild:{guildId}`) with explicit `InvalidateUserAsync` / `InvalidateGuildAsync` methods covering interaction, gateway-handler, and background-delivery precedence rules; add xUnit tests verifying precedence order and cache invalidation.
+- [x] 2.3 Localize bot-owned fixed labels, known enums (`MatchType`, Win/Loss, snapshot/validation types), and message templates in `DailyReportDeliveryService.cs` and `MatchNotificationDeliveryService.cs` (DM: `User → en-US`; Thread: `User → Guild → en-US`; Channel: `Guild → en-US`), keeping dynamic HoYoLAB API strings and culture-invariant numeric serialization untouched; add xUnit tests verifying destination-based locale selection and unaltered dynamic nicknames/codes.
+
+## 3. MainApp DI Wiring, Command Metadata & Language Settings UX
+
+- [x] 3.1 Register `IBotLocalizer` (singleton) and `IBotLocaleResolver` (scoped) in `src/GitcgNetCord.MainApp/Extensions/Extensions.cs` and configure NetCord's `JsonLocalizationsProvider` in `AddApplicationCommands(...)` backed by `src/GitcgNetCord.MainApp/Localization/` with hybrid ASCII Vietnamese (`vi`) command/subcommand/option names (retaining `card`, `deck`, `tcg`, `server`, `dashboard`, `hoyolab`); add xUnit tests verifying `vi` command names match `^[a-z0-9_-]{1,32}$` and descriptions stay `<= 100` chars.
+- [x] 3.2 Add the `Auto` / `English` / `Tiếng Việt` language selector `StringMenu` to `UserDashboardComponentBuilder.cs` and handle selection in `DashboardComponentInteraction.cs` (persisting `DiscordUser.PreferredLocale`, creating `DiscordUser` if needed for unlinked onboarding/DM users, rejecting mismatched user interactions, invalidating cache, and re-rendering in place); localize `/dashboard` views and verify with xUnit tests.
+- [x] 3.3 Add the `/server language` subcommand group (`set`, `view`, `reset`, localized as `ngon-ngu`) to `ServerSlashCommand.cs` with `ManageGuild` / `Administrator`, guild-only, and valid-locale guards plus cache invalidation; update `/server overview show` to display the configured default language and localize all `/server` responses; verify with xUnit tests covering permission, guild-only, and invalid-locale scenarios.
+
+## 4. Bot Commands, Interactions, Gateway Handlers & Game Language Coupling
+
+- [ ] 4.1 Localize player-facing and server-admin slash commands (`Card`, `CardCodeChannel`, `CardSnapshot`, `Deck`, `DeckScan`, `Duel`, `HoyolabAccounts`, `AddHoyolabAccount`, `RemoveHoyolabAccount`, `Tcg`, `TcgCard`, `TcgTrack`) and `ScanDeckImageMessageCommand.cs` while keeping `UpdateEmojisSlashCommand.cs` and internal logs English-only; wire `BotLocale.ToHoyolabLanguage(resolvedLocale)` as default when `language` is omitted in `/deck`, `/tcg-card`, `/deck scan`, and `ScanDeckImageMessageCommand`, and verify with xUnit tests that explicit `language` overrides the default. *(Done: `CardCodeChannel`, `Deck`, `DeckScan`, `Duel`, `TcgCard`, `ScanDeckImageMessageCommand`, `Dashboard`, `Server`, game-language defaults; remaining command bodies still carry English literals.)*
+- [ ] 4.2 Localize autocomplete providers (static labels/prompts) and remaining component interactions/helpers (`SelectDecks`, `AcceptDuel`, `TcgTrackToggle`, `CopySharingCode`, `TcgTrackStats`, `AddHoyolabAccount`, `RemoveHoyolabAccount`, `HoyolabAccountResponseHelper`, `SelectGameRecord`, `DailyReportDestination`, `UpdateActiveHoyolabAccount`, `DailySnapshotPrompt`, and the Discord completion notice in `HoyolabWebAuthCompletionService.cs`); verify thread-owner and unauthorized-user rejection notices render in the interacting user's resolved locale. *(Done: `AcceptDuel`, `TcgTrackToggle`, `CopySharingCode`, `HoyolabAccountResponseHelper`, `DailySnapshotPrompt`, `DiscordHoyolabLinkNotifier`; remaining component interactions/autocompletes pending.)*
+- [x] 4.3 Localize non-AI gateway handlers (`CardCodeGatewayHandler.cs`, `ReplaysGatewayHandler.cs`) using `User → Guild → en-US` in guilds and `User → en-US` in DMs, passing `BotLocale.ToHoyolabLanguage(resolvedLocale)` in `CardCodeGatewayHandler`, while leaving `DeckEditorGatewayHandler.cs` and `DuelAssistantGatewayHandler.cs` untouched for Phase 2; add xUnit tests verifying gateway locale resolution.
+
+## 5. Policy, Docs & Final Verification
+
+- [x] 5.1 Update `AGENTS.md`, `openspec/config.yaml`, and relevant `docs/wiki/*.md` / `docs/wiki/*-vi.md` pages (e.g., `Home`, `Getting-Started`, `Server-Administration`, `Deck-and-Card-Lookup`) to document bilingual `en-US`/`vi-VN` support, `/dashboard` language selector, `/server language`, and hybrid ASCII Vietnamese command metadata.
+- [x] 5.2 Run scoped xUnit tests (`dotnet test tests/GitcgNetCord.MainApp.Tests/GitcgNetCord.MainApp.Tests.csproj` using `run-tests`) and `dotnet build GitcgNetCord.slnx --configuration Release`, confirming all tests pass with zero warnings/errors introduced and no culture-invariant formatting regressions.
+
+## Workflow follow-up
+
+- Review and archive `add-vietnamese-bot-localization` via `/openspec-archive-change` once implementation and PR review are complete.
+- Open a follow-up issue/change for Phase 2 (`GitcgSkia` rendered images, Blazor Web Auth UI, and AI gateway handlers).

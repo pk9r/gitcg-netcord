@@ -1,3 +1,4 @@
+using GitcgNetCord.Core.Localization;
 using GitcgNetCord.MainApp.Commands.Interactions;
 using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.MainApp.Models;
@@ -11,11 +12,19 @@ public static class DashboardSlashCommand
 {
     public static async Task ExecuteAsync(
         UserDashboardService dashboardService,
+        IBotLocaleResolver localeResolver,
+        IBotLocalizer localizer,
         ApplicationCommandContext context
     )
     {
         await context.Interaction.SendResponseAsync(
             InteractionCallback.DeferredMessage(MessageFlags.Ephemeral)
+        );
+
+        var locale = await localeResolver.ResolveInteractionAsync(
+            context.User.Id,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
         );
 
         var state = await dashboardService.GetDashboardStateAsync(
@@ -30,7 +39,9 @@ public static class DashboardSlashCommand
             state,
             UserDashboardView.Overview,
             mentions,
-            displayNames: displayNames
+            displayNames: displayNames,
+            localizer: localizer,
+            locale: locale
         );
 
         await context.Interaction.ModifyResponseAsync(message => message

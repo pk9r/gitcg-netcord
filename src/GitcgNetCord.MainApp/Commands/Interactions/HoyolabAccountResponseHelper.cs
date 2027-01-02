@@ -1,4 +1,5 @@
 using GitcgNetCord.Core.Extensions;
+using GitcgNetCord.Core.Localization;
 using GitcgNetCord.MainApp.Extensions;
 using HoyolabHttpClient.Responses.GameRecordCard;
 using NetCord;
@@ -8,15 +9,28 @@ namespace GitcgNetCord.MainApp.Commands.Interactions;
 
 public static class HoyolabAccountResponseHelper
 {
+    private static readonly IBotLocalizer DefaultLocalizer = new JsonBotLocalizer();
+
     public static (EmbedProperties Embed, ActionRowProperties Components) CreateAccountAddedResponse(
         GameRecord gameRecord,
-        Guid addedAccountId
+        Guid addedAccountId,
+        IBotLocalizer? localizer = null,
+        string? locale = null
     )
     {
+        var loc = localizer ?? DefaultLocalizer;
+        var resolvedLocale = BotLocale.Normalize(locale);
+
         var embed = new EmbedProperties()
-            .WithTitle("Account Added Successfully!")
+            .WithTitle(loc.Get(resolvedLocale, "hoyolab.account_added_title"))
             .WithColor(System.Drawing.Color.Green.ToNetCordColor())
-            .WithDescription($"Linked Genshin Impact character **{gameRecord.Nickname}** (`{gameRecord.GameRoleId}`, {gameRecord.RegionName}).\n\nWould you like to enable automatic **Daily Snapshot** capture (at 04:00 AM server reset) and configure daily report delivery?")
+            .WithDescription(loc.Format(
+                resolvedLocale,
+                "hoyolab.account_added_prompt",
+                ("nickname", gameRecord.Nickname),
+                ("uid", gameRecord.GameRoleId),
+                ("region", gameRecord.RegionName)
+            ))
             .AddFields(
                 new EmbedFieldProperties().WithName("UID").WithValue(gameRecord.GameRoleId).WithInline(),
                 new EmbedFieldProperties().WithName("Server").WithValue(gameRecord.Region).WithInline()
@@ -26,12 +40,12 @@ public static class HoyolabAccountResponseHelper
         {
             new ButtonProperties(
                 customId: DailySnapshotPromptComponentInteraction.GetEnableCustomId(addedAccountId),
-                label: "Enable Daily Snapshot",
+                label: loc.Get(resolvedLocale, "hoyolab.btn_enable_snapshot"),
                 style: ButtonStyle.Success
             ),
             new ButtonProperties(
                 customId: DailySnapshotPromptComponentInteraction.SkipCustomId,
-                label: "No, Maybe Later",
+                label: loc.Get(resolvedLocale, "hoyolab.btn_maybe_later"),
                 style: ButtonStyle.Secondary
             )
         };

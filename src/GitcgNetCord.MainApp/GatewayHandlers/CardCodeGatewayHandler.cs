@@ -11,6 +11,7 @@ using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.Core.Enums;
 using GitcgNetCord.MainApp.Enums;
 using GitcgNetCord.Core.Extensions;
+using GitcgNetCord.Core.Localization;
 using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.MainApp.Infrastructure.DeckScanning;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
@@ -252,10 +253,19 @@ public partial class CardCodeGatewayHandler(
                 _ => SharingDecodeType.ImageGameBackground
             };
 
+            string resolvedLocale;
+            await using (var scope = serviceScopeFactory.CreateAsyncScope())
+            {
+                var localeResolver = scope.ServiceProvider.GetRequiredService<IBotLocaleResolver>();
+                resolvedLocale = await localeResolver.ResolveGatewayAsync(message.Author.Id, message.GuildId);
+            }
+            var cardLang = BotLocale.ToHoyolabLanguage(resolvedLocale);
+
             var scannedDecks = await ScanValidDecksAsync(
                 selection.SupportedAttachments,
                 message.ChannelId,
-                decodeType
+                decodeType,
+                cardLang
             );
 
             try
@@ -292,7 +302,8 @@ public partial class CardCodeGatewayHandler(
     private async Task<List<(DeckImageScanResult Scan, DeckSlashCommand.DeckDecodeRenderResult Render)>> ScanValidDecksAsync(
         IReadOnlyList<Attachment> attachments,
         ulong channelId,
-        SharingDecodeType decodeType
+        SharingDecodeType decodeType,
+        string cardLang = "en-us"
     )
     {
         var appEmojis = await client.Rest.GetApplicationEmojisAsync(applicationId: client.Id);
@@ -316,7 +327,8 @@ public partial class CardCodeGatewayHandler(
             var scanResult = await deckImageScanner.ScanAsync(new DeckImageScanRequest(
                 ImageBytes: download.Bytes,
                 ContentType: download.ContentType,
-                FileName: download.FileName
+                FileName: download.FileName,
+                Lang: cardLang
             ));
 
             if (!scanResult.Succeeded || string.IsNullOrWhiteSpace(scanResult.SharingCode))
@@ -336,7 +348,7 @@ public partial class CardCodeGatewayHandler(
                 scanResult.SharingCode,
                 decodeType,
                 SharingCodeValidationRuleType.Playable,
-                "en-us",
+                cardLang,
                 emojis
             );
 

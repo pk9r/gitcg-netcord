@@ -75,6 +75,35 @@ public class DiscordGuildConfigService(
         return true;
     }
 
+    public async Task<DiscordGuildConfig> SetDefaultLocaleAsync(
+        ulong guildId,
+        string? defaultLocale,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var existing = await dbContext.DiscordGuildConfigs
+            .FindAsync([guildId], cancellationToken: cancellationToken);
+
+        if (existing == null)
+        {
+            existing = new DiscordGuildConfig
+            {
+                GuildId = guildId,
+                DefaultLocale = defaultLocale,
+                CreatedAt = DateTimeOffset.UtcNow
+            };
+            await dbContext.DiscordGuildConfigs.AddAsync(existing, cancellationToken);
+        }
+        else
+        {
+            existing.DefaultLocale = defaultLocale;
+            existing.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return existing;
+    }
+
     public async Task<List<DiscordGuildConfig>> GetGuildsWithInvitesAsync(
         CancellationToken cancellationToken = default
     )

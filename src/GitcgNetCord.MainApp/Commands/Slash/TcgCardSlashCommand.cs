@@ -1,5 +1,6 @@
 using GitcgNetCord.MainApp.Commands.Autocompletes;
 using GitcgNetCord.Core.Extensions;
+using GitcgNetCord.Core.Localization;
 using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
@@ -19,6 +20,8 @@ public partial class TcgCardSlashCommand
     public static async Task ExecuteAsync(
         HoyolabHttpClientService hoyolab,
         IServiceProvider serviceProvider,
+        IBotLocaleResolver localeResolver,
+        IBotLocalizer localizer,
         ApplicationCommandContext context,
         [
             SlashCommandParameter(
@@ -29,11 +32,11 @@ public partial class TcgCardSlashCommand
         int cardId,
         [
             SlashCommandParameter(
-                Description = "Language. Default: `en-us`.",
+                Description = "Language. Defaults to your bot language.",
                 AutocompleteProviderType = typeof(LanguageAutocompleteProvider)
             )
         ]
-        string lang = "en-us"
+        string? lang = null
     )
     {
         var cardActionService = serviceProvider
@@ -43,11 +46,20 @@ public partial class TcgCardSlashCommand
             callback: InteractionCallback.DeferredMessage()
         );
 
+        var locale = await localeResolver.ResolveInteractionAsync(
+            context.User.Id,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
+        );
+        var effectiveLang = string.IsNullOrWhiteSpace(lang)
+            ? BotLocale.ToHoyolabLanguage(locale)
+            : lang;
+
         HoyolabHttpClient.Responses.ActionSkill.Data data;
 
         try
         {
-            data = await hoyolab.GetActionSkillAsync(cardId, lang);
+            data = await hoyolab.GetActionSkillAsync(cardId, effectiveLang);
         }
         catch (Exception e)
         {
@@ -55,7 +67,7 @@ public partial class TcgCardSlashCommand
             {
                 //message.WithFlags(MessageFlags.IsComponentsV2);
                 message.AddEmbeds(new EmbedProperties()
-                    .WithTitle("Error")
+                    .WithTitle(localizer.Get(locale, "tcg.card_not_found"))
                     .WithDescription(e.Message)
                     .WithColor(Color.Red.ToNetCordColor())
                 );
@@ -68,7 +80,7 @@ public partial class TcgCardSlashCommand
         var emojis = appEmojis.ToSafeEmojiDictionary();
 
         var cardActions = await cardActionService
-            .GetCardActionsAsync(lang);
+            .GetCardActionsAsync(effectiveLang);
         var action = cardActions.Actions
             .First(x => x.Basic.ItemId == cardId);
 

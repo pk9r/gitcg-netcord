@@ -2,6 +2,7 @@ using GitcgNetCord.Core.Configuration;
 using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
+using GitcgNetCord.Core.Localization;
 using HoyolabHttpClient.Extensions;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,6 +14,16 @@ namespace GitcgNetCord.Core.Extensions;
 
 public static class CoreServiceCollectionExtensions
 {
+    /// <summary>
+    /// Registers shared bot localization catalog and HybridCache-backed locale resolver.
+    /// </summary>
+    public static IServiceCollection AddBotLocalizationCoreServices(this IServiceCollection services)
+    {
+        services.TryAddSingleton<IBotLocalizer, JsonBotLocalizer>();
+        services.TryAddScoped<IBotLocaleResolver, BotLocaleResolver>();
+        return services;
+    }
+
     /// <summary>
     /// Registers shared HoYoLAB API wrapper services.
     /// </summary>
@@ -67,6 +78,7 @@ public static class CoreServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddMatchTrackingDeliveryCoreServices(this IServiceCollection services)
     {
+        services.AddBotLocalizationCoreServices();
         services.AddScoped<MatchTrackingDestinationService>();
         services.TryAddSingleton<ApplicationEmojiCacheService>();
         services.TryAddSingleton<IMatchNotificationSender, DiscordMatchNotificationSender>();
@@ -99,6 +111,7 @@ public static class CoreServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddDailyReportCoreServices(this IServiceCollection services)
     {
+        services.AddBotLocalizationCoreServices();
         services.TryAddScoped<CardSnapshotService>();
         services.TryAddScoped<DiscordDailyReportService>();
         services.TryAddSingleton<ICardStatsCalculator, CardStatsCalculator>();
@@ -120,7 +133,9 @@ public static class CoreServiceCollectionExtensions
             null,
             sp.GetRequiredService<ILogger<DailyReportDeliveryService>>(),
             sp.GetService<HybridCache>(),
-            sp.GetService<ApplicationEmojiCacheService>()
+            sp.GetService<ApplicationEmojiCacheService>(),
+            sp.GetService<IBotLocaleResolver>(),
+            sp.GetService<IBotLocalizer>()
         )));
         services.Replace(ServiceDescriptor.Singleton(sp => new ApplicationEmojiCacheService(
             sp.GetRequiredService<HybridCache>(),

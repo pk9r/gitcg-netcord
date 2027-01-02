@@ -26,6 +26,11 @@ public static class DashboardModule
             handler: DashboardComponentInteraction.NavigateAsync
         );
 
+        host.AddComponentInteraction<StringMenuInteractionContext>(
+            customId: DashboardCustomIds.LanguageMenuPrefix,
+            handler: DashboardComponentInteraction.SelectLanguageAsync
+        );
+
         host.AddComponentInteraction<ButtonInteractionContext>(
             customId: DashboardCustomIds.RefreshPrefix,
             handler: DashboardComponentInteraction.RefreshAsync

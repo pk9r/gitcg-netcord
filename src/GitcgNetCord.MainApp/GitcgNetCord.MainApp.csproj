@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
@@ -42,6 +42,10 @@
   <ItemGroup>
     <Folder Include="Migrations\" />
     <Folder Include="Plugins\DeckEditor\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Update="Localization\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

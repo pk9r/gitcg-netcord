@@ -4,7 +4,7 @@
 
 This guide helps you start using **Fischl TCG Bot** (`gitcg-netcord`) in Discord servers or Direct Messages (DMs).
 
-> **Note on Bot UI Language:** All Discord slash commands, parameter descriptions, and bot embeds are in English. You can still choose card and deck localization (including Vietnamese `vi-vn`) via the `lang` parameter on `/deck` and `/tcg-card`.
+> **Note on Bot UI Language:** The Discord bot supports both **English (`en-US`, default)** and **Vietnamese (`vi-VN`)**. It automatically follows your personal preference (set in `/dashboard`), your server's default (`/server language set`), or your Discord client locale. Card and deck lookups also default to the resolved language (`vi-vn` / `en-us`) when `lang` is omitted.
 
 ---
 

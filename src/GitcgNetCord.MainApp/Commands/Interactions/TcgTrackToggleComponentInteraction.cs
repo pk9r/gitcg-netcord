@@ -1,5 +1,6 @@
 using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.Core.Infrastructure;
+using GitcgNetCord.Core.Localization;
 using NetCord;
 using NetCord.Rest;
 using NetCord.Services.ComponentInteractions;
@@ -8,6 +9,8 @@ namespace GitcgNetCord.MainApp.Commands.Interactions;
 
 public static class TcgTrackToggleComponentInteraction
 {
+    private static readonly IBotLocalizer DefaultLocalizer = new JsonBotLocalizer();
+
     internal sealed record ToggleInteractionResult(
         bool Success,
         string? ErrorMessage,
@@ -18,10 +21,18 @@ public static class TcgTrackToggleComponentInteraction
         TrackedMatchService trackedMatchService,
         IMatchNotificationSender notificationSender,
         MatchTypeWhitelistFilter whitelistFilter,
+        IBotLocaleResolver localeResolver,
+        IBotLocalizer localizer,
         ButtonInteractionContext context,
         Guid matchId
     )
     {
+        var locale = await localeResolver.ResolveInteractionAsync(
+            context.User.Id,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
+        );
+
         var hasCardImage = context.Interaction.Message.Attachments.Any(
             a => string.Equals(a.FileName, MatchNotificationDeliveryService.MatchCardFileName, StringComparison.OrdinalIgnoreCase)
         );
@@ -32,7 +43,9 @@ public static class TcgTrackToggleComponentInteraction
             whitelistFilter,
             matchId,
             context.User.Id,
-            hasCardImage
+            hasCardImage,
+            localizer,
+            locale
         );
 
         if (!outcome.Success || outcome.UpdatedMessage == null)
@@ -40,7 +53,7 @@ public static class TcgTrackToggleComponentInteraction
             await context.Interaction.SendResponseAsync(
                 InteractionCallback.Message(new InteractionMessageProperties
                 {
-                    Content = outcome.ErrorMessage ?? "Unable to update tracked match statistics.",
+                    Content = outcome.ErrorMessage ?? localizer.Get(locale, "tcg_track.toggle_not_allowed"),
                     Flags = MessageFlags.Ephemeral
                 })
             );
@@ -64,29 +77,28 @@ public static class TcgTrackToggleComponentInteraction
         MatchTypeWhitelistFilter whitelistFilter,
         Guid matchId,
         ulong requestingDiscordUserId,
-        bool hasCardImage
+        bool hasCardImage,
+        IBotLocalizer? localizer = null,
+        string? locale = null
     )
     {
+        var loc = localizer ?? DefaultLocalizer;
+        var resolvedLocale = BotLocale.Normalize(locale);
         var result = await trackedMatchService.ToggleStatsInclusionAsync(matchId, requestingDiscordUserId);
 
         if (!result.Found || result.Match == null)
         {
-            return new ToggleInteractionResult(false, "Tracked match record was not found.", null);
+            return new ToggleInteractionResult(false, loc.Get(resolvedLocale, "tcg_track.no_history"), null);
         }
 
         if (!result.Authorized)
         {
-            return new ToggleInteractionResult(false, "Only the owner of this tracked match can exclude or restore it from statistics.", null);
+            return new ToggleInteractionResult(false, loc.Get(resolvedLocale, "tcg_track.toggle_forbidden"), null);
         }
 
-        if (!result.IsWhitelisted)
+        if (!result.IsWhitelisted || !result.IsToggleable)
         {
-            return new ToggleInteractionResult(false, "Non-whitelisted match modes cannot be included in tracked statistics.", null);
-        }
-
-        if (!result.IsToggleable)
-        {
-            return new ToggleInteractionResult(false, "Only teammate invitation matches can be excluded from or restored to statistics.", null);
+            return new ToggleInteractionResult(false, loc.Get(resolvedLocale, "tcg_track.toggle_not_allowed"), null);
         }
 
         var uid = string.IsNullOrWhiteSpace(result.Match.GameUid) ? "Unknown" : result.Match.GameUid;
@@ -101,7 +113,9 @@ public static class TcgTrackToggleComponentInteraction
             region,
             emojis,
             notificationContext,
-            hasCardImage
+            hasCardImage,
+            loc,
+            resolvedLocale
         );
 
         var updatedMessage = new MessageProperties().AddEmbeds(embed);
@@ -109,7 +123,7 @@ public static class TcgTrackToggleComponentInteraction
         {
             var button = new ButtonProperties(
                 customId: MatchNotificationDeliveryService.GetToggleCustomId(result.Match.Id),
-                label: result.Match.IsStatsIncluded ? "Exclude from Stats" : "Restore to Stats",
+                label: loc.Get(resolvedLocale, result.Match.IsStatsIncluded ? "match_notif.btn_exclude" : "match_notif.btn_restore"),
                 style: result.Match.IsStatsIncluded ? ButtonStyle.Secondary : ButtonStyle.Success
             );
             updatedMessage.AddComponents(new ActionRowProperties { button });

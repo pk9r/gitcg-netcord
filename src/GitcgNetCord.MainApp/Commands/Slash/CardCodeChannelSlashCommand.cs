@@ -1,8 +1,9 @@
 using GitcgNetCord.Core.Entities.Repositories;
-using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.Core.Enums;
-using GitcgNetCord.MainApp.Enums;
 using GitcgNetCord.Core.Extensions;
+using GitcgNetCord.Core.Localization;
+using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.MainApp.Enums;
 using GitcgNetCord.MainApp.Extensions;
 using NetCord;
 using NetCord.Rest;
@@ -15,6 +16,8 @@ public static class CardCodeChannelSlashCommand
 {
     public static async Task AddAsync(
         DiscordCardCodeChannelService channelService,
+        IBotLocaleResolver localeResolver,
+        IBotLocalizer localizer,
         ApplicationCommandContext context,
         [
             SlashCommandParameter(
@@ -34,11 +37,17 @@ public static class CardCodeChannelSlashCommand
             InteractionCallback.DeferredMessage(flags: MessageFlags.Ephemeral)
         );
 
+        var locale = await localeResolver.ResolveInteractionAsync(
+            context.User.Id,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
+        );
+
         if (context.Interaction.GuildId is not { } guildId)
         {
             await context.Interaction.ModifyResponseAsync(m =>
             {
-                m.Content = "This command can only be used in a server.";
+                m.Content = localizer.Get(locale, "common.guild_only");
             });
             return;
         }
@@ -47,7 +56,7 @@ public static class CardCodeChannelSlashCommand
             !guildUser.Permissions.HasFlag(Permissions.ManageGuild) &&
             !guildUser.Permissions.HasFlag(Permissions.Administrator))
         {
-            await context.Interaction.ModifyResponseAsync(m => m.Content = "You do not have permission to manage server settings (ManageGuild).");
+            await context.Interaction.ModifyResponseAsync(m => m.Content = localizer.Get(locale, "common.manage_guild_required"));
             return;
         }
 
@@ -55,15 +64,17 @@ public static class CardCodeChannelSlashCommand
 
         var result = await channelService.AddAsync(targetChannelId, guildId, type);
 
-        var action = result.IsNew ? "registered" : "updated";
+        var action = localizer.Get(locale, result.IsNew ? "server.match_channel.registered" : "server.match_channel.updated");
         await context.Interaction.ModifyResponseAsync(m =>
         {
-            m.Content = $"Successfully {action} channel <#{targetChannelId}> with decode style `{type}`.";
+            m.Content = localizer.Format(locale, "server.cardcode.add_success", ("action", action), ("channel_id", targetChannelId), ("style", type));
         });
     }
 
     public static async Task RemoveAsync(
         DiscordCardCodeChannelService channelService,
+        IBotLocaleResolver localeResolver,
+        IBotLocalizer localizer,
         ApplicationCommandContext context,
         [
             SlashCommandParameter(
@@ -77,11 +88,17 @@ public static class CardCodeChannelSlashCommand
             InteractionCallback.DeferredMessage(flags: MessageFlags.Ephemeral)
         );
 
+        var locale = await localeResolver.ResolveInteractionAsync(
+            context.User.Id,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
+        );
+
         if (context.Interaction.GuildId is not { } guildId)
         {
             await context.Interaction.ModifyResponseAsync(m =>
             {
-                m.Content = "This command can only be used in a server.";
+                m.Content = localizer.Get(locale, "common.guild_only");
             });
             return;
         }
@@ -90,7 +107,7 @@ public static class CardCodeChannelSlashCommand
             !guildUser.Permissions.HasFlag(Permissions.ManageGuild) &&
             !guildUser.Permissions.HasFlag(Permissions.Administrator))
         {
-            await context.Interaction.ModifyResponseAsync(m => m.Content = "You do not have permission to manage server settings (ManageGuild).");
+            await context.Interaction.ModifyResponseAsync(m => m.Content = localizer.Get(locale, "common.manage_guild_required"));
             return;
         }
 
@@ -100,14 +117,18 @@ public static class CardCodeChannelSlashCommand
 
         await context.Interaction.ModifyResponseAsync(m =>
         {
-            m.Content = removed
-                ? $"Successfully removed channel <#{targetChannelId}> from card code decoding."
-                : $"Channel <#{targetChannelId}> was not registered.";
+            m.Content = localizer.Format(
+                locale,
+                removed ? "server.cardcode.remove_success" : "server.cardcode.remove_empty",
+                ("channel_id", targetChannelId)
+            );
         });
     }
 
     public static async Task ListAsync(
         DiscordCardCodeChannelService channelService,
+        IBotLocaleResolver localeResolver,
+        IBotLocalizer localizer,
         ApplicationCommandContext context
     )
     {
@@ -115,11 +136,17 @@ public static class CardCodeChannelSlashCommand
             InteractionCallback.DeferredMessage(flags: MessageFlags.Ephemeral)
         );
 
+        var locale = await localeResolver.ResolveInteractionAsync(
+            context.User.Id,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
+        );
+
         if (context.Interaction.GuildId is not { } guildId)
         {
             await context.Interaction.ModifyResponseAsync(m =>
             {
-                m.Content = "This command can only be used in a server.";
+                m.Content = localizer.Get(locale, "common.guild_only");
             });
             return;
         }
@@ -128,7 +155,7 @@ public static class CardCodeChannelSlashCommand
             !guildUser.Permissions.HasFlag(Permissions.ManageGuild) &&
             !guildUser.Permissions.HasFlag(Permissions.Administrator))
         {
-            await context.Interaction.ModifyResponseAsync(m => m.Content = "You do not have permission to manage server settings (ManageGuild).");
+            await context.Interaction.ModifyResponseAsync(m => m.Content = localizer.Get(locale, "common.manage_guild_required"));
             return;
         }
 
@@ -138,7 +165,7 @@ public static class CardCodeChannelSlashCommand
         {
             await context.Interaction.ModifyResponseAsync(m =>
             {
-                m.Content = "No card code channels are currently registered for this server.";
+                m.Content = localizer.Get(locale, "server.cardcode.list_empty");
             });
             return;
         }
@@ -146,7 +173,7 @@ public static class CardCodeChannelSlashCommand
         var description = string.Join("\n", channels.Select(c => $"• <#{c.Id}> (`{c.SharingDecodeType}`)"));
 
         var embed = new EmbedProperties()
-            .WithTitle("Card Code Channels")
+            .WithTitle(localizer.Get(locale, "server.cardcode.list_title"))
             .WithColor(Color.Purple.ToNetCordColor())
             .WithDescription(description);
 

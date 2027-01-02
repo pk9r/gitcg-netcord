@@ -29,6 +29,31 @@ public static class ServerModule
         );
 
         serverGroup.AddSubCommandGroup(
+            name: "language",
+            description: "Configure the server's default bot language.",
+            builder: languageGroup =>
+            {
+                languageGroup.AddSubCommand(
+                    name: "set",
+                    description: "Set the default bot language for this server (auto, en-US, or vi-VN).",
+                    handler: ServerSlashCommand.LanguageSetAsync
+                );
+
+                languageGroup.AddSubCommand(
+                    name: "view",
+                    description: "View the current default bot language for this server.",
+                    handler: ServerSlashCommand.LanguageViewAsync
+                );
+
+                languageGroup.AddSubCommand(
+                    name: "reset",
+                    description: "Reset the server default bot language to Auto.",
+                    handler: ServerSlashCommand.LanguageResetAsync
+                );
+            }
+        );
+
+        serverGroup.AddSubCommandGroup(
             name: "invite",
             description: "Configure the server's public invite URL.",
             builder: inviteGroup =>

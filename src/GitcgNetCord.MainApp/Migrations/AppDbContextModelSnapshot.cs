@@ -16,13 +16,13 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213024615_MigrateTrackedMatchesIdToUuidv7";
+    public override string LastMigrationId => "20270102053715_AddLocalePreferences";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -180,6 +180,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<string>("DefaultLocale")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
+
                 b.Property<string>("InviteUrl")
                     .HasColumnType("text");
 
@@ -213,6 +217,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
             {
                 b.Property<decimal>("Id")
                     .HasColumnType("numeric(20,0)");
+
+                b.Property<string>("PreferredLocale")
+                    .HasMaxLength(16)
+                    .HasColumnType("character varying(16)");
 
                 b.HasKey("Id");
 

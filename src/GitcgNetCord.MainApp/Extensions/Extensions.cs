@@ -36,6 +36,7 @@ using NetCord.Rest;
 using NetCord.Hosting.Gateway;
 using NetCord.Hosting.Services.ApplicationCommands;
 using NetCord.Hosting.Services.ComponentInteractions;
+using NetCord.Services.ApplicationCommands;
 using NetCord.Services.ComponentInteractions;
 
 namespace GitcgNetCord.MainApp.Extensions;
@@ -65,9 +66,23 @@ public static class Extensions
     {
         // builder.AddDiscordBotLoginOptions();
 
+        var localizationsDir = Path.Combine(AppContext.BaseDirectory, "Localization");
         services
             .AddDiscordGateway(options => { options.Intents = GatewayIntents.All; })
-            .AddApplicationCommands()
+            .AddApplicationCommands(options =>
+            {
+                if (Directory.Exists(localizationsDir))
+                {
+                    options.LocalizationsProvider = new JsonLocalizationsProvider(
+                        new JsonLocalizationsProviderConfiguration
+                        {
+                            DirectoryPath = localizationsDir,
+                            FileNameFormat = "*.json",
+                            IgnoreCase = true
+                        }
+                    );
+                }
+            })
             .AddComponentInteractions<ButtonInteraction, ButtonInteractionContext>()
             .AddComponentInteractions<StringMenuInteraction, StringMenuInteractionContext>()
             .AddComponentInteractions<UserMenuInteraction, UserMenuInteractionContext>()
@@ -124,6 +139,8 @@ public static class Extensions
             .AddOptionsWithValidateOnStart<HoyolabWebAuthOptions>()
             .BindConfiguration(HoyolabWebAuthOptions.ConfigurationSectionName)
             .ValidateDataAnnotations();
+
+        services.AddBotLocalizationCoreServices();
 
         services.AddScoped<DuelUpdateDeckPlugin>();
         

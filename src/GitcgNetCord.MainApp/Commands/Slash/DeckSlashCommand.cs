@@ -5,6 +5,7 @@ using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.Core.Enums;
 using GitcgNetCord.MainApp.Enums;
 using GitcgNetCord.Core.Extensions;
+using GitcgNetCord.Core.Localization;
 using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
@@ -26,6 +27,8 @@ public static class DeckSlashCommand
         HoyolabDecoder decoder,
         DeckImageCreatorCollection deckImageCreatorCollection,
         IServiceProvider serviceProvider,
+        IBotLocaleResolver localeResolver,
+        IBotLocalizer localizer,
         ApplicationCommandContext context,
         [
             SlashCommandParameter(
@@ -48,11 +51,11 @@ public static class DeckSlashCommand
         SharingCodeValidationRuleType validationRule = SharingCodeValidationRuleType.Playable,
         [
             SlashCommandParameter(
-                Description = "Language. Default: `en-us`.",
+                Description = "Language. Defaults to your bot language.",
                 AutocompleteProviderType = typeof(LanguageAutocompleteProvider)
             )
         ]
-        string lang = "en-us"
+        string? lang = null
     )
     {
         switch (sharingCode)
@@ -70,6 +73,15 @@ public static class DeckSlashCommand
             callback: InteractionCallback.DeferredMessage()
         );
 
+        var locale = await localeResolver.ResolveInteractionAsync(
+            context.User.Id,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
+        );
+        var effectiveLang = string.IsNullOrWhiteSpace(lang)
+            ? BotLocale.ToHoyolabLanguage(locale)
+            : lang;
+
         var appEmojis = await context.Client.Rest
             .GetApplicationEmojisAsync(context.Client.Id);
         var emojis = appEmojis.ToSafeEmojiDictionary();
@@ -80,7 +92,7 @@ public static class DeckSlashCommand
             sharingCode,
             type,
             validationRule,
-            lang,
+            effectiveLang,
             emojis
         );
 
@@ -88,7 +100,7 @@ public static class DeckSlashCommand
         {
             await context.Interaction.ModifyResponseAsync(message => message
                 .AddEmbeds(new EmbedProperties()
-                    .WithTitle("Invalid sharing code")
+                    .WithTitle(localizer.Get(locale, "deck.invalid_code"))
                     .WithDescription(renderResult.ErrorMessage!)
                     .WithColor(Color.Red.ToNetCordColor())
                 )

@@ -1,8 +1,9 @@
 using GitcgNetCord.Core.Entities.Repositories;
-using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.Core.Extensions;
-using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.Core.Infrastructure;
+using GitcgNetCord.Core.Localization;
+using GitcgNetCord.MainApp.Entities.Repositories;
+using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.MainApp.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using NetCord;
@@ -22,12 +23,20 @@ public static class DailySnapshotPromptComponentInteraction
         AppDbContext dbContext,
         DiscordDailyReportService reportService,
         DiscordGuildConfigService guildConfigService,
+        IBotLocaleResolver localeResolver,
+        IBotLocalizer localizer,
         ButtonInteractionContext context,
         Guid accountId
     )
     {
         await context.Interaction.SendResponseAsync(
             InteractionCallback.DeferredModifyMessage
+        );
+
+        var locale = await localeResolver.ResolveInteractionAsync(
+            context.User.Id,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
         );
 
         try
@@ -39,7 +48,7 @@ public static class DailySnapshotPromptComponentInteraction
             {
                 await context.Interaction.ModifyResponseAsync(m =>
                 {
-                    m.Content = "Hoyolab account not found.";
+                    m.Content = localizer.Get(locale, "common.account_not_found");
                     m.Components = [];
                     m.Embeds = [];
                 });
@@ -50,10 +59,9 @@ public static class DailySnapshotPromptComponentInteraction
             await dbContext.SaveChangesAsync();
 
             var embed = new EmbedProperties()
-                .WithTitle("Daily Snapshot Enabled!")
+                .WithTitle(localizer.Get(locale, "hoyolab.btn_enable_snapshot"))
                 .WithColor(System.Drawing.Color.Green.ToNetCordColor())
-                .WithDescription($"Automatic daily snapshot capture is now **enabled** for UID `{account.GameRoleId}`.\n\n" +
-                                 "Where would you like to receive your daily card statistics reports?");
+                .WithDescription(localizer.Get(locale, "hoyolab.snapshot_enabled"));
 
             var actionRows = new List<ActionRowProperties>();
             var primaryRow = new ActionRowProperties();
@@ -61,7 +69,7 @@ public static class DailySnapshotPromptComponentInteraction
             // Option 1: Direct Message
             primaryRow.Add(new ButtonProperties(
                 customId: DailyReportDestinationComponentInteraction.GetDmCustomId(account.Id),
-                label: "Receive in DM",
+                label: localizer.Get(locale, "hoyolab.btn_receive_dm"),
                 style: ButtonStyle.Success
             ));
 
@@ -100,7 +108,7 @@ public static class DailySnapshotPromptComponentInteraction
             // Option 3: Skip Discord Report (Data only)
             primaryRow.Add(new ButtonProperties(
                 customId: DailyReportDestinationComponentInteraction.SkipCustomId,
-                label: "Skip (Data Only)",
+                label: localizer.Get(locale, "hoyolab.btn_skip_data_only"),
                 style: ButtonStyle.Secondary
             ));
 
@@ -164,6 +172,8 @@ public static class DailySnapshotPromptComponentInteraction
     }
 
     public static async Task SkipAsync(
+        IBotLocaleResolver localeResolver,
+        IBotLocalizer localizer,
         ButtonInteractionContext context
     )
     {
@@ -171,9 +181,15 @@ public static class DailySnapshotPromptComponentInteraction
             InteractionCallback.DeferredModifyMessage
         );
 
+        var locale = await localeResolver.ResolveInteractionAsync(
+            context.User.Id,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
+        );
+
         await context.Interaction.ModifyResponseAsync(m =>
         {
-            m.Content = "Daily snapshot was not enabled. You can enable it anytime using `/card-snapshot daily enabled:True`.";
+            m.Content = localizer.Get(locale, "hoyolab.snapshot_skipped");
             m.Components = [];
             m.Embeds = [];
         });

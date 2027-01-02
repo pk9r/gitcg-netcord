@@ -96,3 +96,15 @@ Nếu bạn muốn thành viên nhận thông báo trận `/tcg-track` trực ti
 - [Tra cứu Bộ bài & Lá bài](Deck-and-Card-Lookup-vi) — Cách tính năng tự nhận diện deck code hoạt động với thành viên
 - [Thống kê Thẻ & Báo cáo hằng ngày](Card-Stats-and-Reports-vi) — Cách thành viên đăng ký báo cáo hằng ngày trong Thread với `/card-snapshot report subscribe`
 - [Theo dõi Trận đấu TCG](TCG-Match-Tracking-vi) — Cách thành viên đăng ký nhận thông báo trận đấu trong kênh được duyệt hoặc Thread với `/tcg-track subscribe`
+
+---
+
+## Ngôn ngữ mặc định của bot (`/server language`)
+
+Quản trị viên server (`ManageGuild` hoặc `Administrator`) có thể cấu hình ngôn ngữ giao diện mặc định cho bot trong server (`Auto`, `en-US` hoặc `vi-VN`):
+
+- `/server language set locale:<auto|en-US|vi-VN>` — Đặt ngôn ngữ mặc định cho server (từng người dùng vẫn có thể tự ghi đè trong `/dashboard`).
+- `/server language view` — Xem ngôn ngữ mặc định hiện tại.
+- `/server language reset` — Đặt lại ngôn ngữ mặc định về `Auto`.
+
+Tên lệnh tiếng Việt trên Discord theo quy tắc hybrid ASCII không dấu (ví dụ: `/server ngon-ngu dat`, `xem`, `dat-lai`).
