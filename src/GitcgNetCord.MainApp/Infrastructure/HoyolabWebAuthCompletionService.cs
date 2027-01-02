@@ -1,5 +1,6 @@
 using GitcgNetCord.Core.Entities;
 using GitcgNetCord.Core.Entities.Repositories;
+using GitcgNetCord.Core.Localization;
 using GitcgNetCord.MainApp.Commands.Interactions;
 using HoyolabHttpClient;
 using HoyolabHttpClient.Responses.GameRecordCard;
@@ -21,7 +22,9 @@ public interface IHoyolabLinkNotifier
 
 public sealed class DiscordHoyolabLinkNotifier(
     RestClient restClient,
-    ILogger<DiscordHoyolabLinkNotifier> logger
+    ILogger<DiscordHoyolabLinkNotifier> logger,
+    IBotLocaleResolver? localeResolver = null,
+    IBotLocalizer? localizer = null
 ) : IHoyolabLinkNotifier
 {
     public async Task<bool> NotifyAccountLinkedAsync(
@@ -31,9 +34,15 @@ public sealed class DiscordHoyolabLinkNotifier(
         CancellationToken cancellationToken = default
     )
     {
+        var resolvedLocale = localeResolver is not null
+            ? await localeResolver.ResolveDeliveryAsync(session.DiscordUserId, 0, isSharedChannel: false, cancellationToken)
+            : BotLocale.EnUs;
+
         var (embed, components) = HoyolabAccountResponseHelper.CreateAccountAddedResponse(
             gameRecord: gameRecord,
-            addedAccountId: addedAccountId
+            addedAccountId: addedAccountId,
+            localizer: localizer,
+            locale: resolvedLocale
         );
 
         try

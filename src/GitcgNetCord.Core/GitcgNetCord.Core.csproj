@@ -27,4 +27,9 @@
     <PackageReference Include="VaultSharp" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Localization/messages.en-US.json" LogicalName="GitcgNetCord.Core.Localization.messages.en-US.json" WithCulture="false" />
+    <EmbeddedResource Include="Localization/messages.vi-VN.json" LogicalName="GitcgNetCord.Core.Localization.messages.vi-VN.json" WithCulture="false" />
+  </ItemGroup>
+
 </Project>

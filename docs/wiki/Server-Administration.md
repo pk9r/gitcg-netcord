@@ -96,3 +96,15 @@ If you want members to receive `/tcg-track` match notifications directly inside 
 - [Deck & Card Lookup](Deck-and-Card-Lookup) — How automatic deck-code recognition behaves for members
 - [Card Stats & Daily Reports](Card-Stats-and-Reports) — How members subscribe threads with `/card-snapshot report subscribe`
 - [TCG Match Tracking](TCG-Match-Tracking) — How members subscribe approved channels or threads with `/tcg-track subscribe`
+
+---
+
+## Default Bot Language (`/server language`)
+
+Server administrators (`ManageGuild` or `Administrator`) can configure the server's default bot UI language (`Auto`, `en-US`, or `vi-VN`):
+
+- `/server language set locale:<auto|en-US|vi-VN>` — Set the server default language (users can still override individually via `/dashboard`).
+- `/server language view` — View the currently configured default language.
+- `/server language reset` — Reset the default language back to `Auto`.
+
+Vietnamese command metadata uses hybrid ASCII names (e.g., `/server ngon-ngu dat`, `xem`, `dat-lai`).

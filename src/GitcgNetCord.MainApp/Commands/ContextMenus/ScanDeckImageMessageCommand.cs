@@ -1,5 +1,6 @@
 using GitcgNetCord.Core.Enums;
 using GitcgNetCord.Core.Extensions;
+using GitcgNetCord.Core.Localization;
 using GitcgNetCord.MainApp.Commands.Slash;
 using GitcgNetCord.MainApp.Enums;
 using GitcgNetCord.MainApp.Infrastructure.DeckScanning;
@@ -23,6 +24,7 @@ public static class ScanDeckImageMessageCommand
         HoyolabDecoder decoder,
         DeckImageCreatorCollection deckImageCreatorCollection,
         IOptions<DeckImageScannerOptions> rawOptions,
+        IBotLocaleResolver localeResolver,
         ApplicationCommandContext context,
         RestMessage targetMessage
     )
@@ -30,6 +32,13 @@ public static class ScanDeckImageMessageCommand
         await context.Interaction.SendResponseAsync(
             callback: InteractionCallback.DeferredMessage(MessageFlags.Ephemeral)
         );
+
+        var resolvedLocale = await localeResolver.ResolveInteractionAsync(
+            context.User.Id,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
+        );
+        var cardLang = BotLocale.ToHoyolabLanguage(resolvedLocale);
 
         var options = rawOptions.Value;
 
@@ -63,7 +72,8 @@ public static class ScanDeckImageMessageCommand
             decoder,
             deckImageCreatorCollection,
             options,
-            emojis
+            emojis,
+            cardLang
         );
 
         try
@@ -110,7 +120,8 @@ public static class ScanDeckImageMessageCommand
         HoyolabDecoder decoder,
         DeckImageCreatorCollection deckImageCreatorCollection,
         DeckImageScannerOptions options,
-        IReadOnlyDictionary<string, ApplicationEmoji> emojis
+        IReadOnlyDictionary<string, ApplicationEmoji> emojis,
+        string cardLang = "en-us"
     )
     {
         var batch = new ScanBatchResult();
@@ -127,7 +138,8 @@ public static class ScanDeckImageMessageCommand
             var scanResult = await scannerService.ScanAsync(new DeckImageScanRequest(
                 ImageBytes: download.Bytes,
                 ContentType: download.ContentType,
-                FileName: download.FileName
+                FileName: download.FileName,
+                Lang: cardLang
             ));
 
             if (!scanResult.Succeeded || string.IsNullOrWhiteSpace(scanResult.SharingCode))
@@ -142,7 +154,7 @@ public static class ScanDeckImageMessageCommand
                 scanResult.SharingCode,
                 SharingDecodeType.ImageGameBackground,
                 SharingCodeValidationRuleType.Playable,
-                "en-us",
+                cardLang,
                 emojis
             );
 

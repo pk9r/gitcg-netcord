@@ -1,9 +1,11 @@
 using System.Collections.Immutable;
 using System.Drawing;
 using GitcgNetCord.Core.Extensions;
+using GitcgNetCord.Core.Localization;
 using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
 using GitcgNetCord.MainApp.Infrastructure.HoyolabServices;
+using Microsoft.Extensions.DependencyInjection;
 using NetCord.Gateway;
 using NetCord.Hosting.Gateway;
 using NetCord.Rest;
@@ -13,7 +15,9 @@ namespace GitcgNetCord.MainApp.GatewayHandlers;
 public class ReplaysGatewayHandler(
     GatewayClient client,
     HoyolabGcgBasicInfoService gcgBasicInfoService,
-    HoyolabCardRoleService cardRoleService
+    HoyolabCardRoleService cardRoleService,
+    IServiceScopeFactory serviceScopeFactory,
+    IBotLocalizer localizer
 ) : IMessageCreateGatewayHandler
 {
     public async ValueTask HandleAsync(Message message)
@@ -46,6 +50,13 @@ public class ReplaysGatewayHandler(
             return;
         }
 
+        string locale;
+        await using (var scope = serviceScopeFactory.CreateAsyncScope())
+        {
+            var localeResolver = scope.ServiceProvider.GetRequiredService<IBotLocaleResolver>();
+            locale = await localeResolver.ResolveGatewayAsync(message.Author.Id, message.GuildId);
+        }
+
         var appEmojis = await client.Rest
             .GetApplicationEmojisAsync(client.Id);
         var emojis = appEmojis.ToSafeEmojiDictionary();
@@ -56,7 +67,7 @@ public class ReplaysGatewayHandler(
             .AddEmbeds(
                 info.Replays.Select(x => new EmbedProperties()
                     .WithColor(x.IsWin ? greenColor : redColor)
-                    .WithTitle(x.MatchType)
+                    .WithTitle(BotLocale.TranslateMatchType(localizer, locale, x.MatchType))
                     .AddFields(
                         new EmbedFieldProperties()
                             .WithName(
@@ -96,7 +107,7 @@ public class ReplaysGatewayHandler(
 
         string DisplayResult(bool isWin)
         {
-            return isWin ? "Victory" : "Defeat";
+            return localizer.Get(locale, isWin ? "common.victory" : "common.defeat");
         }
     }
 

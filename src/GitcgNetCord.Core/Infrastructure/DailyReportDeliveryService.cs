@@ -5,6 +5,7 @@ using GitcgNetCord.Core.Entities;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.Core.Extensions;
+using GitcgNetCord.Core.Localization;
 using GitcgNetCord.Core.Models;
 using HoyolabHttpClient.Models;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,9 @@ public class DailyReportDeliveryService(
     RestClient? client,
     ILogger<DailyReportDeliveryService> logger,
     HybridCache? cache = null,
-    ApplicationEmojiCacheService? emojiCacheService = null
+    ApplicationEmojiCacheService? emojiCacheService = null,
+    IBotLocaleResolver? localeResolver = null,
+    IBotLocalizer? localizer = null
 )
 {
     public virtual async Task<int> DeliverReportsAsync(
@@ -53,8 +56,8 @@ public class DailyReportDeliveryService(
         );
 
         var emojis = await GetApplicationEmojisMapAsync(cancellationToken);
-        var embed = BuildDailyReportEmbed(account, currentSnapshot, previousSnapshot, result, localGameDate, emojis);
-        var messageProperties = new MessageProperties().AddEmbeds(embed);
+        var activeLocalizer = localizer ?? DefaultLocalizer;
+        var embedsByLocale = new Dictionary<string, MessageProperties>(StringComparer.OrdinalIgnoreCase);
 
         var deliveredCount = 0;
         foreach (var subscription in subscriptions)
@@ -63,6 +66,31 @@ public class DailyReportDeliveryService(
 
             try
             {
+                var targetLocale = localeResolver is not null
+                    ? await localeResolver.ResolveDeliveryAsync(
+                        subscription.DiscordUserId,
+                        subscription.GuildId,
+                        isSharedChannel: false,
+                        cancellationToken
+                    )
+                    : BotLocale.EnUs;
+
+                if (!embedsByLocale.TryGetValue(targetLocale, out var messageProperties))
+                {
+                    var embed = BuildDailyReportEmbed(
+                        account,
+                        currentSnapshot,
+                        previousSnapshot,
+                        result,
+                        localGameDate,
+                        emojis,
+                        activeLocalizer,
+                        targetLocale
+                    );
+                    messageProperties = new MessageProperties().AddEmbeds(embed);
+                    embedsByLocale[targetLocale] = messageProperties;
+                }
+
                 await client.SendMessageAsync(
                     subscription.ThreadId,
                     messageProperties,
@@ -182,46 +210,54 @@ public class DailyReportDeliveryService(
         return fallbackDate;
     }
 
+    private static readonly IBotLocalizer DefaultLocalizer = new JsonBotLocalizer();
+
     public static EmbedProperties BuildDailyReportEmbed(
         HoyolabAccount account,
         CardSnapshot currentSnapshot,
         CardSnapshot? previousSnapshot,
         PeriodicStatsResult result,
         DateTime localGameDate,
-        IReadOnlyDictionary<string, string>? emojis = null
+        IReadOnlyDictionary<string, string>? emojis = null,
+        IBotLocalizer? localizer = null,
+        string? locale = null
     )
     {
+        var loc = localizer ?? DefaultLocalizer;
+        var resolvedLocale = BotLocale.Normalize(locale);
         var offset = ServerTimeUtils.GetServerUtcOffset(account.Region);
         var currDate = GetSnapshotGameDate(currentSnapshot, offset, localGameDate);
-        var (periodText, dayDiff) = ResolvePeriodText(previousSnapshot, currDate, offset, localGameDate);
+        var (periodText, dayDiff) = ResolvePeriodText(previousSnapshot, currDate, offset, localGameDate, loc, resolvedLocale);
 
         var embed = new EmbedProperties()
-            .WithTitle($"Daily TCG Statistics Report - {periodText}")
+            .WithTitle(loc.Format(resolvedLocale, "daily_report.title", ("period", periodText)))
             .WithColor(System.Drawing.Color.Purple.ToNetCordColor());
 
         embed.AddFields(
-            new EmbedFieldProperties().WithName("UID").WithValue(account.GameRoleId).WithInline(),
-            new EmbedFieldProperties().WithName("Region").WithValue(account.Region).WithInline(),
-            new EmbedFieldProperties().WithName("Period").WithValue(periodText).WithInline()
+            new EmbedFieldProperties().WithName(loc.Get(resolvedLocale, "daily_report.field_uid")).WithValue(account.GameRoleId).WithInline(),
+            new EmbedFieldProperties().WithName(loc.Get(resolvedLocale, "daily_report.field_region")).WithValue(account.Region).WithInline(),
+            new EmbedFieldProperties().WithName(loc.Get(resolvedLocale, "daily_report.field_period")).WithValue(periodText).WithInline()
         );
 
         if (previousSnapshot == null || result.TotalGames == 0)
         {
             var isMultiDayEmpty = previousSnapshot != null && dayDiff > 1;
-            AddEmptyPeriodNotice(embed, isMultiDayEmpty, currentSnapshot);
+            AddEmptyPeriodNotice(embed, isMultiDayEmpty, currentSnapshot, loc, resolvedLocale);
             return embed;
         }
 
         embed.AddFields(
-            new EmbedFieldProperties().WithName("Games Played").WithValue($"{result.TotalGames}").WithInline(),
-            new EmbedFieldProperties().WithName("Wins").WithValue($"{result.TotalWins} ({FormatWinRate(result.OverallWinRate)})").WithInline(),
-            new EmbedFieldProperties().WithName("Losses").WithValue($"{result.TotalGames - result.TotalWins}").WithInline()
+            new EmbedFieldProperties().WithName(loc.Get(resolvedLocale, "daily_report.field_games_played")).WithValue($"{result.TotalGames}").WithInline(),
+            new EmbedFieldProperties().WithName(loc.Get(resolvedLocale, "daily_report.field_wins")).WithValue($"{result.TotalWins} ({FormatWinRate(result.OverallWinRate)})").WithInline(),
+            new EmbedFieldProperties().WithName(loc.Get(resolvedLocale, "daily_report.field_losses")).WithValue($"{result.TotalGames - result.TotalWins}").WithInline()
         );
 
-        AddCharacterUsageFields(embed, result, emojis);
-        AddTopActionsField(embed, result.TopUseActions);
+        AddCharacterUsageFields(embed, result, emojis, loc, resolvedLocale);
+        AddTopActionsField(embed, result.TopUseActions, loc, resolvedLocale);
 
-        embed.WithFooter(new EmbedFooterProperties().WithText($"Total to date: {currentSnapshot.TotalGames} games ({currentSnapshot.TotalWins} wins)"));
+        embed.WithFooter(new EmbedFooterProperties().WithText(
+            loc.Format(resolvedLocale, "daily_report.footer_total", ("games", currentSnapshot.TotalGames), ("wins", currentSnapshot.TotalWins))
+        ));
         return embed;
     }
 
@@ -229,7 +265,9 @@ public class DailyReportDeliveryService(
         CardSnapshot? previousSnapshot,
         DateTime currDate,
         TimeSpan offset,
-        DateTime localGameDate
+        DateTime localGameDate,
+        IBotLocalizer loc,
+        string locale
     )
     {
         if (previousSnapshot == null)
@@ -243,31 +281,39 @@ public class DailyReportDeliveryService(
         var periodText = dayDiff switch
         {
             1 => $"{prevDate:yyyy-MM-dd}",
-            > 1 => $"{prevDate:yyyy-MM-dd} ~ {currDate:yyyy-MM-dd} ({dayDiff} days)",
-            _ => $"{currDate:yyyy-MM-dd} (Today)"
+            > 1 => loc.Format(locale, "daily_report.period_multi_day", ("start", $"{prevDate:yyyy-MM-dd}"), ("end", $"{currDate:yyyy-MM-dd}"), ("days", dayDiff)),
+            _ => loc.Format(locale, "daily_report.period_today", ("date", $"{currDate:yyyy-MM-dd}"))
         };
 
         return (periodText, dayDiff);
     }
 
-    private static void AddEmptyPeriodNotice(EmbedProperties embed, bool isMultiDayEmpty, CardSnapshot currentSnapshot)
+    private static void AddEmptyPeriodNotice(
+        EmbedProperties embed,
+        bool isMultiDayEmpty,
+        CardSnapshot currentSnapshot,
+        IBotLocalizer loc,
+        string locale
+    )
     {
-        var noticeText = isMultiDayEmpty
-            ? "No matches were recorded during this period."
-            : "No matches were recorded for this server day.";
+        var noticeText = loc.Get(locale, isMultiDayEmpty ? "daily_report.empty_multi_day" : "daily_report.empty_single_day");
 
         embed.AddFields(
             new EmbedFieldProperties()
-                .WithName("Notice")
+                .WithName(loc.Get(locale, "daily_report.field_notice"))
                 .WithValue(noticeText)
         );
-        embed.WithFooter(new EmbedFooterProperties().WithText($"Total recorded to date: {currentSnapshot.TotalGames} games ({currentSnapshot.TotalWins} wins)"));
+        embed.WithFooter(new EmbedFooterProperties().WithText(
+            loc.Format(locale, "daily_report.footer_recorded", ("games", currentSnapshot.TotalGames), ("wins", currentSnapshot.TotalWins))
+        ));
     }
 
     private static void AddCharacterUsageFields(
         EmbedProperties embed,
         PeriodicStatsResult result,
-        IReadOnlyDictionary<string, string>? emojis
+        IReadOnlyDictionary<string, string>? emojis,
+        IBotLocalizer loc,
+        string locale
     )
     {
         var charactersToDisplay = result.UsedCharacters.Count > 0 ? result.UsedCharacters : result.TopUseCharacters;
@@ -277,7 +323,7 @@ public class DailyReportDeliveryService(
         }
 
         const int maxFieldLength = 1024;
-        var currentFieldName = "Characters Used";
+        var currentFieldName = loc.Get(locale, "daily_report.field_characters_used");
         var sb = new StringBuilder();
 
         for (var i = 0; i < charactersToDisplay.Count; i++)
@@ -286,13 +332,23 @@ public class DailyReportDeliveryService(
             var emojiPrefix = emojis != null && emojis.TryGetValue(card.Id.ToString(), out var emoji)
                 ? $"{emoji} "
                 : string.Empty;
-            var line = $"{i + 1}. {emojiPrefix}**{card.Name}** - {card.UseCount} games ({FormatWinRate(card.WinRate)} - {card.Proficiency}W/{card.UseCount - card.Proficiency}L)\n";
+            var line = loc.Format(
+                locale,
+                "daily_report.char_line",
+                ("rank", i + 1),
+                ("emoji", emojiPrefix),
+                ("name", card.Name),
+                ("count", card.UseCount),
+                ("win_rate", FormatWinRate(card.WinRate)),
+                ("wins", card.Proficiency),
+                ("losses", card.UseCount - card.Proficiency)
+            ) + "\n";
 
             if (sb.Length + line.Length > maxFieldLength && sb.Length > 0)
             {
                 embed.AddFields(new EmbedFieldProperties().WithName(currentFieldName).WithValue(sb.ToString().TrimEnd()));
                 sb.Clear();
-                currentFieldName = "Characters Used (Cont.)";
+                currentFieldName = loc.Get(locale, "daily_report.field_characters_used_cont");
             }
 
             sb.Append(line);
@@ -304,7 +360,12 @@ public class DailyReportDeliveryService(
         }
     }
 
-    private static void AddTopActionsField(EmbedProperties embed, IReadOnlyList<CardDeltaStat> topUseActions)
+    private static void AddTopActionsField(
+        EmbedProperties embed,
+        IReadOnlyList<CardDeltaStat> topUseActions,
+        IBotLocalizer loc,
+        string locale
+    )
     {
         if (topUseActions.Count == 0)
         {
@@ -315,10 +376,10 @@ public class DailyReportDeliveryService(
         for (var i = 0; i < Math.Min(10, topUseActions.Count); i++)
         {
             var card = topUseActions[i];
-            sb.AppendLine($"{i + 1}. **{card.Name}** - {card.UseCount} times");
+            sb.AppendLine(loc.Format(locale, "daily_report.action_line", ("rank", i + 1), ("name", card.Name), ("count", card.UseCount)));
         }
 
-        embed.AddFields(new EmbedFieldProperties().WithName("Top Actions").WithValue(sb.ToString().TrimEnd()));
+        embed.AddFields(new EmbedFieldProperties().WithName(loc.Get(locale, "daily_report.field_top_actions")).WithValue(sb.ToString().TrimEnd()));
     }
 
     internal static string FormatWinRate(float winRate) =>

@@ -29,4 +29,31 @@ public class DiscordUserService(
 
         return discordUser;
     }
+
+    public async Task<DiscordUser> SetPreferredLocaleAsync(
+        ulong discordUserId,
+        string? preferredLocale,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var discordUser = await dbContext.DiscordUsers
+            .FirstOrDefaultAsync(x => x.Id == discordUserId, cancellationToken);
+
+        if (discordUser is null)
+        {
+            discordUser = new DiscordUser
+            {
+                Id = discordUserId,
+                PreferredLocale = preferredLocale
+            };
+            await dbContext.DiscordUsers.AddAsync(discordUser, cancellationToken);
+        }
+        else
+        {
+            discordUser.PreferredLocale = preferredLocale;
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return discordUser;
+    }
 }

@@ -1,0 +1,261 @@
+{
+  "commands": {
+    "dashboard": {
+      "name": "dashboard",
+      "description": "Mở bảng điều khiển người chơi GitCG."
+    },
+    "card": {
+      "name": "card",
+      "description": "Xem thống kê và biểu đồ thẻ bài Thất Thánh Triệu Hồi."
+    },
+    "deck": {
+      "name": "deck",
+      "description": "Giải mã mã chia sẻ bộ bài Thất Thánh Triệu Hồi.",
+      "parameters": {
+        "lang": {
+          "name": "ngon-ngu",
+          "description": "Ngôn ngữ thẻ bài. Mặc định theo ngôn ngữ bot."
+        }
+      }
+    },
+    "deck-scan": {
+      "name": "deck-quet",
+      "description": "Quét ảnh bộ bài xuất từ game để lấy mã chia sẻ.",
+      "parameters": {
+        "lang": {
+          "name": "ngon-ngu",
+          "description": "Ngôn ngữ thẻ bài. Mặc định theo ngôn ngữ bot."
+        }
+      }
+    },
+    "Scan Deck Image": {
+      "name": "Quét ảnh bộ bài"
+    },
+    "duel": {
+      "name": "duel",
+      "description": "Thách đấu người chơi khác một ván Thất Thánh Triệu Hồi."
+    },
+    "tcg": {
+      "name": "tcg",
+      "description": "Xem hồ sơ Thất Thánh Triệu Hồi và replay gần đây."
+    },
+    "tcg-card": {
+      "name": "tcg-card",
+      "description": "Tra cứu thông tin thẻ bài Thất Thánh Triệu Hồi.",
+      "parameters": {
+        "lang": {
+          "name": "ngon-ngu",
+          "description": "Ngôn ngữ thẻ bài. Mặc định theo ngôn ngữ bot."
+        }
+      }
+    },
+    "card-snapshot": {
+      "name": "card-snapshot",
+      "description": "Quản lý snapshot thống kê thẻ bài và báo cáo hằng ngày.",
+      "subcommands": {
+        "save": {
+          "name": "luu",
+          "description": "Lưu mốc snapshot thống kê tùy chỉnh."
+        },
+        "list": {
+          "name": "danh-sach",
+          "description": "Liệt kê các mốc snapshot đã lưu."
+        },
+        "daily": {
+          "name": "hang-ngay",
+          "description": "Bật hoặc tắt chụp snapshot tự động hằng ngày."
+        },
+        "delete": {
+          "name": "xoa",
+          "description": "Xóa một mốc snapshot tùy chỉnh."
+        },
+        "report": {
+          "name": "bao-cao",
+          "description": "Quản lý đăng ký nhận báo cáo hằng ngày.",
+          "subcommands": {
+            "subscribe": {
+              "name": "dang-ky",
+              "description": "Đăng ký nhận báo cáo hằng ngày."
+            },
+            "unsubscribe": {
+              "name": "huy-dang-ky",
+              "description": "Hủy đăng ký nhận báo cáo hằng ngày."
+            },
+            "list": {
+              "name": "danh-sach",
+              "description": "Xem danh sách nơi nhận báo cáo hằng ngày."
+            }
+          }
+        }
+      }
+    },
+    "hoyolab": {
+      "name": "hoyolab",
+      "description": "Quản lý các tài khoản HoYoLAB đã liên kết.",
+      "subcommands": {
+        "list": {
+          "name": "danh-sach",
+          "description": "Liệt kê các tài khoản HoYoLAB đã liên kết."
+        },
+        "add": {
+          "name": "them",
+          "description": "Liên kết tài khoản HoYoLAB mới."
+        },
+        "remove": {
+          "name": "xoa",
+          "description": "Gỡ tài khoản HoYoLAB đã liên kết."
+        },
+        "switch": {
+          "name": "chuyen",
+          "description": "Chuyển tài khoản HoYoLAB đang hoạt động."
+        }
+      }
+    },
+    "tcg-track": {
+      "name": "tcg-track",
+      "description": "Theo dõi trận đấu TCG tự động và xem thống kê.",
+      "subcommands": {
+        "enable": {
+          "name": "bat",
+          "description": "Bật theo dõi trận đấu cho tài khoản đang dùng."
+        },
+        "disable": {
+          "name": "tat",
+          "description": "Tắt theo dõi trận đấu cho tài khoản đang dùng."
+        },
+        "subscribe": {
+          "name": "dang-ky",
+          "description": "Đăng ký kênh hoặc DM nhận thông báo trận đấu."
+        },
+        "unsubscribe": {
+          "name": "huy-dang-ky",
+          "description": "Hủy đăng ký nhận thông báo trận đấu."
+        },
+        "destinations": {
+          "name": "noi-nhan",
+          "description": "Liệt kê các nơi nhận thông báo trận đấu."
+        },
+        "stats": {
+          "name": "thong-ke",
+          "description": "Xem thống kê trận đấu đã theo dõi."
+        },
+        "history": {
+          "name": "lich-su",
+          "description": "Xem lịch sử trận đấu đã theo dõi."
+        }
+      }
+    },
+    "server": {
+      "name": "server",
+      "description": "Quản lý cấu hình bot cấp server.",
+      "subcommands": {
+        "overview": {
+          "name": "tong-quan",
+          "description": "Xem tổng quan cấu hình bot của server.",
+          "subcommands": {
+            "show": {
+              "name": "xem",
+              "description": "Hiển thị tổng quan cấu hình bot của server."
+            }
+          }
+        },
+        "language": {
+          "name": "ngon-ngu",
+          "description": "Cấu hình ngôn ngữ bot mặc định cho server.",
+          "subcommands": {
+            "set": {
+              "name": "dat",
+              "description": "Đặt ngôn ngữ bot mặc định cho server.",
+              "parameters": {
+                "locale": {
+                  "name": "ngon-ngu",
+                  "description": "Ngôn ngữ mặc định (auto, en-US, vi-VN)."
+                }
+              }
+            },
+            "view": {
+              "name": "xem",
+              "description": "Xem ngôn ngữ bot mặc định hiện tại của server."
+            },
+            "reset": {
+              "name": "dat-lai",
+              "description": "Đặt lại ngôn ngữ mặc định về Tự động (Auto)."
+            }
+          }
+        },
+        "invite": {
+          "name": "loi-moi",
+          "description": "Cấu hình liên kết mời công khai của server.",
+          "subcommands": {
+            "set": {
+              "name": "dat",
+              "description": "Đặt liên kết mời Discord công khai cho server."
+            },
+            "view": {
+              "name": "xem",
+              "description": "Xem liên kết mời Discord hiện tại."
+            },
+            "remove": {
+              "name": "xoa",
+              "description": "Xóa liên kết mời Discord đã cấu hình."
+            }
+          }
+        },
+        "cardcode": {
+          "name": "cardcode",
+          "description": "Quản lý kênh nhận diện mã deck.",
+          "subcommands": {
+            "add": {
+              "name": "them",
+              "description": "Đăng ký kênh nhận diện mã deck."
+            },
+            "remove": {
+              "name": "xoa",
+              "description": "Hủy đăng ký kênh nhận diện mã deck."
+            },
+            "list": {
+              "name": "danh-sach",
+              "description": "Liệt kê kênh nhận diện mã deck trong server."
+            }
+          }
+        },
+        "report-channel": {
+          "name": "kenh-bao-cao",
+          "description": "Quản lý kênh gốc báo cáo hằng ngày.",
+          "subcommands": {
+            "add": {
+              "name": "them",
+              "description": "Đăng ký kênh gốc báo cáo hằng ngày."
+            },
+            "remove": {
+              "name": "xoa",
+              "description": "Hủy đăng ký kênh gốc báo cáo hằng ngày."
+            },
+            "list": {
+              "name": "danh-sach",
+              "description": "Liệt kê kênh gốc báo cáo hằng ngày."
+            }
+          }
+        },
+        "match-channel": {
+          "name": "kenh-tran-dau",
+          "description": "Quản lý kênh theo dõi trận đấu trực tiếp.",
+          "subcommands": {
+            "add": {
+              "name": "them",
+              "description": "Đăng ký kênh theo dõi trận đấu trực tiếp."
+            },
+            "remove": {
+              "name": "xoa",
+              "description": "Hủy đăng ký kênh theo dõi trận đấu trực tiếp."
+            },
+            "list": {
+              "name": "danh-sach",
+              "description": "Liệt kê kênh theo dõi trận đấu trực tiếp."
+            }
+          }
+        }
+      }
+    }
+  }
+}

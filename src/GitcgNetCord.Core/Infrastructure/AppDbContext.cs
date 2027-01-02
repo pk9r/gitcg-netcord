@@ -31,6 +31,9 @@ public class AppDbContext : DbContext
             config.Property(x => x.Id)
                 .ValueGeneratedNever();
 
+            config.Property(x => x.PreferredLocale)
+                .HasMaxLength(16);
+
             config.HasOne(x => x.ActiveHoyolabAccount)
                 .WithOne(x => x.DiscordUser)
                 .HasForeignKey<ActiveHoyolabAccount>(x => x.DiscordUserId);
@@ -152,6 +155,8 @@ public class AppDbContext : DbContext
             config.HasKey(x => x.GuildId);
             config.Property(x => x.GuildId)
                 .ValueGeneratedNever();
+            config.Property(x => x.DefaultLocale)
+                .HasMaxLength(16);
         });
 
         builder.Entity<TrackedMatch>(config =>

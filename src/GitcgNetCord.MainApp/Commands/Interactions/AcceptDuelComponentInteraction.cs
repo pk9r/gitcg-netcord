@@ -1,3 +1,4 @@
+using GitcgNetCord.Core.Localization;
 using NetCord;
 using NetCord.Rest;
 using NetCord.Services.ComponentInteractions;
@@ -9,11 +10,19 @@ public static class AcceptDuelComponentInteraction
     public const string CustomId = "accept-duel";
 
     public static async Task ExecuteAsync(
+        IBotLocaleResolver localeResolver,
+        IBotLocalizer localizer,
         ButtonInteractionContext context
     )
     {
         await context.Interaction.SendResponseAsync(
             InteractionCallback.DeferredMessage()
+        );
+
+        var locale = await localeResolver.ResolveInteractionAsync(
+            context.User.Id,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
         );
         
         GuildThread? duelThread;
@@ -32,7 +41,12 @@ public static class AcceptDuelComponentInteraction
         }
         
         await duelThread.SendMessageAsync(
-            $"{context.User} has accepted the duel with {context.Message.Author}."
+            localizer.Format(
+                locale,
+                "duel.accepted",
+                ("opponent", context.User),
+                ("challenger", context.Message.Author)
+            )
         );
 
         await context.Interaction.DeleteResponseAsync();

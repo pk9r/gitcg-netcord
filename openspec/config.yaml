@@ -3,7 +3,7 @@ schema: spec-driven
 context: |
   Project: gitcg-netcord (Discord Bot for Genshin Impact Genius Invokation TCG).
   Stack: .NET 11, C# 15, .NET Aspire 17.0.2, NetCord (1.0.0-beta.32), SkiaSharp, EF Core 11.0 (PostgreSQL), Redis, xUnit.
-  User Interface Language: ALL user-facing Discord elements in MainApp (commands, parameter descriptions, embed titles/fields/footers, notices, error messages) MUST be written in English. Exception: the standalone GitcgNetCord.Tournament bot uses Vietnamese (and its broadcast Web UI defaults to Vietnamese with a VI/EN toggle).
+  User Interface Language: MainApp Discord bot supports English (`en-US`, default/fallback) and Vietnamese (`vi-VN`) via the shared JSON catalog (`src/GitcgNetCord.Core/Localization/`) and NetCord `JsonLocalizationsProvider` (`src/GitcgNetCord.MainApp/Localization/`, hybrid ASCII `vi` command names). Developer/operator commands (e.g. `/update-emojis`) and internal logs remain English-only. Standalone GitcgNetCord.Tournament uses Vietnamese (broadcast Web UI defaults to Vietnamese with a VI/EN toggle).
   Graphics Safety: Strictly ensure all SkiaSharp native objects (SKBitmap, SKCanvas, SKImage, SKPaint) are properly disposed.
   Git Conventions: Use Conventional Commits (feat, fix, refactor, docs) adhering to project history.
 

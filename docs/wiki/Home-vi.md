@@ -28,7 +28,7 @@ Chọn một chủ đề bên dưới để bắt đầu sử dụng bot trong s
 
 | Trang | Nội dung | Tiếng Anh |
 | :--- | :--- | :--- |
-| [Quản trị Server](Server-Administration-vi) | Cấu hình `/server overview`, `/server invite`, `/server cardcode` và `/server report-channel` cho quản trị viên (`ManageGuild`) | [English](Server-Administration) |
+| [Quản trị Server](Server-Administration-vi) | Cấu hình `/server overview`, `/server language`, `/server invite`, `/server cardcode` và `/server report-channel` cho quản trị viên (`ManageGuild`) | [English](Server-Administration) |
 
 ---
 

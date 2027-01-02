@@ -28,7 +28,7 @@ Choose a topic below to learn how to use the bot in Discord servers or Direct Me
 
 | Page | Description | Vietnamese |
 | :--- | :--- | :--- |
-| [Server Administration](Server-Administration) | Configure `/server overview`, `/server invite`, `/server cardcode`, and `/server report-channel` for server moderators (`ManageGuild`) | [Tiếng Việt](Server-Administration-vi) |
+| [Server Administration](Server-Administration) | Configure `/server overview`, `/server language`, `/server invite`, `/server cardcode`, and `/server report-channel` for server moderators (`ManageGuild`) | [Tiếng Việt](Server-Administration-vi) |
 
 ---
 

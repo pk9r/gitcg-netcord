@@ -1,5 +1,6 @@
 using GitcgNetCord.Core.Enums;
 using GitcgNetCord.Core.Extensions;
+using GitcgNetCord.Core.Localization;
 using GitcgNetCord.MainApp.Commands.Autocompletes;
 using GitcgNetCord.MainApp.Enums;
 using GitcgNetCord.MainApp.Infrastructure.DeckScanning;
@@ -21,6 +22,7 @@ public static class DeckScanSlashCommand
         HoyolabDecoder decoder,
         DeckImageCreatorCollection deckImageCreatorCollection,
         IOptions<DeckImageScannerOptions> rawOptions,
+        IBotLocaleResolver localeResolver,
         ApplicationCommandContext context,
         [SlashCommandParameter(Description = "In-game exported Genius Invokation TCG deck image (PNG, JPEG, or WebP).")]
         Attachment image,
@@ -29,15 +31,24 @@ public static class DeckScanSlashCommand
         [SlashCommandParameter(Description = "Validation rule. Default: `Playable`.")]
         SharingCodeValidationRuleType validationRule = SharingCodeValidationRuleType.Playable,
         [SlashCommandParameter(
-            Description = "Language. Default: `en-us`.",
+            Description = "Language. Defaults to your bot language.",
             AutocompleteProviderType = typeof(LanguageAutocompleteProvider)
         )]
-        string lang = "en-us"
+        string? lang = null
     )
     {
         await context.Interaction.SendResponseAsync(
             callback: InteractionCallback.DeferredMessage()
         );
+
+        var locale = await localeResolver.ResolveInteractionAsync(
+            context.User.Id,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
+        );
+        var effectiveLang = string.IsNullOrWhiteSpace(lang)
+            ? BotLocale.ToHoyolabLanguage(locale)
+            : lang;
 
         var options = rawOptions.Value;
         var downloadResult = await attachmentDownloader.DownloadAsync(image, options);
@@ -59,7 +70,7 @@ public static class DeckScanSlashCommand
             ImageBytes: downloadResult.Bytes,
             ContentType: downloadResult.ContentType,
             FileName: downloadResult.FileName,
-            Lang: lang
+            Lang: effectiveLang
         ));
 
         if (!scanResult.Succeeded || string.IsNullOrWhiteSpace(scanResult.SharingCode))
@@ -85,7 +96,7 @@ public static class DeckScanSlashCommand
             scanResult.SharingCode,
             type,
             validationRule,
-            lang,
+            effectiveLang,
             emojis
         );
 

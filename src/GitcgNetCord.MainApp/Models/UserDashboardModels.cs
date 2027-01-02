@@ -85,7 +85,8 @@ public record UserDashboardState(
     DashboardLastMatchInfo? LastMatch,
     IReadOnlyList<DashboardApprovedChannelItem> ApprovedReportChannels,
     IReadOnlyList<DashboardApprovedChannelItem> ApprovedMatchChannels,
-    IReadOnlyList<DashboardSuggestedGuildItem> SuggestedCommunityGuilds
+    IReadOnlyList<DashboardSuggestedGuildItem> SuggestedCommunityGuilds,
+    string? PreferredLocale = null
 )
 {
     public bool IsInGuild => GuildId is > 0;

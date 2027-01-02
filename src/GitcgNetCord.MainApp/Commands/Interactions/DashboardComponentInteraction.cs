@@ -5,6 +5,7 @@ using GitcgNetCord.Core.Enums;
 using GitcgNetCord.Core.Extensions;
 using GitcgNetCord.Core.Infrastructure;
 using GitcgNetCord.Core.Infrastructure.HoyolabServices;
+using GitcgNetCord.Core.Localization;
 using GitcgNetCord.MainApp.Commands.Slash;
 using GitcgNetCord.MainApp.Entities.Repositories;
 using GitcgNetCord.MainApp.Enums;
@@ -28,6 +29,8 @@ public static class DashboardComponentInteraction
 
     public static async Task NavigateAsync(
         UserDashboardService dashboardService,
+        IBotLocaleResolver localeResolver,
+        IBotLocalizer localizer,
         StringMenuInteractionContext context
     )
     {
@@ -37,7 +40,107 @@ public static class DashboardComponentInteraction
             ? parsed
             : UserDashboardView.Overview;
 
-        await RenderDashboardInPlaceAsync(dashboardService, context, view);
+        await RenderDashboardInPlaceAsync(dashboardService, context, view, localeResolver: localeResolver, localizer: localizer);
+    }
+
+    public static async Task SelectLanguageAsync(
+        UserDashboardService dashboardService,
+        DiscordUserService userService,
+        IBotLocaleResolver localeResolver,
+        IBotLocalizer localizer,
+        StringMenuInteractionContext context,
+        ulong ownerUserId,
+        int viewIndex
+    )
+    {
+        var currentLocale = await localeResolver.ResolveInteractionAsync(
+            context.User.Id,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
+        );
+
+        if (ownerUserId != context.User.Id)
+        {
+            await context.Interaction.SendResponseAsync(
+                InteractionCallback.Message(new InteractionMessageProperties
+                {
+                    Content = localizer.Get(currentLocale, "common.unauthorized_interaction"),
+                    Flags = MessageFlags.Ephemeral
+                })
+            );
+            return;
+        }
+
+        await context.Interaction.SendResponseAsync(InteractionCallback.DeferredModifyMessage);
+
+        var view = Enum.IsDefined(typeof(UserDashboardView), viewIndex)
+            ? (UserDashboardView)viewIndex
+            : UserDashboardView.Overview;
+
+        var selectedValue = context.SelectedValues.FirstOrDefault();
+        var result = await SelectLanguageCoreAsync(
+            userService,
+            localeResolver,
+            localizer,
+            ownerUserId,
+            context.User.Id,
+            selectedValue,
+            context.Interaction.GuildId,
+            context.Interaction.UserLocale
+        );
+
+        await RenderDashboardInPlaceAsync(
+            dashboardService,
+            context,
+            view,
+            statusNotice: result.Notice,
+            localeResolver: localeResolver,
+            localizer: localizer
+        );
+    }
+
+    internal static async Task<(bool Success, string ResolvedLocale, string Notice)> SelectLanguageCoreAsync(
+        DiscordUserService userService,
+        IBotLocaleResolver localeResolver,
+        IBotLocalizer localizer,
+        ulong ownerUserId,
+        ulong interactingUserId,
+        string? selectedValue,
+        ulong? guildId,
+        string? interactionLocale,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var currentLocale = await localeResolver.ResolveInteractionAsync(
+            interactingUserId,
+            guildId,
+            interactionLocale,
+            cancellationToken
+        );
+
+        if (ownerUserId != interactingUserId)
+        {
+            return (false, currentLocale, localizer.Get(currentLocale, "common.unauthorized_interaction"));
+        }
+
+        if (!BotLocale.TryNormalizePreference(selectedValue, out var normalized))
+        {
+            return (false, currentLocale, localizer.Get(currentLocale, "common.invalid_locale"));
+        }
+
+        await userService.SetPreferredLocaleAsync(ownerUserId, normalized, cancellationToken);
+        await localeResolver.InvalidateUserAsync(ownerUserId, cancellationToken);
+
+        var updatedLocale = await localeResolver.ResolveInteractionAsync(
+            ownerUserId,
+            guildId,
+            interactionLocale,
+            cancellationToken
+        );
+
+        var label = BotLocale.GetDisplayLabel(normalized, localizer, updatedLocale);
+        var notice = localizer.Format(updatedLocale, "locale.updated_user", ("language", label));
+        return (true, updatedLocale, notice);
     }
 
     public static async Task RefreshAsync(
@@ -681,13 +784,15 @@ public static class DashboardComponentInteraction
         var appEmojis = await context.Client.Rest.GetApplicationEmojisAsync(context.Client.Id);
         var emojis = appEmojis.ToSafeEmojiDictionary();
 
+        var locale = BotLocale.Normalize(context.Interaction.UserLocale);
+        var cardLang = BotLocale.ToHoyolabLanguage(locale);
         await using var renderResult = await DeckSlashCommand.DecodeAndRenderDeckAsync(
             decoder,
             deckImageCreatorCollection,
             sharingCode,
             SharingDecodeType.ImageGameBackground,
             SharingCodeValidationRuleType.Playable,
-            "en-us",
+            cardLang,
             emojis
         );
 
@@ -882,13 +987,15 @@ public static class DashboardComponentInteraction
             var appEmojis = await context.Client.Rest.GetApplicationEmojisAsync(context.Client.Id);
             var emojis = appEmojis.ToSafeEmojiDictionary();
 
+            var locale = BotLocale.Normalize(context.Interaction.UserLocale);
+            var cardLang = BotLocale.ToHoyolabLanguage(locale);
             await using var renderResult = await DeckSlashCommand.DecodeAndRenderDeckAsync(
                 decoder,
                 deckImageCreatorCollection,
                 sharingCode,
                 SharingDecodeType.ImageGameBackground,
                 SharingCodeValidationRuleType.Playable,
-                "en-us",
+                cardLang,
                 emojis
             );
 
@@ -1203,7 +1310,9 @@ public static class DashboardComponentInteraction
         UserDashboardService dashboardService,
         ButtonInteractionContext context,
         UserDashboardView view,
-        string? statusNotice = null
+        string? statusNotice = null,
+        IBotLocaleResolver? localeResolver = null,
+        IBotLocalizer? localizer = null
     ) => RenderDashboardInPlaceAsync(
         dashboardService,
         context.Interaction,
@@ -1211,14 +1320,18 @@ public static class DashboardComponentInteraction
         context.Channel.Id,
         context.Client,
         view,
-        statusNotice
+        statusNotice,
+        localeResolver,
+        localizer
     );
 
     private static Task RenderDashboardInPlaceAsync(
         UserDashboardService dashboardService,
         StringMenuInteractionContext context,
         UserDashboardView view,
-        string? statusNotice = null
+        string? statusNotice = null,
+        IBotLocaleResolver? localeResolver = null,
+        IBotLocalizer? localizer = null
     ) => RenderDashboardInPlaceAsync(
         dashboardService,
         context.Interaction,
@@ -1226,7 +1339,9 @@ public static class DashboardComponentInteraction
         context.Channel.Id,
         context.Client,
         view,
-        statusNotice
+        statusNotice,
+        localeResolver,
+        localizer
     );
 
     private static async Task RenderDashboardInPlaceAsync(
@@ -1236,7 +1351,9 @@ public static class DashboardComponentInteraction
         ulong channelId,
         NetCord.Gateway.GatewayClient client,
         UserDashboardView view,
-        string? statusNotice
+        string? statusNotice,
+        IBotLocaleResolver? localeResolver = null,
+        IBotLocalizer? localizer = null
     )
     {
         var state = await dashboardService.GetDashboardStateAsync(
@@ -1244,6 +1361,10 @@ public static class DashboardComponentInteraction
             guildId: interaction.GuildId,
             channelId: channelId
         );
+
+        var resolvedLocale = localeResolver is not null
+            ? await localeResolver.ResolveInteractionAsync(userId, interaction.GuildId, interaction.UserLocale)
+            : BotLocale.Normalize(state.PreferredLocale ?? interaction.UserLocale);
 
         var mentions = view == UserDashboardView.Lookup
             ? await DashboardSlashCommand.TryGetCommandMentionsAsync(client.Rest, client.Id)
@@ -1256,7 +1377,9 @@ public static class DashboardComponentInteraction
             view,
             mentions,
             statusNotice,
-            displayNames
+            displayNames,
+            localizer,
+            resolvedLocale
         );
 
         await interaction.ModifyResponseAsync(m =>

@@ -4,6 +4,7 @@ using GitcgNetCord.Core.Entities;
 using GitcgNetCord.Core.Entities.Repositories;
 using GitcgNetCord.Core.Enums;
 using GitcgNetCord.Core.Extensions;
+using GitcgNetCord.Core.Localization;
 using GitcgSharp.Shared.ImageCreators.MatchTracking.Abstractions;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
@@ -95,7 +96,9 @@ public class MatchNotificationDeliveryService(
     ILogger<MatchNotificationDeliveryService> logger,
     TrackedMatchService? trackedMatchService = null,
     MatchTypeWhitelistFilter? whitelistFilter = null,
-    IMatchCardImageCreator? matchCardImageCreator = null
+    IMatchCardImageCreator? matchCardImageCreator = null,
+    IBotLocaleResolver? localeResolver = null,
+    IBotLocalizer? localizer = null
 )
 {
     public const string ToggleStatsCustomId = "ttrk-toggle";
@@ -174,6 +177,16 @@ public class MatchNotificationDeliveryService(
                 ? new MemoryStream(matchCardBytes, writable: false)
                 : null;
 
+            var isSharedChannel = destination.GuildId > 0 && destination.DestinationType == MatchTrackingDestinationType.Channel;
+            var targetLocale = localeResolver is not null
+                ? await localeResolver.ResolveDeliveryAsync(
+                    destination.DiscordUserId,
+                    destination.GuildId,
+                    isSharedChannel,
+                    cancellationToken
+                )
+                : BotLocale.EnUs;
+
             var message = BuildMatchNotificationMessage(
                 match,
                 account.GameRoleId,
@@ -181,7 +194,9 @@ public class MatchNotificationDeliveryService(
                 emojis,
                 context,
                 isToggleable,
-                imageStream
+                imageStream,
+                localizer,
+                targetLocale
             );
 
             await sender.SendMessageAsync(destination.DestinationId, message, cancellationToken);
@@ -313,6 +328,8 @@ public class MatchNotificationDeliveryService(
             : "thread";
     }
 
+    private static readonly IBotLocalizer DefaultLocalizer = new JsonBotLocalizer();
+
     public static MessageProperties BuildMatchNotificationMessage(
         TrackedMatch match,
         string uid,
@@ -320,11 +337,15 @@ public class MatchNotificationDeliveryService(
         IReadOnlyDictionary<string, string>? emojis = null,
         MatchNotificationContext? notificationContext = null,
         bool? isToggleableOverride = null,
-        Stream? matchCardImageStream = null
+        Stream? matchCardImageStream = null,
+        IBotLocalizer? localizer = null,
+        string? locale = null
     )
     {
+        var loc = localizer ?? DefaultLocalizer;
+        var resolvedLocale = BotLocale.Normalize(locale);
         var hasImage = matchCardImageStream != null;
-        var embed = BuildMatchNotificationEmbed(match, uid, region, emojis, notificationContext, hasImage);
+        var embed = BuildMatchNotificationEmbed(match, uid, region, emojis, notificationContext, hasImage, loc, resolvedLocale);
         var message = new MessageProperties().AddEmbeds(embed);
 
         if (matchCardImageStream != null)
@@ -337,7 +358,7 @@ public class MatchNotificationDeliveryService(
         {
             var button = new ButtonProperties(
                 customId: GetToggleCustomId(match.Id),
-                label: match.IsStatsIncluded ? "Exclude from Stats" : "Restore to Stats",
+                label: loc.Get(resolvedLocale, match.IsStatsIncluded ? "match_notif.btn_exclude" : "match_notif.btn_restore"),
                 style: match.IsStatsIncluded ? ButtonStyle.Secondary : ButtonStyle.Success
             );
             message.AddComponents(new ActionRowProperties { button });
@@ -352,24 +373,33 @@ public class MatchNotificationDeliveryService(
         string region,
         IReadOnlyDictionary<string, string>? emojis = null,
         MatchNotificationContext? notificationContext = null,
-        bool hasCardImage = false
+        bool hasCardImage = false,
+        IBotLocalizer? localizer = null,
+        string? locale = null
     )
     {
+        var loc = localizer ?? DefaultLocalizer;
+        var resolvedLocale = BotLocale.Normalize(locale);
         var offset = ServerTimeUtils.GetServerUtcOffset(region);
         var serverTime = match.MatchTimeUtc.ToOffset(offset);
         var color = match.IsWin ? Color.Green.ToNetCordColor() : Color.Red.ToNetCordColor();
 
-        var statsStatus = !match.IsWhitelistedMode
-            ? "Excluded from statistics (mode not tracked)"
-            : match.IsStatsIncluded
-                ? "Included in tracked statistics"
-                : "Excluded from statistics (skipped by user)";
+        var statsStatus = loc.Get(
+            resolvedLocale,
+            !match.IsWhitelistedMode
+                ? "match_notif.stats_untracked_mode"
+                : match.IsStatsIncluded
+                    ? "match_notif.stats_included"
+                    : "match_notif.stats_excluded_user"
+        );
+
+        var localizedMatchType = BotLocale.TranslateMatchType(loc, resolvedLocale, match.MatchType);
 
         var embed = new EmbedProperties()
             .WithColor(color)
-            .WithTitle($"New Match: {match.MatchType}")
+            .WithTitle(loc.Format(resolvedLocale, "match_notif.title", ("match_type", localizedMatchType)))
             .WithFooter(new EmbedFooterProperties()
-                .WithText($"{serverTime:yyyy/MM/dd HH:mm} • UID {uid}")
+                .WithText(loc.Format(resolvedLocale, "match_notif.footer", ("time", $"{serverTime:yyyy/MM/dd HH:mm}"), ("uid", uid)))
             );
 
         if (hasCardImage)
@@ -380,16 +410,16 @@ public class MatchNotificationDeliveryService(
         {
             var selfLineup = FormatLineupEmojis(match.SelfLineupCardIds, emojis);
             var oppLineup = FormatLineupEmojis(match.OppositeLineupCardIds, emojis);
-            var resultText = match.IsWin ? "Victory" : "Defeat";
-            var selfName = string.IsNullOrWhiteSpace(match.SelfName) ? "You" : match.SelfName;
-            var oppName = string.IsNullOrWhiteSpace(match.OppositeName) ? "Opponent" : match.OppositeName;
+            var resultText = loc.Get(resolvedLocale, match.IsWin ? "common.victory" : "common.defeat");
+            var selfName = string.IsNullOrWhiteSpace(match.SelfName) ? loc.Get(resolvedLocale, "common.you") : match.SelfName;
+            var oppName = string.IsNullOrWhiteSpace(match.OppositeName) ? loc.Get(resolvedLocale, "common.opponent") : match.OppositeName;
 
             embed.AddFields(
                 new EmbedFieldProperties()
-                    .WithName("Matchup")
+                    .WithName(loc.Get(resolvedLocale, "match_notif.field_matchup"))
                     .WithValue($"{selfLineup} **{selfName}** vs **{oppName}** {oppLineup}"),
                 new EmbedFieldProperties()
-                    .WithName("Result")
+                    .WithName(loc.Get(resolvedLocale, "match_notif.field_result"))
                     .WithValue(resultText)
                     .WithInline()
             );
@@ -400,15 +430,15 @@ public class MatchNotificationDeliveryService(
             var streakText = notificationContext.CurrentStreakCount > 0
                 ? $"{(notificationContext.IsCurrentWinStreak ? "W" : "L")}{notificationContext.CurrentStreakCount}"
                 : "-";
-            var todayText = $"{notificationContext.TodayWins}W - {notificationContext.TodayLosses}L";
+            var todayText = loc.Format(resolvedLocale, "match_notif.today_format", ("wins", notificationContext.TodayWins), ("losses", notificationContext.TodayLosses));
 
             embed.AddFields(
                 new EmbedFieldProperties()
-                    .WithName("Current Streak")
+                    .WithName(loc.Get(resolvedLocale, "match_notif.field_streak"))
                     .WithValue(streakText)
                     .WithInline(),
                 new EmbedFieldProperties()
-                    .WithName("Today's W-L")
+                    .WithName(loc.Get(resolvedLocale, "match_notif.field_today_wl"))
                     .WithValue(todayText)
                     .WithInline()
             );
@@ -416,7 +446,7 @@ public class MatchNotificationDeliveryService(
 
         embed.AddFields(
             new EmbedFieldProperties()
-                .WithName("Statistics")
+                .WithName(loc.Get(resolvedLocale, "match_notif.field_stats"))
                 .WithValue(statsStatus)
         );
 

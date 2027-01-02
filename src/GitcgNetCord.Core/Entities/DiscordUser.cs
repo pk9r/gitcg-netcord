@@ -3,6 +3,7 @@ namespace GitcgNetCord.Core.Entities;
 public class DiscordUser
 {
     public ulong Id { get; set; }
+    public string? PreferredLocale { get; set; }
 
     public ICollection<HoyolabAccount> HoyolabAccounts { get; set; } = [];
     public ActiveHoyolabAccount? ActiveHoyolabAccount { get; set; }

@@ -1,6 +1,7 @@
 using System.Text;
 using GitcgNetCord.Core.Entities;
 using GitcgNetCord.Core.Extensions;
+using GitcgNetCord.Core.Localization;
 using GitcgNetCord.MainApp.Extensions;
 using GitcgNetCord.MainApp.Models;
 using NetCord;
@@ -12,6 +13,7 @@ namespace GitcgNetCord.MainApp.Commands.Interactions;
 public static class DashboardCustomIds
 {
     public const string NavMenu = "dash-nav";
+    public const string LanguageMenuPrefix = "dash-lang";
     public const string RefreshPrefix = "dash-refresh";
     public const string AccountSwitchMenu = "dash-acc-switch";
     public const string SnapshotTogglePrefix = "dash-snap-toggle";
@@ -40,6 +42,7 @@ public static class DashboardCustomIds
     public static string Refresh(UserDashboardView view) => $"{RefreshPrefix}:{(int)view}";
     public static string SnapshotToggle(UserDashboardView view) => $"{SnapshotTogglePrefix}:{(int)view}";
     public static string TrackingToggle(UserDashboardView view) => $"{TrackingTogglePrefix}:{(int)view}";
+    public static string LanguageMenu(ulong ownerUserId, UserDashboardView view) => $"{LanguageMenuPrefix}:{ownerUserId}:{(int)view}";
     public static string ShareFollowUp(string kind, Guid accountId) => $"{SharePrefix}:{kind}:{accountId:N}";
 }
 
@@ -125,14 +128,20 @@ public sealed record DashboardDisplayNames(
 
 public static class UserDashboardComponentBuilder
 {
+    private static readonly IBotLocalizer DefaultLocalizer = new JsonBotLocalizer();
+
     public static IReadOnlyList<IMessageComponentProperties> BuildDashboardComponents(
         UserDashboardState state,
         UserDashboardView view,
         DashboardCommandMentions? mentions = null,
         string? statusNotice = null,
-        DashboardDisplayNames? displayNames = null
+        DashboardDisplayNames? displayNames = null,
+        IBotLocalizer? localizer = null,
+        string? locale = null
     )
     {
+        var loc = localizer ?? DefaultLocalizer;
+        var resolvedLocale = BotLocale.Normalize(locale ?? state.PreferredLocale);
         mentions ??= DashboardCommandMentions.Fallback;
         displayNames ??= DashboardDisplayNames.Empty;
         var accentColor = state.ActiveAccount == null
@@ -166,46 +175,42 @@ public static class UserDashboardComponentBuilder
                 break;
             case UserDashboardView.Overview:
             default:
-                BuildOverviewView(container, state);
+                BuildOverviewView(container, state, loc, resolvedLocale);
                 break;
         }
 
         container.AddComponents(
             new ComponentSeparatorProperties().WithSpacing(ComponentSeparatorSpacingSize.Small),
-            BuildNavigationRow(view)
+            BuildNavigationRow(view, loc, resolvedLocale),
+            BuildLanguageRow(state, view, loc, resolvedLocale)
         );
 
         return [container];
     }
 
-    private static void BuildOverviewView(ComponentContainerProperties container, UserDashboardState state)
+    private static void BuildOverviewView(
+        ComponentContainerProperties container,
+        UserDashboardState state,
+        IBotLocalizer loc,
+        string locale
+    )
     {
         if (state.Accounts.Count == 0)
         {
             container.AddComponents(
                 new TextDisplayProperties(
-                    """
-                    ## GitCG Player Dashboard
-                    Welcome! You do not have any linked HoYoLAB accounts yet.
-
-                    Link your HoYoLAB account to unlock:
-                    • **Card Statistics & Charts** across patches and custom milestones
-                    • **Automated Daily Snapshots & Reports** in DM or server threads
-                    • **Real-Time TCG Match Tracking** with win-rate and lineup breakdowns
-
-                    *You can also switch to **Lookup & Play** below anytime to decode decks, inspect cards, or challenge players.*
-                    """
+                    $"{loc.Get(locale, "dashboard.title")}\n{loc.Get(locale, "dashboard.onboarding_body")}"
                 ),
                 new ActionRowProperties
                 {
                     new ButtonProperties(
                         customId: AddHoyolabAccountComponentInteraction.CustomId,
-                        label: "Link HoYoLAB Account",
+                        label: loc.Get(locale, "dashboard.btn_link_account"),
                         style: ButtonStyle.Success
                     ),
                     new ButtonProperties(
                         customId: DashboardCustomIds.Refresh(UserDashboardView.Overview),
-                        label: "Refresh",
+                        label: loc.Get(locale, "common.refresh"),
                         style: ButtonStyle.Secondary
                     )
                 }
@@ -217,18 +222,14 @@ public static class UserDashboardComponentBuilder
         {
             container.AddComponents(
                 new TextDisplayProperties(
-                    $"""
-                     ## GitCG Player Dashboard
-                     You have **{state.Accounts.Count}** linked HoYoLAB account(s), but none is currently marked active.
-                     Select an account below to activate it.
-                     """
+                    $"{loc.Get(locale, "dashboard.title")}\n{loc.Format(locale, "dashboard.no_active_body", ("count", state.Accounts.Count))}"
                 ),
                 BuildAccountSwitchRow(state),
                 new ActionRowProperties
                 {
                     new ButtonProperties(
                         customId: DashboardCustomIds.Refresh(UserDashboardView.Overview),
-                        label: "Refresh",
+                        label: loc.Get(locale, "common.refresh"),
                         style: ButtonStyle.Secondary
                     )
                 }
@@ -237,54 +238,59 @@ public static class UserDashboardComponentBuilder
         }
 
         var acc = state.ActiveAccount;
-        var dailyStatus = acc.IsDailySnapshotEnabled ? "Enabled" : "Disabled";
+        var dailyStatus = loc.Get(locale, acc.IsDailySnapshotEnabled ? "common.enabled" : "common.disabled");
         var lastCheckText = acc.LastDailyCheckDate.HasValue
             ? acc.LastDailyCheckDate.Value.ToString("yyyy-MM-dd")
-            : "Pending";
+            : loc.Get(locale, "common.pending");
         var reportDestSummary = FormatReportDestinationsSummary(state.ReportDestinations);
 
-        var trackStatus = acc.IsMatchTrackingEnabled ? "Enabled" : "Disabled";
+        var trackStatus = loc.Get(locale, acc.IsMatchTrackingEnabled ? "common.enabled" : "common.disabled");
         var matchDestSummary = FormatMatchDestinationsSummary(state.MatchDestinations);
         var lastMatchSummary = state.LastMatch != null
-            ? $"{(state.LastMatch.IsWin ? "Win" : "Loss")} ({state.LastMatch.MatchType}) <t:{state.LastMatch.MatchTimeUtc.ToUnixTimeSeconds()}:R>"
-            : "None recorded yet";
+            ? $"{loc.Get(locale, state.LastMatch.IsWin ? "common.win" : "common.loss")} ({BotLocale.TranslateMatchType(loc, locale, state.LastMatch.MatchType)}) <t:{state.LastMatch.MatchTimeUtc.ToUnixTimeSeconds()}:R>"
+            : loc.Get(locale, "common.none_recorded");
+
+        var langLabel = BotLocale.GetDisplayLabel(state.PreferredLocale, loc, locale);
 
         container.AddComponents(
             new TextDisplayProperties(
-                $"""
-                 ## GitCG Player Dashboard
-                 **Active Account:** `{acc.GameRoleId}` ({acc.Region}) • **{state.Accounts.Count}** linked account(s)
-
-                 **Daily Snapshots & Reports**
-                 • Daily Snapshot: **{dailyStatus}** (Last check: {lastCheckText})
-                 • Saved Snapshots: **{state.TotalSnapshotCount}** total ({state.CustomSnapshotCount} custom, {state.VersionSnapshotCount} version, {state.DailySnapshotCount} daily)
-                 • Report Destinations: {reportDestSummary}
-
-                 **TCG Match Tracking**
-                 • Tracking: **{trackStatus}** • Destinations: {matchDestSummary}
-                 • Tracked Matches: **{state.TotalTrackedMatches}** ({state.IncludedTrackedMatches} in stats) • Last: {lastMatchSummary}
-                 """
+                $"{loc.Get(locale, "dashboard.title")}\n" +
+                loc.Format(
+                    locale,
+                    "dashboard.overview.summary",
+                    ("uid", acc.GameRoleId),
+                    ("region", acc.Region),
+                    ("count", state.Accounts.Count),
+                    ("language", langLabel),
+                    ("daily_status", dailyStatus),
+                    ("last_check", lastCheckText),
+                    ("report_dest", reportDestSummary),
+                    ("track_status", trackStatus),
+                    ("tracked_count", state.TotalTrackedMatches),
+                    ("match_dest", matchDestSummary),
+                    ("last_match", lastMatchSummary)
+                )
             ),
             new ActionRowProperties
             {
                 new ButtonProperties(
                     customId: DashboardCustomIds.ActionCardStats,
-                    label: "Card Stats",
+                    label: loc.Get(locale, "dashboard.btn_card_stats"),
                     style: ButtonStyle.Primary
                 ),
                 new ButtonProperties(
                     customId: DashboardCustomIds.ActionMatchStats,
-                    label: "Match Stats",
+                    label: loc.Get(locale, "dashboard.btn_match_stats"),
                     style: ButtonStyle.Primary
                 ),
                 new ButtonProperties(
                     customId: DashboardCustomIds.ActionLiveReplays,
-                    label: "Recent Replays",
+                    label: loc.Get(locale, "dashboard.btn_replays"),
                     style: ButtonStyle.Secondary
                 ),
                 new ButtonProperties(
                     customId: DashboardCustomIds.Refresh(UserDashboardView.Overview),
-                    label: "Refresh",
+                    label: loc.Get(locale, "common.refresh"),
                     style: ButtonStyle.Secondary
                 )
             },
@@ -292,12 +298,12 @@ public static class UserDashboardComponentBuilder
             {
                 new ButtonProperties(
                     customId: DashboardCustomIds.SnapshotToggle(UserDashboardView.Overview),
-                    label: acc.IsDailySnapshotEnabled ? "Disable Daily Snapshot" : "Enable Daily Snapshot",
+                    label: loc.Get(locale, acc.IsDailySnapshotEnabled ? "dashboard.btn_disable_daily" : "dashboard.btn_enable_daily"),
                     style: acc.IsDailySnapshotEnabled ? ButtonStyle.Secondary : ButtonStyle.Success
                 ),
                 new ButtonProperties(
                     customId: DashboardCustomIds.TrackingToggle(UserDashboardView.Overview),
-                    label: acc.IsMatchTrackingEnabled ? "Disable Match Tracking" : "Enable Match Tracking",
+                    label: loc.Get(locale, acc.IsMatchTrackingEnabled ? "dashboard.btn_disable_tracking" : "dashboard.btn_enable_tracking"),
                     style: acc.IsMatchTrackingEnabled ? ButtonStyle.Secondary : ButtonStyle.Success
                 )
             }
@@ -705,30 +711,59 @@ public static class UserDashboardComponentBuilder
         );
     }
 
-    private static StringMenuProperties BuildNavigationRow(UserDashboardView currentView)
+    private static StringMenuProperties BuildNavigationRow(
+        UserDashboardView currentView,
+        IBotLocalizer loc,
+        string locale
+    )
     {
         var navMenu = new StringMenuProperties(DashboardCustomIds.NavMenu)
-            .WithPlaceholder("Navigate dashboard view...");
+            .WithPlaceholder(loc.Get(locale, "dashboard.nav.placeholder"));
 
         navMenu.AddOptions(
-            new StringMenuSelectOptionProperties("Overview", ((int)UserDashboardView.Overview).ToString())
-                .WithDescription("Summary of account, snapshots, and match tracking")
+            new StringMenuSelectOptionProperties(loc.Get(locale, "dashboard.nav.overview"), ((int)UserDashboardView.Overview).ToString())
+                .WithDescription(TruncateLabel(loc.Get(locale, "dashboard.nav.overview_desc")))
                 .WithDefault(currentView == UserDashboardView.Overview),
-            new StringMenuSelectOptionProperties("Accounts", ((int)UserDashboardView.Accounts).ToString())
-                .WithDescription("Switch active UID, add, update, or remove accounts")
+            new StringMenuSelectOptionProperties(loc.Get(locale, "dashboard.nav.accounts"), ((int)UserDashboardView.Accounts).ToString())
+                .WithDescription(TruncateLabel(loc.Get(locale, "dashboard.nav.accounts_desc")))
                 .WithDefault(currentView == UserDashboardView.Accounts),
-            new StringMenuSelectOptionProperties("Snapshots & Reports", ((int)UserDashboardView.Snapshots).ToString())
-                .WithDescription("Manage daily snapshots, milestones, and report destinations")
+            new StringMenuSelectOptionProperties(loc.Get(locale, "dashboard.nav.snapshots"), ((int)UserDashboardView.Snapshots).ToString())
+                .WithDescription(TruncateLabel(loc.Get(locale, "dashboard.nav.snapshots_desc")))
                 .WithDefault(currentView == UserDashboardView.Snapshots),
-            new StringMenuSelectOptionProperties("Match Tracking", ((int)UserDashboardView.MatchTracking).ToString())
-                .WithDescription("Configure match alerts, destinations, stats, and history")
+            new StringMenuSelectOptionProperties(loc.Get(locale, "dashboard.nav.tracking"), ((int)UserDashboardView.MatchTracking).ToString())
+                .WithDescription(TruncateLabel(loc.Get(locale, "dashboard.nav.tracking_desc")))
                 .WithDefault(currentView == UserDashboardView.MatchTracking),
-            new StringMenuSelectOptionProperties("Lookup & Play", ((int)UserDashboardView.Lookup).ToString())
-                .WithDescription("Deck decoder, card lookup, duel, and replay shortcuts")
+            new StringMenuSelectOptionProperties(loc.Get(locale, "dashboard.nav.lookup"), ((int)UserDashboardView.Lookup).ToString())
+                .WithDescription(TruncateLabel(loc.Get(locale, "dashboard.nav.lookup_desc")))
                 .WithDefault(currentView == UserDashboardView.Lookup)
         );
 
         return navMenu;
+    }
+
+    private static StringMenuProperties BuildLanguageRow(
+        UserDashboardState state,
+        UserDashboardView currentView,
+        IBotLocalizer loc,
+        string locale
+    )
+    {
+        var menu = new StringMenuProperties(DashboardCustomIds.LanguageMenu(state.DiscordUserId, currentView))
+            .WithPlaceholder(loc.Get(locale, "locale.selector_placeholder"));
+
+        menu.AddOptions(
+            new StringMenuSelectOptionProperties(loc.Get(locale, "locale.auto"), BotLocale.Auto)
+                .WithDescription(TruncateLabel(loc.Get(locale, "locale.option_auto_desc")))
+                .WithDefault(state.PreferredLocale is null),
+            new StringMenuSelectOptionProperties("English (en-US)", BotLocale.EnUs)
+                .WithDescription(TruncateLabel(loc.Get(locale, "locale.option_en_desc")))
+                .WithDefault(string.Equals(state.PreferredLocale, BotLocale.EnUs, StringComparison.OrdinalIgnoreCase)),
+            new StringMenuSelectOptionProperties("Tiếng Việt (vi-VN)", BotLocale.ViVn)
+                .WithDescription(TruncateLabel(loc.Get(locale, "locale.option_vi_desc")))
+                .WithDefault(string.Equals(state.PreferredLocale, BotLocale.ViVn, StringComparison.OrdinalIgnoreCase))
+        );
+
+        return menu;
     }
 
     private static StringMenuProperties BuildAccountSwitchRow(UserDashboardState state)

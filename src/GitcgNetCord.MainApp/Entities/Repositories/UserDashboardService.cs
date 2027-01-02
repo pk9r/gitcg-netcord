@@ -205,6 +205,12 @@ public class UserDashboardService(AppDbContext dbContext)
                 .ToList();
         }
 
+        var preferredLocale = await dbContext.DiscordUsers
+            .AsNoTracking()
+            .Where(x => x.Id == discordUserId)
+            .Select(x => x.PreferredLocale)
+            .FirstOrDefaultAsync(cancellationToken);
+
         return new UserDashboardState(
             DiscordUserId: discordUserId,
             GuildId: guildId,
@@ -222,7 +228,8 @@ public class UserDashboardService(AppDbContext dbContext)
             LastMatch: lastMatch,
             ApprovedReportChannels: approvedReportChannels,
             ApprovedMatchChannels: approvedMatchChannels,
-            SuggestedCommunityGuilds: suggestedCommunityGuilds
+            SuggestedCommunityGuilds: suggestedCommunityGuilds,
+            PreferredLocale: preferredLocale
         );
     }
 }
